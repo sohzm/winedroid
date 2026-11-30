@@ -4043,6 +4043,71 @@ impl DexProgram {
         Ok(matches.remove(0))
     }
 
+    // cite: art class_linker.cc#FindVirtualMethod
+    fn resolve_named_method_in_hierarchy(
+        &self,
+        class_descriptor: &str,
+        method_name: &str,
+    ) -> Result<ResolvedMethod> {
+        let mut current_descriptor = Some(class_descriptor.to_owned());
+        let mut visited_descriptors = Vec::new();
+
+        while let Some(descriptor) = current_descriptor {
+            if visited_descriptors.contains(&descriptor) {
+                break;
+            }
+            visited_descriptors.push(descriptor.clone());
+
+            let key = NamedMethodLookupKey {
+                class_descriptor: descriptor.clone(),
+                name: method_name.to_owned(),
+            };
+            let cached = self.caches.borrow().named_methods.get(&key).cloned();
+            let mut matches = if let Some(cached) = cached {
+                cached
+            } else {
+                let mut matches = Vec::new();
+                if let Some(loaded_class) = self.load_class(&descriptor) {
+                    collect_method_matches(
+                        self,
+                        &loaded_class,
+                        &loaded_class.class_def.direct_methods,
+                        method_name,
+                        &mut matches,
+                    )?;
+                    collect_method_matches(
+                        self,
+                        &loaded_class,
+                        &loaded_class.class_def.virtual_methods,
+                        method_name,
+                        &mut matches,
+                    )?;
+                }
+                self.caches
+                    .borrow_mut()
+                    .named_methods
+                    .insert(key, matches.clone());
+                matches
+            };
+
+            if matches.len() > 1 {
+                return Err(WinedroidError::new(format!(
+                    "DEX method `{method_name}` is ambiguous in class `{descriptor}`\nmatching prototypes: {}",
+                    matching_prototypes_display(&matches)
+                )));
+            }
+            if let Some(resolved) = matches.pop() {
+                return Ok(resolved);
+            }
+
+            current_descriptor = self.superclass_descriptor(&descriptor);
+        }
+
+        Err(WinedroidError::new(format!(
+            "DEX method `{method_name}` was not found in class hierarchy of `{class_descriptor}`"
+        )))
+    }
+
     fn resolve_exact_method(&self, method: &DexMethodId) -> Result<Option<Rc<ResolvedMethod>>> {
         let _span = trace::stat_span("perf", "dex resolve exact method");
         let key = MethodLookupKey::from_method(method);

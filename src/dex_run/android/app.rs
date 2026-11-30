@@ -675,7 +675,7 @@ impl DexProgram {
 
         let resolved = {
             let _span = trace::span("runtime", "resolve Activity.onCreate");
-            self.resolve_named_method(class_descriptor, "onCreate")?
+            self.resolve_named_method_in_hierarchy(class_descriptor, "onCreate")?
         };
         let initial_arguments = {
             let _span = trace::span("runtime", "prepare Activity.onCreate arguments");
