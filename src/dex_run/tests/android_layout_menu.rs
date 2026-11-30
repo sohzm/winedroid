@@ -370,6 +370,10 @@ fn layout_element_class_descriptor_maps_android_and_custom_names() {
         Some("Landroid/widget/FrameLayout;".to_owned())
     );
     assert_eq!(
+        layout_element_class_descriptor("WebView"),
+        Some("Landroid/webkit/WebView;".to_owned())
+    );
+    assert_eq!(
         layout_element_class_descriptor("androidx.appcompat.view.menu.ListMenuItemView"),
         Some("Landroidx/appcompat/view/menu/ListMenuItemView;".to_owned())
     );

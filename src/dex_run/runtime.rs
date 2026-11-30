@@ -264,6 +264,11 @@ pub(crate) struct ViewState {
     pub(crate) inflated_view_children: HashMap<(String, i32), DexValue>,
     pub(crate) layout_root_descriptors: HashMap<i32, Option<String>>,
     pub(crate) view_lookup_ids: Vec<i32>,
+    // cite: frameworks-base WebView.java#WebView, setWebViewClient, setWebChromeClient
+    pub(crate) webview_sessions: ObjectMap<WebViewSessionState>,
+    pub(crate) webview_settings_owners: ObjectMap<DexValue>,
+    pub(crate) webview_settings: ObjectMap<DexValue>,
+    pub(crate) web_resource_responses: ObjectMap<WebResourceResponseState>,
 }
 
 impl ViewState {
@@ -299,6 +304,146 @@ impl ViewState {
             inflated_view_children: HashMap::new(),
             layout_root_descriptors: HashMap::new(),
             view_lookup_ids: Vec::new(),
+            webview_sessions: ObjectMap::default(),
+            webview_settings_owners: ObjectMap::default(),
+            webview_settings: ObjectMap::default(),
+            web_resource_responses: ObjectMap::default(),
+        }
+    }
+}
+
+// cite: frameworks-base WebView.java#WebView, setWebViewClient, setWebChromeClient
+pub(crate) struct WebViewSessionState {
+    pub(crate) url: Option<String>,
+    pub(crate) original_url: Option<String>,
+    pub(crate) title: Option<String>,
+    pub(crate) history: Vec<String>,
+    pub(crate) history_index: usize,
+    pub(crate) progress: i32,
+    pub(crate) settings: WebSettingsState,
+    pub(crate) web_view_client: Option<DexValue>,
+    pub(crate) web_chrome_client: Option<DexValue>,
+}
+
+impl Default for WebViewSessionState {
+    fn default() -> Self {
+        Self {
+            url: None,
+            original_url: None,
+            title: None,
+            history: Vec::new(),
+            history_index: 0,
+            progress: 0,
+            settings: WebSettingsState::default(),
+            web_view_client: None,
+            web_chrome_client: None,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum WebSettingsField {
+    JavaScriptEnabled,
+    DomStorageEnabled,
+    DatabaseEnabled,
+    UserAgentString,
+    LoadWithOverviewMode,
+    UseWideViewPort,
+    SupportZoom,
+    BuiltInZoomControls,
+    DisplayZoomControls,
+    TextZoom,
+    DefaultFontSize,
+    DefaultFixedFontSize,
+    MinimumFontSize,
+    MixedContentMode,
+    MediaPlaybackRequiresUserGesture,
+    CacheMode,
+    AllowFileAccess,
+    AllowContentAccess,
+    BlockNetworkImage,
+    BlockNetworkLoads,
+    LoadsImagesAutomatically,
+    JavaScriptCanOpenWindowsAutomatically,
+    SupportMultipleWindows,
+}
+
+// cite: frameworks-base WebSettings.java#WebSettings
+pub(crate) struct WebSettingsState {
+    pub(crate) javascript_enabled: bool,
+    pub(crate) dom_storage_enabled: bool,
+    pub(crate) database_enabled: bool,
+    pub(crate) user_agent: Option<String>,
+    pub(crate) load_with_overview_mode: bool,
+    pub(crate) use_wide_view_port: bool,
+    pub(crate) support_zoom: bool,
+    pub(crate) built_in_zoom_controls: bool,
+    pub(crate) display_zoom_controls: bool,
+    pub(crate) text_zoom: i32,
+    pub(crate) default_font_size: i32,
+    pub(crate) default_fixed_font_size: i32,
+    pub(crate) minimum_font_size: i32,
+    pub(crate) mixed_content_mode: i32,
+    pub(crate) media_playback_requires_user_gesture: bool,
+    pub(crate) cache_mode: i32,
+    pub(crate) allow_file_access: bool,
+    pub(crate) allow_content_access: bool,
+    pub(crate) block_network_image: bool,
+    pub(crate) block_network_loads: bool,
+    pub(crate) loads_images_automatically: bool,
+    pub(crate) javascript_can_open_windows_automatically: bool,
+    pub(crate) support_multiple_windows: bool,
+}
+
+impl Default for WebSettingsState {
+    fn default() -> Self {
+        Self {
+            javascript_enabled: false,
+            dom_storage_enabled: false,
+            database_enabled: false,
+            user_agent: None,
+            load_with_overview_mode: false,
+            use_wide_view_port: false,
+            support_zoom: true,
+            built_in_zoom_controls: false,
+            display_zoom_controls: true,
+            text_zoom: 100,
+            default_font_size: 16,
+            default_fixed_font_size: 13,
+            minimum_font_size: 8,
+            mixed_content_mode: 1,
+            media_playback_requires_user_gesture: true,
+            cache_mode: -1,
+            allow_file_access: true,
+            allow_content_access: true,
+            block_network_image: false,
+            block_network_loads: false,
+            loads_images_automatically: true,
+            javascript_can_open_windows_automatically: false,
+            support_multiple_windows: false,
+        }
+    }
+}
+
+// cite: frameworks-base WebResourceResponse.java#WebResourceResponse
+pub(crate) struct WebResourceResponseState {
+    pub(crate) mime_type: Option<String>,
+    pub(crate) encoding: Option<String>,
+    pub(crate) status_code: i32,
+    pub(crate) reason_phrase: Option<String>,
+    pub(crate) response_headers: Option<DexValue>,
+    pub(crate) data: Option<DexValue>,
+}
+
+impl Default for WebResourceResponseState {
+    fn default() -> Self {
+        Self {
+            mime_type: None,
+            encoding: None,
+            status_code: 0,
+            reason_phrase: None,
+            response_headers: None,
+            data: None,
         }
     }
 }

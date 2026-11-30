@@ -1728,6 +1728,8 @@ pub(in crate::dex_run) fn layout_element_class_descriptor(name: &str) -> Option<
         "RelativeLayout" => "Landroid/widget/RelativeLayout;",
         "TableLayout" => "Landroid/widget/TableLayout;",
         "TableRow" => "Landroid/widget/TableRow;",
+        "AbsoluteLayout" => "Landroid/widget/AbsoluteLayout;",
+        "WebView" => "Landroid/webkit/WebView;",
         "ListView" => "Landroid/widget/ListView;",
         "Space" => "Landroid/widget/Space;",
         "HorizontalScrollView" => "Landroid/widget/HorizontalScrollView;",

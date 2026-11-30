@@ -23,6 +23,8 @@ const WIDGET_TAG_NAMES: &[(&str, &str)] = &[
     ("Landroid/widget/RelativeLayout;", "RelativeLayout"),
     ("Landroid/widget/TableLayout;", "TableLayout"),
     ("Landroid/widget/TableRow;", "TableRow"),
+    ("Landroid/widget/AbsoluteLayout;", "AbsoluteLayout"),
+    ("Landroid/webkit/WebView;", "WebView"),
     ("Landroid/widget/ListView;", "ListView"),
     ("Landroid/widget/ScrollView;", "ScrollView"),
     ("Landroid/widget/Space;", "Space"),
