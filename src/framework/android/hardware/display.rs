@@ -25,8 +25,23 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[FrameworkClassSpec {
             proto: "()[Landroid/view/Display;",
             handler: get_displays,
         },
+        MethodSpec {
+            name: "registerDisplayListener",
+            proto:
+                "(Landroid/hardware/display/DisplayManager$DisplayListener;Landroid/os/Handler;)V",
+            handler: noop_void,
+        },
+        MethodSpec {
+            name: "unregisterDisplayListener",
+            proto: "(Landroid/hardware/display/DisplayManager$DisplayListener;)V",
+            handler: noop_void,
+        },
     ],
 }];
+
+fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Void))
+}
 
 fn get_display(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(DexValue::Reference(

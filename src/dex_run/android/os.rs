@@ -1796,3 +1796,93 @@ impl DexProgram {
         }
     }
 }
+
+impl DexProgram {
+    // cite: libcore ExecutorService.java#submit
+    pub(crate) fn executor_submit(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let DexValue::Reference(executor) = invocation.arguments.first()? else {
+            return None;
+        };
+        // cite: libcore ThreadPoolExecutor.java#submit, execute
+        let known_executor = executor.as_ref() == "Ljava/util/concurrent/Executor;.main"
+            || executor.as_ref() == "Ljava/util/concurrent/ExecutorService;.single"
+            || executor.as_ref() == "Ljava/util/concurrent/ExecutorService;.cached"
+            || executor.as_ref() == "Ljava/util/concurrent/ScheduledExecutorService;.single"
+            || executor.starts_with("Ljava/util/concurrent/ExecutorService;.fixed/");
+        if !known_executor {
+            return None;
+        }
+
+        let task = invocation.arguments.get(1)?.clone();
+        let class_descriptor = value_class_descriptor(&task)?.to_owned();
+        let result = self.invoke_task_now(&task, &class_descriptor)?;
+
+        let mut runtime = self.runtime.borrow_mut();
+        let id = runtime.framework.app.next_future_id;
+        runtime.framework.app.next_future_id += 1;
+        let future = DexValue::Reference(std::rc::Rc::from(format!(
+            "Ljava/util/concurrent/Future;:completed/{id}"
+        )));
+        runtime
+            .framework
+            .app
+            .future_values
+            .insert_value(&future, result);
+        Some(future)
+    }
+
+    fn invoke_task_now(&self, task: &DexValue, class_descriptor: &str) -> Option<DexValue> {
+        // cite: libcore Callable.java#call
+        let call_method = DexMethodId {
+            class_descriptor: class_descriptor.to_owned(),
+            name: "call".to_owned(),
+            proto: crate::dex::DexProto {
+                shorty: "L".to_owned(),
+                return_type: "Ljava/lang/Object;".to_owned(),
+                parameters: Vec::new(),
+            },
+        };
+        if let Some(resolved) = self
+            .resolve_exact_method_in_class_hierarchy(class_descriptor, &call_method)
+            .ok()?
+        {
+            return match self.execute_method(None, &resolved, Some(std::slice::from_ref(task)), 1) {
+                Ok(DexExecutionResult::Value(value)) => Some(value),
+                Ok(DexExecutionResult::Int(value)) => Some(DexValue::Int(value)),
+                Ok(DexExecutionResult::Void) => Some(DexValue::Null),
+                Ok(DexExecutionResult::Throw(_)) | Ok(DexExecutionResult::Parked(_)) | Err(_) => {
+                    None
+                }
+            };
+        }
+
+        // cite: libcore Runnable.java#run
+        let run_method = DexMethodId {
+            class_descriptor: class_descriptor.to_owned(),
+            name: "run".to_owned(),
+            proto: crate::dex::DexProto {
+                shorty: "V".to_owned(),
+                return_type: "V".to_owned(),
+                parameters: Vec::new(),
+            },
+        };
+        let resolved = self
+            .resolve_exact_method_in_class_hierarchy(class_descriptor, &run_method)
+            .ok()??;
+        self.execute_method(None, &resolved, Some(std::slice::from_ref(task)), 1)
+            .ok()?;
+        Some(DexValue::Null)
+    }
+
+    // cite: libcore Future.java#get
+    pub(crate) fn future_completed_value(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let value = invocation.arguments.first()?;
+        self.runtime
+            .borrow()
+            .framework
+            .app
+            .future_values
+            .get_value(value)
+            .cloned()
+    }
+}

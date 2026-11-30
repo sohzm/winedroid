@@ -2644,6 +2644,70 @@ pub(in crate::dex_run) fn resources_int_resource_id(invocation: &DexInvocation) 
     Some(resource_id)
 }
 
+impl DexProgram {
+    pub(crate) fn package_manager_application_info(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexValue> {
+        let Some(DexValue::String(package_name)) = invocation.arguments.get(1) else {
+            return None;
+        };
+        let info = self.allocate_object("Landroid/content/pm/ApplicationInfo;".to_owned());
+        let apk_path = self.apk_path.as_ref()?.display().to_string();
+        let native_library_dir = self
+            .apk_path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(|parent| parent.join("lib/x86_64").display().to_string())
+            .unwrap_or_default();
+        for (name, type_descriptor, value) in [
+            (
+                "packageName",
+                "Ljava/lang/String;",
+                DexValue::String(std::rc::Rc::from(package_name.as_ref())),
+            ),
+            (
+                "sourceDir",
+                "Ljava/lang/String;",
+                DexValue::String(std::rc::Rc::from(apk_path.clone())),
+            ),
+            (
+                "publicSourceDir",
+                "Ljava/lang/String;",
+                DexValue::String(std::rc::Rc::from(apk_path)),
+            ),
+            (
+                "nativeLibraryDir",
+                "Ljava/lang/String;",
+                DexValue::String(std::rc::Rc::from(native_library_dir)),
+            ),
+            (
+                "dataDir",
+                "Ljava/lang/String;",
+                DexValue::String(std::rc::Rc::from(format!("/data/data/{package_name}"))),
+            ),
+            ("metaData", "Landroid/os/Bundle;", DexValue::Null),
+            ("flags", "I", DexValue::Int(0)),
+            (
+                "targetSdkVersion",
+                "I",
+                DexValue::Int(self.target_sdk_version),
+            ),
+        ] {
+            self.write_stored_instance_field(
+                &info,
+                &DexFieldId {
+                    class_descriptor: "Landroid/content/pm/ApplicationInfo;".to_owned(),
+                    type_descriptor: type_descriptor.to_owned(),
+                    name: name.to_owned(),
+                },
+                value,
+            );
+        }
+        Some(info)
+    }
+}
+
 pub(in crate::dex_run) fn context_system_service(invocation: &DexInvocation) -> Option<DexValue> {
     if invocation.arguments.len() != 2 {
         return None;
@@ -2683,6 +2747,9 @@ pub(in crate::dex_run) fn context_system_service_by_class(
 fn system_service_runtime_descriptor(service_name: &str) -> Option<&'static str> {
     match service_name {
         "accessibility" => Some("Landroid/view/accessibility/AccessibilityManager;"),
+        "activity" => Some("Landroid/app/ActivityManager;"),
+        "uimode" => Some("Landroid/app/UiModeManager;"),
+        "textservices" => Some("Landroid/view/textservice/TextServicesManager;"),
         "autofill" => Some("Landroid/view/autofill/AutofillManager;"),
         "clipboard" => Some("Landroid/content/ClipboardManager;"),
         "connectivity" => Some("Landroid/net/ConnectivityManager;"),
@@ -4146,6 +4213,13 @@ impl DexProgram {
         Some(DexValue::Reference(std::rc::Rc::from(format!(
             "Ljava/io/File;:{path}"
         ))))
+    }
+
+    pub(crate) fn context_get_dir(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let DexValue::String(name) = invocation.arguments.get(1)? else {
+            return None;
+        };
+        self.context_private_directory_file(invocation, name)
     }
 
     // cite: frameworks-base ContextImpl.java#getExternalFilesDirs

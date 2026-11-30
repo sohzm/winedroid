@@ -49,6 +49,22 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Ljava/lang/Runnable;)V",
                 handler: executor_service_execute,
             },
+            // cite: libcore ExecutorService.java#submit
+            MethodSpec {
+                name: "submit",
+                proto: "(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;",
+                handler: executor_submit,
+            },
+            MethodSpec {
+                name: "submit",
+                proto: "(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;",
+                handler: executor_submit,
+            },
+            MethodSpec {
+                name: "submit",
+                proto: "(Ljava/lang/Runnable;Ljava/lang/Object;)Ljava/util/concurrent/Future;",
+                handler: executor_submit,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -60,11 +76,29 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         enum_constants: &[],
         static_fields: &[],
         instance_fields: &[],
-        methods: &[MethodSpec {
-            name: "execute",
-            proto: "(Ljava/lang/Runnable;)V",
-            handler: executor_service_execute,
-        }],
+        methods: &[
+            MethodSpec {
+                name: "execute",
+                proto: "(Ljava/lang/Runnable;)V",
+                handler: executor_service_execute,
+            },
+            // cite: libcore ExecutorService.java#submit
+            MethodSpec {
+                name: "submit",
+                proto: "(Ljava/util/concurrent/Callable;)Ljava/util/concurrent/Future;",
+                handler: executor_submit,
+            },
+            MethodSpec {
+                name: "submit",
+                proto: "(Ljava/lang/Runnable;)Ljava/util/concurrent/Future;",
+                handler: executor_submit,
+            },
+            MethodSpec {
+                name: "submit",
+                proto: "(Ljava/lang/Runnable;Ljava/lang/Object;)Ljava/util/concurrent/Future;",
+                handler: executor_submit,
+            },
+        ],
     },
     FrameworkClassSpec {
         descriptor: "Ljava/util/concurrent/Executors;",
@@ -233,6 +267,16 @@ fn executor_service_execute(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         .map(|()| DexExecutionResult::Void))
 }
 
+fn executor_submit(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .executor_submit(invocation)
+        .map(DexExecutionResult::Value))
+}
+
 fn new_fixed_thread_pool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(args) = call.args() else {
         return Ok(None);
@@ -274,6 +318,11 @@ fn new_single_thread_scheduled_executor(
 }
 
 fn future_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    if let Some(invocation) = call.invocation() {
+        if let Some(value) = call.program().future_completed_value(invocation) {
+            return Ok(Some(DexExecutionResult::Value(value)));
+        }
+    }
     let Some(args) = call.args() else {
         return Ok(None);
     };

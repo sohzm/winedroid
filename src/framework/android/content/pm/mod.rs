@@ -36,6 +36,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Ljava/lang/String;Ljava/lang/String;)I",
                 handler: check_permission,
             },
+            // cite: frameworks-base PackageManager.java#getApplicationInfo
+            MethodSpec {
+                name: "getApplicationInfo",
+                proto: "(Ljava/lang/String;I)Landroid/content/pm/ApplicationInfo;",
+                handler: get_application_info,
+            },
             // cite: frameworks-base PackageManager.java#getActivityInfo
             MethodSpec {
                 name: "getActivityInfo",
@@ -134,6 +140,16 @@ fn default_null(_ctx: &FrameworkFieldContext<'_>, _object: &DexValue) -> Option<
 
 fn return_zero(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Int(0)))
+}
+
+fn get_application_info(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .package_manager_application_info(invocation)
+        .map(DexExecutionResult::Value))
 }
 
 fn check_permission(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

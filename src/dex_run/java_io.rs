@@ -52,6 +52,28 @@ impl DexProgram {
         .then_some(())
     }
 
+    pub(crate) fn initialize_file_from_two_paths(&self, invocation: &DexInvocation) -> Option<()> {
+        if invocation.arguments.len() != 3 || !dex_value_is_object_like(&invocation.arguments[0]) {
+            return None;
+        }
+        let parent = match &invocation.arguments[1] {
+            DexValue::Null | DexValue::Int(0) => None,
+            DexValue::String(parent) => Some(parent.as_ref()),
+            _ => return None,
+        };
+        let DexValue::String(child) = &invocation.arguments[2] else {
+            return None;
+        };
+        // cite: libcore File.java#File
+        let path = resolve_file_parent_and_child(parent, child);
+        self.write_stored_instance_field(
+            &invocation.arguments[0],
+            &file_path_field(),
+            DexValue::String(std::rc::Rc::from(path)),
+        )
+        .then_some(())
+    }
+
     pub(crate) fn file_get_parent_file(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 1 {
             return None;

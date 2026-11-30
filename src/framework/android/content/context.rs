@@ -202,6 +202,18 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Landroid/content/res/Resources;",
                 handler: get_resources,
             },
+            // cite: frameworks-base Context.java#getDir
+            MethodSpec {
+                name: "getDir",
+                proto: "(Ljava/lang/String;I)Ljava/io/File;",
+                handler: get_dir,
+            },
+            // cite: frameworks-base Context.java#getAssets
+            MethodSpec {
+                name: "getAssets",
+                proto: "()Landroid/content/res/AssetManager;",
+                handler: get_assets,
+            },
             // cite: frameworks-base Context.java#getContentResolver
             MethodSpec {
                 name: "getContentResolver",
@@ -327,6 +339,22 @@ fn get_application_context(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
     Ok(Some(DexExecutionResult::Value(
         call.program().application_value(),
     )))
+}
+
+fn get_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .context_get_dir(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn get_assets(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        std::rc::Rc::from("Landroid/content/res/AssetManager;:apk"),
+    ))))
 }
 
 fn get_cache_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

@@ -12,7 +12,19 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[FrameworkClassSpec {
     modifiers: ACC_PUBLIC,
     new_instance: None,
     enum_constants: &[],
-    static_fields: &[],
+    static_fields: &[
+        // cite: libcore File.java#separator, pathSeparator
+        crate::framework::StaticFieldSpec {
+            name: "separator",
+            type_descriptor: "Ljava/lang/String;",
+            value: crate::framework::StaticFieldValue::Str("/"),
+        },
+        crate::framework::StaticFieldSpec {
+            name: "pathSeparator",
+            type_descriptor: "Ljava/lang/String;",
+            value: crate::framework::StaticFieldValue::Str(":"),
+        },
+    ],
     instance_fields: &[],
     methods: &[
         // cite: libcore File.java#File
@@ -20,6 +32,11 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[FrameworkClassSpec {
             name: "<init>",
             proto: "(Ljava/io/File;Ljava/lang/String;)V",
             handler: init_parent_child,
+        },
+        MethodSpec {
+            name: "<init>",
+            proto: "(Ljava/lang/String;Ljava/lang/String;)V",
+            handler: init_two_paths,
         },
         MethodSpec {
             name: "<init>",
@@ -144,6 +161,16 @@ fn init_parent_child(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
     Ok(call
         .program()
         .initialize_file_from_parent_and_child(invocation)
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn init_two_paths(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .initialize_file_from_two_paths(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
