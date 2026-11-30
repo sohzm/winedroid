@@ -3,6 +3,7 @@
 mod apk;
 pub(crate) mod buffers;
 pub(crate) mod choreographer;
+pub(crate) mod fonts;
 #[allow(dead_code)]
 mod jni;
 #[allow(dead_code)]

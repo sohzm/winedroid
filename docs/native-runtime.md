@@ -15,18 +15,24 @@ bridge into winedroid's object model. No helper process, no substitute engine.
   mapped for the life of the process.
 - `reloc.rs` — Android packed relocation decoder with the AOSP group semantics.
 - `shims.rs` — Bionic surface: `__errno`, fortify `__*_chk`, Android logging
-  (including the `%.*s` form fml uses), system properties, an epoll-backed
-  `ALooper`, an APK-backed `AAsset` manager, `dlopen`/`dlsym` interception for
-  `libapp.so`, a direct-mapped `ANativeWindow` software buffer, `AndroidBitmap*`
-  (still stubs), and the EGL KHR aliases that Mesa does not export. Anything
-  else resolves from the host libc/libm/libdl or host EGL/GLES.
+  with printf-style argument rendering, system properties, an epoll-backed
+  `ALooper` plus a `Looper.loop`-equivalent pump that drains the fml platform
+  task queue, an APK-backed `AAsset` manager, `dlopen`/`dlsym` interception for
+  `libapp.so`, a host `AChoreographer`, a direct-mapped `ANativeWindow` software
+  buffer, `AndroidBitmap*` (still stubs), the EGL KHR aliases that Mesa does not
+  export, and `fopen`/`open` redirection for the Android system font paths.
+  Anything else resolves from the host libc/libm/libdl or host EGL/GLES.
 - `buffers.rs` — host memory behind each `java.nio.ByteBuffer`, addressable by
   native code through `GetDirectBufferAddress`.
 - `jni.rs` — a JNI host: `JavaVM`/`JNIEnv` tables, `FindClass`,
-  `RegisterNatives`, typed method identifiers, strings, references, exception
-  hooks, the direct-buffer accessors, and the callback direction
-  (`Call*Method`/`CallStatic*Method`) both inline and queued for the main
-  thread.
+  `RegisterNatives`, typed method identifiers, strings, references, weak
+  global references, exception hooks, the direct-buffer accessors, and the
+  callback direction (`Call*Method`/`CallStatic*Method` in the plain, `V`
+  va_list, and `A` jvalue forms) both inline and queued for the main thread.
+- `fonts.rs` — generates a host font configuration in the prefix and points
+  Skia's Android font parser at it, so text renders with host typefaces.
+- `choreographer.rs` — Android's `AChoreographer` for the host; the DEX main
+  loop delivers one vsync tick per pass.
 - `apk.rs` — opens APK native libraries and assets; `System.loadLibrary`,
   `System.load`, and the `dlopen` shim all load through it.
 - `dex_run/native.rs` — dispatches registered native methods from DEX invokes:
@@ -93,14 +99,18 @@ the native engine:
   loop delivers. The software surface locks the host `ANativeWindow`, Skia
   draws the Flutter scene into it, unlocking publishes the buffer, and the
   runtime view tree redraws the SurfaceView with the new frame.
+- Text renders through host fonts: the parser's `/system/etc/fonts.xml` and its
+  `/fonts/` base path are redirected to a generated configuration in the
+  WineDroid prefix that references the host's DejaVu family.
+- The fml platform task queue drains, so the embedding's Java callbacks run:
+  `handlePlatformMessage`, `handlePlatformMessageResponse`, `setApplicationLocale`,
+  `onFirstFrame`, and `maybeResizeSurfaceView` all reach the DEX side.
 
 ## Not yet
 
-- The engine still posts the Java-side first-frame, platform-message and
-  `asyncWaitForVsync` callbacks onto an fml platform queue that never drains in
-  this host; the NDK `AChoreographer` path above is what unblocks rendering.
-  Wiring a host `Looper.loop` equivalent would let those Java callbacks run
-  too.
+- `NewDirectByteBuffer` is still a stub, so platform-message payloads reach
+  Java as null buffers; the NDK vsync path is kept even though the Java
+  `asyncWaitForVsync` path can now be serviced.
 - Remaining JNI surface used by less common paths: field access
   (`Get*Field`/`Set*Field`), `NewObject`, and real exception propagation.
 - Non-x86_64 guest ABIs.

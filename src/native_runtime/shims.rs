@@ -121,6 +121,12 @@ fn shim(name: &str) -> Option<usize> {
             "AChoreographer_postFrameCallback64",
             AChoreographer_postFrameCallback64 as *const () as usize,
         ),
+        ("fopen", fopen_shim as *const () as usize),
+        ("fopen64", fopen_shim as *const () as usize),
+        ("open", open_shim as *const () as usize),
+        ("open64", open_shim as *const () as usize),
+        ("openat", openat_shim as *const () as usize),
+        ("openat64", openat_shim as *const () as usize),
         ("dlopen", dlopen as *const () as usize),
         ("dlsym", dlsym as *const () as usize),
         ("dlerror", dlerror as *const () as usize),
@@ -217,44 +223,141 @@ unsafe extern "C" fn __android_log_print(
     format: *const c_char,
     argument0: u64,
     argument1: u64,
+    argument2: u64,
+    argument3: u64,
+    argument4: u64,
 ) -> c_int {
     if !format.is_null() {
-        let pattern = unsafe { std::ffi::CStr::from_ptr(format) }.to_string_lossy();
-        if pattern == "%.*s" {
-            let length = argument0 as c_int;
-            let text = argument1 as *const c_char;
-            if !text.is_null() && length > 0 {
-                let bytes =
-                    unsafe { std::slice::from_raw_parts(text as *const u8, length as usize) };
-                let message = String::from_utf8_lossy(bytes);
-                let tag = if tag.is_null() {
-                    String::new()
-                } else {
-                    unsafe { std::ffi::CStr::from_ptr(tag) }
-                        .to_string_lossy()
-                        .into_owned()
-                };
-                for line in message.lines() {
-                    eprintln!("[android:{priority}] {tag}: {line}");
-                }
-                return 0;
+        let pattern = unsafe { CStr::from_ptr(format) }.to_string_lossy();
+        let message = format_log_message(
+            &pattern,
+            &[argument0, argument1, argument2, argument3, argument4],
+        );
+        let tag = if tag.is_null() {
+            String::new()
+        } else {
+            unsafe { CStr::from_ptr(tag) }
+                .to_string_lossy()
+                .into_owned()
+        };
+        for line in message.lines() {
+            eprintln!("[android:{priority}] {tag}: {line}");
+        }
+        return 0;
+    }
+    0
+}
+
+/// Renders the integer/pointer format directives Android and Skia use in
+/// log format strings. Floats never appear in these messages.
+fn format_log_message(format: &str, arguments: &[u64]) -> String {
+    let mut message = String::new();
+    let mut chars = format.chars().peekable();
+    let mut index = 0usize;
+    while let Some(character) = chars.next() {
+        if character != '%' {
+            message.push(character);
+            continue;
+        }
+        match chars.peek().copied() {
+            Some('%') => {
+                chars.next();
+                message.push('%');
             }
-        } else if pattern == "%s" && argument0 != 0 {
-            unsafe { log_line(priority, tag, argument0 as *const c_char) };
-            return 0;
+            Some('s') => {
+                chars.next();
+                let pointer = arguments.get(index).copied().unwrap_or(0);
+                index += 1;
+                if pointer != 0 {
+                    message.push_str(
+                        &unsafe { CStr::from_ptr(pointer as *const c_char) }.to_string_lossy(),
+                    );
+                }
+            }
+            Some('d') | Some('i') => {
+                chars.next();
+                let value = arguments.get(index).copied().unwrap_or(0) as u32 as i32;
+                index += 1;
+                message.push_str(&value.to_string());
+            }
+            Some('u') => {
+                chars.next();
+                let value = arguments.get(index).copied().unwrap_or(0) as u32;
+                index += 1;
+                message.push_str(&value.to_string());
+            }
+            Some('x') | Some('X') => {
+                chars.next();
+                let value = arguments.get(index).copied().unwrap_or(0) as u32;
+                index += 1;
+                message.push_str(&format!("{value:x}"));
+            }
+            Some('c') => {
+                chars.next();
+                let value = arguments.get(index).copied().unwrap_or(0) as u32;
+                index += 1;
+                if let Some(character) = char::from_u32(value) {
+                    message.push(character);
+                }
+            }
+            Some('.') => {
+                chars.next();
+                if chars.peek() == Some(&'*') {
+                    chars.next();
+                }
+                if chars.peek() == Some(&'s') {
+                    chars.next();
+                }
+                let length = arguments.get(index).copied().unwrap_or(0) as i64;
+                index += 1;
+                let pointer = arguments.get(index).copied().unwrap_or(0);
+                index += 1;
+                if pointer != 0 && length > 0 {
+                    let bytes = unsafe {
+                        std::slice::from_raw_parts(pointer as *const u8, length as usize)
+                    };
+                    message.push_str(&String::from_utf8_lossy(bytes));
+                }
+            }
+            _ => message.push('%'),
         }
     }
-    unsafe { log_line(priority, tag, format) };
-    0
+    message
+}
+
+extern "C" {
+    fn vsnprintf(
+        buffer: *mut c_char,
+        size: usize,
+        format: *const c_char,
+        arguments: *mut c_void,
+    ) -> c_int;
 }
 
 unsafe extern "C" fn __android_log_vprint(
     priority: c_int,
     tag: *const c_char,
     format: *const c_char,
-    _arguments: *mut c_void,
+    arguments: *mut c_void,
 ) -> c_int {
-    unsafe { log_line(priority, tag, format) };
+    if format.is_null() {
+        return 0;
+    }
+    let mut buffer = vec![0u8; 4096];
+    let written = unsafe {
+        vsnprintf(
+            buffer.as_mut_ptr().cast::<c_char>(),
+            buffer.len(),
+            format,
+            arguments,
+        )
+    };
+    if written > 0 {
+        let text = CString::new(&buffer[..buffer.len().min(written as usize)]).unwrap_or_default();
+        unsafe { log_line(priority, tag, text.as_ptr()) };
+    } else {
+        unsafe { log_line(priority, tag, format) };
+    }
     0
 }
 
@@ -413,6 +516,34 @@ unsafe extern "C" fn AAsset_seek(asset: *mut c_void, offset: i64, whence: c_int)
         .clamp(0, asset.data.len() as i64);
     asset.cursor = target as usize;
     target
+}
+
+fn redirected_path(path: *const c_char) -> Option<&'static CStr> {
+    if path.is_null() {
+        return None;
+    }
+    let path = unsafe { CStr::from_ptr(path) };
+    crate::native_runtime::fonts::redirect_system_path(path)
+}
+
+unsafe extern "C" fn fopen_shim(path: *const c_char, mode: *const c_char) -> *mut c_void {
+    let path = redirected_path(path).map_or(path, CStr::as_ptr);
+    unsafe { libc::fopen(path, mode) as *mut c_void }
+}
+
+unsafe extern "C" fn open_shim(path: *const c_char, flags: c_int, mode: c_int) -> c_int {
+    let path = redirected_path(path).map_or(path, CStr::as_ptr);
+    unsafe { libc::open(path, flags, mode) }
+}
+
+unsafe extern "C" fn openat_shim(
+    dirfd: c_int,
+    path: *const c_char,
+    flags: c_int,
+    mode: c_int,
+) -> c_int {
+    let path = redirected_path(path).map_or(path, CStr::as_ptr);
+    unsafe { libc::openat(dirfd, path, flags, mode) }
 }
 
 unsafe extern "C" fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void {
@@ -694,20 +825,32 @@ unsafe extern "C" fn ALooper_pollOnce(
 /// would on Android. The Flutter engine posts its platform-thread tasks on the
 /// fml message loop that wraps this looper, so a host that owns the thread has
 /// to keep polling it for native-to-Java callbacks to arrive.
-pub(crate) fn pump_current_looper(timeout_millis: c_int) -> bool {
+pub(crate) fn pump_current_looper(timeout_millis: c_int) -> usize {
     let looper = CURRENT_LOOPER.with(|current| current.get());
     if looper.is_null() {
-        return false;
+        return 0;
     }
-    let result = unsafe {
-        ALooper_pollOnce(
-            timeout_millis,
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-            std::ptr::null_mut(),
-        )
-    };
-    result != ALOOPER_POLL_TIMEOUT && result != ALOOPER_POLL_ERROR
+    // A real `Looper.loop`: keep dispatching callbacks until the looper runs
+    // dry. The first poll may block briefly so the kernel can deliver a timer
+    // expiry that was armed just before this pass.
+    let mut dispatched = 0;
+    let mut timeout = timeout_millis;
+    while dispatched < 64 {
+        let result = unsafe {
+            ALooper_pollOnce(
+                timeout,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        if result == ALOOPER_POLL_TIMEOUT || result == ALOOPER_POLL_ERROR {
+            break;
+        }
+        dispatched += 1;
+        timeout = 0;
+    }
+    dispatched
 }
 
 #[repr(C)]

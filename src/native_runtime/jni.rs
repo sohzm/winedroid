@@ -31,15 +31,35 @@ const INDEX_GET_OBJECT_ARRAY_ELEMENT: usize = 173;
 const INDEX_SET_OBJECT_ARRAY_ELEMENT: usize = 174;
 const INDEX_GET_METHOD_ID: usize = 33;
 const INDEX_CALL_OBJECT_METHOD: usize = 34;
+const INDEX_CALL_OBJECT_METHOD_V: usize = 35;
+const INDEX_CALL_OBJECT_METHOD_A: usize = 36;
 const INDEX_CALL_BOOLEAN_METHOD: usize = 37;
+const INDEX_CALL_BOOLEAN_METHOD_V: usize = 38;
+const INDEX_CALL_BOOLEAN_METHOD_A: usize = 39;
+const INDEX_CALL_INT_METHOD_V: usize = 50;
+const INDEX_CALL_INT_METHOD_A: usize = 51;
+const INDEX_CALL_LONG_METHOD_V: usize = 53;
+const INDEX_CALL_LONG_METHOD_A: usize = 54;
 const INDEX_CALL_VOID_METHOD: usize = 61;
+const INDEX_CALL_VOID_METHOD_V: usize = 62;
+const INDEX_CALL_VOID_METHOD_A: usize = 63;
 const INDEX_GET_FIELD_ID: usize = 94;
 const INDEX_GET_STATIC_METHOD_ID: usize = 113;
 const INDEX_CALL_STATIC_OBJECT_METHOD: usize = 114;
+const INDEX_CALL_STATIC_OBJECT_METHOD_V: usize = 115;
+const INDEX_CALL_STATIC_OBJECT_METHOD_A: usize = 116;
 const INDEX_CALL_STATIC_BOOLEAN_METHOD: usize = 117;
+const INDEX_CALL_STATIC_BOOLEAN_METHOD_V: usize = 118;
+const INDEX_CALL_STATIC_BOOLEAN_METHOD_A: usize = 119;
 const INDEX_CALL_STATIC_INT_METHOD: usize = 129;
+const INDEX_CALL_STATIC_INT_METHOD_V: usize = 130;
+const INDEX_CALL_STATIC_INT_METHOD_A: usize = 131;
 const INDEX_CALL_STATIC_LONG_METHOD: usize = 132;
+const INDEX_CALL_STATIC_LONG_METHOD_V: usize = 133;
+const INDEX_CALL_STATIC_LONG_METHOD_A: usize = 134;
 const INDEX_CALL_STATIC_VOID_METHOD: usize = 141;
+const INDEX_CALL_STATIC_VOID_METHOD_V: usize = 142;
+const INDEX_CALL_STATIC_VOID_METHOD_A: usize = 143;
 const INDEX_GET_STATIC_FIELD_ID: usize = 144;
 const INDEX_NEW_STRING: usize = 163;
 const INDEX_GET_STRING_LENGTH: usize = 164;
@@ -657,6 +677,195 @@ unsafe extern "C" fn call_static_void_method(
 }
 
 #[allow(clippy::too_many_arguments)]
+#[repr(C)]
+struct VaListTag {
+    gp_offset: u32,
+    fp_offset: u32,
+    overflow_arg_area: *mut c_void,
+    reg_save_area: *mut c_void,
+}
+
+/// Reads the integer-class arguments of an x86_64 System V `va_list`. Every
+/// JNI value except float and double occupies one general-purpose slot.
+struct VaListReader {
+    tag: *mut VaListTag,
+}
+
+impl VaListReader {
+    unsafe fn new(list: *mut c_void) -> Option<Self> {
+        (!list.is_null()).then_some(Self {
+            tag: list as *mut VaListTag,
+        })
+    }
+
+    unsafe fn next(&mut self) -> u64 {
+        let tag = unsafe { &mut *self.tag };
+        if (tag.gp_offset as usize) < 48 {
+            let offset = tag.gp_offset as usize;
+            tag.gp_offset += 8;
+            unsafe { *(tag.reg_save_area.add(offset) as *const u64) }
+        } else {
+            let value = unsafe { *(tag.overflow_arg_area as *const u64) };
+            unsafe { tag.overflow_arg_area = tag.overflow_arg_area.add(8) };
+            value
+        }
+    }
+}
+
+unsafe fn va_list_arguments(method: *mut c_void, list: *mut c_void) -> Option<[u64; 4]> {
+    let method = unsafe { &*(method as *const MethodIdentifier) };
+    let parameters = signature_parameter_types(&method.signature)?;
+    let mut reader = unsafe { VaListReader::new(list) }?;
+    let mut arguments = [0u64; 4];
+    for (index, parameter) in parameters.iter().enumerate().take(4) {
+        if matches!(parameter.as_bytes().first(), Some(b'F' | b'D')) {
+            return None;
+        }
+        arguments[index] = unsafe { reader.next() };
+    }
+    Some(arguments)
+}
+
+unsafe fn value_arguments(method: *mut c_void, values: *const u64) -> Option<[u64; 4]> {
+    let method = unsafe { &*(method as *const MethodIdentifier) };
+    let parameters = signature_parameter_types(&method.signature)?;
+    let mut arguments = [0u64; 4];
+    for (index, parameter) in parameters.iter().enumerate().take(4) {
+        if matches!(parameter.as_bytes().first(), Some(b'F' | b'D')) {
+            return None;
+        }
+        arguments[index] = unsafe { *values.add(index) };
+    }
+    Some(arguments)
+}
+
+unsafe fn invoke_java_raw(
+    receiver: Option<*mut c_void>,
+    method: *mut c_void,
+    arguments: Option<[u64; 4]>,
+) -> Option<DexValue> {
+    let arguments = arguments?;
+    let call = raw_java_call(method, receiver, &arguments)?;
+    dispatch_java_call(call)
+}
+
+unsafe fn invoke_java_va(
+    receiver: Option<*mut c_void>,
+    method: *mut c_void,
+    list: *mut c_void,
+) -> Option<DexValue> {
+    let arguments = unsafe { va_list_arguments(method, list) };
+    unsafe { invoke_java_raw(receiver, method, arguments) }
+}
+
+unsafe fn invoke_java_values(
+    receiver: Option<*mut c_void>,
+    method: *mut c_void,
+    values: *const u64,
+) -> Option<DexValue> {
+    let arguments = unsafe { value_arguments(method, values) };
+    unsafe { invoke_java_raw(receiver, method, arguments) }
+}
+
+macro_rules! define_call_variants {
+    ($name_v:ident, $name_a:ident, $is_static:expr, $return_type:ty, $convert:path) => {
+        #[allow(clippy::too_many_arguments)]
+        unsafe extern "C" fn $name_v(
+            _environment: *mut FakeJniEnvironment,
+            object: *mut c_void,
+            method: *mut c_void,
+            arguments: *mut c_void,
+        ) -> $return_type {
+            let receiver = if $is_static { None } else { Some(object) };
+            ($convert)(unsafe { invoke_java_va(receiver, method, arguments) })
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        unsafe extern "C" fn $name_a(
+            _environment: *mut FakeJniEnvironment,
+            object: *mut c_void,
+            method: *mut c_void,
+            arguments: *const u64,
+        ) -> $return_type {
+            let receiver = if $is_static { None } else { Some(object) };
+            ($convert)(unsafe { invoke_java_values(receiver, method, arguments) })
+        }
+    };
+}
+
+fn ignore_result(_result: Option<DexValue>) {}
+
+define_call_variants!(
+    call_object_method_v,
+    call_object_method_a,
+    false,
+    *mut c_void,
+    native_result_to_handle
+);
+define_call_variants!(
+    call_boolean_method_v,
+    call_boolean_method_a,
+    false,
+    u8,
+    native_result_to_boolean
+);
+define_call_variants!(
+    call_int_method_v,
+    call_int_method_a,
+    false,
+    c_int,
+    native_result_to_int
+);
+define_call_variants!(
+    call_long_method_v,
+    call_long_method_a,
+    false,
+    i64,
+    native_result_to_i64
+);
+define_call_variants!(
+    call_void_method_v,
+    call_void_method_a,
+    false,
+    (),
+    ignore_result
+);
+define_call_variants!(
+    call_static_object_method_v,
+    call_static_object_method_a,
+    true,
+    *mut c_void,
+    native_result_to_handle
+);
+define_call_variants!(
+    call_static_boolean_method_v,
+    call_static_boolean_method_a,
+    true,
+    u8,
+    native_result_to_boolean
+);
+define_call_variants!(
+    call_static_int_method_v,
+    call_static_int_method_a,
+    true,
+    c_int,
+    native_result_to_int
+);
+define_call_variants!(
+    call_static_long_method_v,
+    call_static_long_method_a,
+    true,
+    i64,
+    native_result_to_i64
+);
+define_call_variants!(
+    call_static_void_method_v,
+    call_static_void_method_a,
+    true,
+    (),
+    ignore_result
+);
+
 unsafe extern "C" fn call_void_method(
     _environment: *mut FakeJniEnvironment,
     object: *mut c_void,
@@ -1149,17 +1358,45 @@ fn environment_table() -> &'static [usize] {
             table[INDEX_SET_OBJECT_ARRAY_ELEMENT] = set_object_array_element as *const () as usize;
             table[INDEX_GET_METHOD_ID] = get_method_id as *const () as usize;
             table[INDEX_CALL_OBJECT_METHOD] = call_object_method as *const () as usize;
+            table[INDEX_CALL_OBJECT_METHOD_V] = call_object_method_v as *const () as usize;
+            table[INDEX_CALL_OBJECT_METHOD_A] = call_object_method_a as *const () as usize;
             table[INDEX_CALL_BOOLEAN_METHOD] = call_boolean_method as *const () as usize;
+            table[INDEX_CALL_BOOLEAN_METHOD_V] = call_boolean_method_v as *const () as usize;
+            table[INDEX_CALL_BOOLEAN_METHOD_A] = call_boolean_method_a as *const () as usize;
+            table[INDEX_CALL_INT_METHOD_V] = call_int_method_v as *const () as usize;
+            table[INDEX_CALL_INT_METHOD_A] = call_int_method_a as *const () as usize;
+            table[INDEX_CALL_LONG_METHOD_V] = call_long_method_v as *const () as usize;
+            table[INDEX_CALL_LONG_METHOD_A] = call_long_method_a as *const () as usize;
             table[INDEX_CALL_VOID_METHOD] = call_void_method as *const () as usize;
+            table[INDEX_CALL_VOID_METHOD_V] = call_void_method_v as *const () as usize;
+            table[INDEX_CALL_VOID_METHOD_A] = call_void_method_a as *const () as usize;
             table[INDEX_GET_FIELD_ID] = get_field_id as *const () as usize;
             table[INDEX_GET_STATIC_METHOD_ID] = get_static_method_id as *const () as usize;
             table[INDEX_CALL_STATIC_OBJECT_METHOD] =
                 call_static_object_method as *const () as usize;
+            table[INDEX_CALL_STATIC_OBJECT_METHOD_V] =
+                call_static_object_method_v as *const () as usize;
+            table[INDEX_CALL_STATIC_OBJECT_METHOD_A] =
+                call_static_object_method_a as *const () as usize;
+            table[INDEX_CALL_STATIC_BOOLEAN_METHOD_V] =
+                call_static_boolean_method_v as *const () as usize;
+            table[INDEX_CALL_STATIC_BOOLEAN_METHOD_A] =
+                call_static_boolean_method_a as *const () as usize;
+            table[INDEX_CALL_STATIC_INT_METHOD_V] = call_static_int_method_v as *const () as usize;
+            table[INDEX_CALL_STATIC_INT_METHOD_A] = call_static_int_method_a as *const () as usize;
+            table[INDEX_CALL_STATIC_LONG_METHOD_V] =
+                call_static_long_method_v as *const () as usize;
+            table[INDEX_CALL_STATIC_LONG_METHOD_A] =
+                call_static_long_method_a as *const () as usize;
             table[INDEX_CALL_STATIC_BOOLEAN_METHOD] =
                 call_static_boolean_method as *const () as usize;
             table[INDEX_CALL_STATIC_INT_METHOD] = call_static_int_method as *const () as usize;
             table[INDEX_CALL_STATIC_LONG_METHOD] = call_static_long_method as *const () as usize;
             table[INDEX_CALL_STATIC_VOID_METHOD] = call_static_void_method as *const () as usize;
+            table[INDEX_CALL_STATIC_VOID_METHOD_V] =
+                call_static_void_method_v as *const () as usize;
+            table[INDEX_CALL_STATIC_VOID_METHOD_A] =
+                call_static_void_method_a as *const () as usize;
             table[INDEX_GET_STATIC_FIELD_ID] = get_static_field_id as *const () as usize;
             table[INDEX_NEW_STRING] = new_string as *const () as usize;
             table[INDEX_GET_STRING_LENGTH] = get_string_length as *const () as usize;

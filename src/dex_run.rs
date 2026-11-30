@@ -2969,9 +2969,9 @@ impl DexProgram {
             let engine_events = self.pump_web_engine_events(depth + 1)?;
             let surface_frames = self.pump_native_surface_frames();
             let platform_callbacks = crate::native_runtime::with_active_program(self, || {
-                let polled = crate::native_runtime::pump_current_looper(0);
+                let polled = crate::native_runtime::pump_current_looper(1);
                 let drained = crate::native_runtime::drain_pending_java_calls(self);
-                usize::from(polled) + drained
+                polled + drained
             });
             let vsync_ticks = if crate::native_runtime::choreographer_pending() {
                 crate::native_runtime::pump_choreographer(
