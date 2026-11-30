@@ -20,6 +20,8 @@ const INDEX_EXCEPTION_DESCRIBE: usize = 16;
 const INDEX_EXCEPTION_CLEAR: usize = 17;
 const INDEX_NEW_GLOBAL_REF: usize = 21;
 const INDEX_DELETE_GLOBAL_REF: usize = 22;
+const INDEX_NEW_WEAK_GLOBAL_REF: usize = 226;
+const INDEX_DELETE_WEAK_GLOBAL_REF: usize = 227;
 const INDEX_DELETE_LOCAL_REF: usize = 23;
 const INDEX_NEW_LOCAL_REF: usize = 25;
 const INDEX_GET_OBJECT_CLASS: usize = 31;
@@ -144,12 +146,12 @@ fn active_program() -> Option<&'static crate::dex_run::DexProgram> {
 
 pub(crate) fn reference_identity(handle: *mut c_void) -> Option<String> {
     let value = handle_value(handle)?;
-    Some(match &value {
-        DexValue::String(text) => text.to_string(),
-        DexValue::Reference(reference) => reference.to_string(),
-        DexValue::Object(_) => crate::dex_run::fw_value_identity_key(&value),
-        _ => return None,
-    })
+    match value {
+        DexValue::String(_) | DexValue::Reference(_) | DexValue::Object(_) => {
+            Some(crate::dex_run::fw_value_identity_key(&value))
+        }
+        _ => None,
+    }
 }
 
 fn handle_value(handle: *mut c_void) -> Option<DexValue> {
@@ -406,6 +408,22 @@ unsafe extern "C" fn new_global_ref(
 }
 
 unsafe extern "C" fn delete_global_ref(
+    _environment: *mut FakeJniEnvironment,
+    _object: *mut c_void,
+) {
+}
+
+// The host keeps every reference alive for the life of the process, so a weak
+// reference can alias the object it was created from; the engine only checks
+// it for null before taking a local reference.
+unsafe extern "C" fn new_weak_global_ref(
+    _environment: *mut FakeJniEnvironment,
+    object: *mut c_void,
+) -> *mut c_void {
+    object
+}
+
+unsafe extern "C" fn delete_weak_global_ref(
     _environment: *mut FakeJniEnvironment,
     _object: *mut c_void,
 ) {
@@ -1120,6 +1138,8 @@ fn environment_table() -> &'static [usize] {
             table[INDEX_EXCEPTION_CLEAR] = exception_clear as *const () as usize;
             table[INDEX_NEW_GLOBAL_REF] = new_global_ref as *const () as usize;
             table[INDEX_DELETE_GLOBAL_REF] = delete_global_ref as *const () as usize;
+            table[INDEX_NEW_WEAK_GLOBAL_REF] = new_weak_global_ref as *const () as usize;
+            table[INDEX_DELETE_WEAK_GLOBAL_REF] = delete_weak_global_ref as *const () as usize;
             table[INDEX_DELETE_LOCAL_REF] = delete_local_ref as *const () as usize;
             table[INDEX_NEW_LOCAL_REF] = new_local_ref as *const () as usize;
             table[INDEX_GET_OBJECT_CLASS] = get_object_class as *const () as usize;

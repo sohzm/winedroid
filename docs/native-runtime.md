@@ -87,15 +87,20 @@ the native engine:
   `flutter/textinput`, `flutter/settings`, `flutter/lifecycle`) arrive as real
   JSON and strings, and `FlutterView.onSizeChanged` reaches
   `nativeSetViewportMetrics` through the ordinary Java path.
+- The first frame renders end to end. `libandroid.so` and `libEGL.so` resolve
+  through the host (`libandroid.so` is a host-side NDK surface that includes
+  `AChoreographer`), so the engine drives its animator from vsyncs the DEX main
+  loop delivers. The software surface locks the host `ANativeWindow`, Skia
+  draws the Flutter scene into it, unlocking publishes the buffer, and the
+  runtime view tree redraws the SurfaceView with the new frame.
 
 ## Not yet
 
-- First frame. The engine accepts the surface and the viewport metrics, but
-  never asks Java for a vsync: the fml platform task queue on the engine's
-  platform thread idles after startup, no `CallStaticVoidMethod` for
-  `asyncWaitForVsync` arrives, and the rasterizer therefore never locks the
-  `ANativeWindow`. The remaining investigation is in the engine's
-  vsync/animator path, not in the JNI or buffer layers.
+- The engine still posts the Java-side first-frame, platform-message and
+  `asyncWaitForVsync` callbacks onto an fml platform queue that never drains in
+  this host; the NDK `AChoreographer` path above is what unblocks rendering.
+  Wiring a host `Looper.loop` equivalent would let those Java callbacks run
+  too.
 - Remaining JNI surface used by less common paths: field access
   (`Get*Field`/`Set*Field`), `NewObject`, and real exception propagation.
 - Non-x86_64 guest ABIs.

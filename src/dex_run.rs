@@ -2973,7 +2973,14 @@ impl DexProgram {
                 let drained = crate::native_runtime::drain_pending_java_calls(self);
                 usize::from(polled) + drained
             });
-            dispatched += engine_events + surface_frames + platform_callbacks;
+            let vsync_ticks = if crate::native_runtime::choreographer_pending() {
+                crate::native_runtime::pump_choreographer(
+                    crate::native_runtime::choreographer::monotonic_nanos(),
+                )
+            } else {
+                0
+            };
+            dispatched += engine_events + surface_frames + platform_callbacks + vsync_ticks;
             let work = self
                 .runtime
                 .borrow_mut()
@@ -2994,7 +3001,11 @@ impl DexProgram {
                 && work.thread_resumes.is_empty()
                 && !traversal_pending
             {
-                if engine_events > 0 || surface_frames > 0 || platform_callbacks > 0 {
+                if engine_events > 0
+                    || surface_frames > 0
+                    || platform_callbacks > 0
+                    || vsync_ticks > 0
+                {
                     continue;
                 }
                 let frame_interval_millis_ceil = self.runtime.borrow().frame_interval_millis_ceil();

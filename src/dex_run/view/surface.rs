@@ -154,18 +154,21 @@ impl DexProgram {
             let Some(png) = encode_rgba_as_png(frame.width, frame.height, &frame.rgba) else {
                 continue;
             };
-            let mut runtime = self.runtime.borrow_mut();
-            runtime.framework.view.native_surface_frames.insert_value(
-                &view,
-                NativeSurfaceFrameState {
-                    png,
-                    width: frame.width as u32,
-                    height: frame.height as u32,
-                    bitmap: None,
-                    rect: None,
-                },
-            );
-            runtime.request_draw_traversal();
+            {
+                let mut runtime = self.runtime.borrow_mut();
+                runtime.framework.view.native_surface_frames.insert_value(
+                    &view,
+                    NativeSurfaceFrameState {
+                        png,
+                        width: frame.width as u32,
+                        height: frame.height as u32,
+                        bitmap: None,
+                        rect: None,
+                    },
+                );
+                runtime.request_draw_traversal();
+            }
+            self.mark_view_render_node_dirty(&view);
             delivered += 1;
         }
         delivered

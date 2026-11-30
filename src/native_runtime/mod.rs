@@ -2,6 +2,7 @@
 #[allow(dead_code)]
 mod apk;
 pub(crate) mod buffers;
+pub(crate) mod choreographer;
 #[allow(dead_code)]
 mod jni;
 #[allow(dead_code)]
@@ -13,6 +14,7 @@ mod shims;
 mod surfaces;
 
 pub(crate) use buffers as byte_buffers;
+pub(crate) use choreographer::{has_pending as choreographer_pending, pump as pump_choreographer};
 pub(crate) use jni::{
     class_reference, drain_pending_java_calls, environment_pointer, find_native, invoke_native,
     invoke_native_single_float, invoke_viewport_metrics, java_vm_pointer, object_reference,

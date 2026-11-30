@@ -5,6 +5,10 @@ use std::sync::OnceLock;
 const EGL_LIBRARY: &str = "libEGL.so.1";
 const GLES_LIBRARY: &str = "libGLESv2.so.2";
 
+/// Handle returned for `libandroid.so`: the host implements the NDK surface
+/// (looper, native window, choreographer) itself.
+const ANDROID_LIBRARY_HANDLE: usize = 0xA11D;
+
 struct HostLibraries {
     egl: *mut c_void,
     gles: *mut c_void,
@@ -104,6 +108,18 @@ fn shim(name: &str) -> Option<usize> {
         (
             "AAsset_getRemainingLength",
             AAsset_getRemainingLength as *const () as usize,
+        ),
+        (
+            "AChoreographer_getInstance",
+            AChoreographer_getInstance as *const () as usize,
+        ),
+        (
+            "AChoreographer_postFrameCallback",
+            AChoreographer_postFrameCallback as *const () as usize,
+        ),
+        (
+            "AChoreographer_postFrameCallback64",
+            AChoreographer_postFrameCallback64 as *const () as usize,
         ),
         ("dlopen", dlopen as *const () as usize),
         ("dlsym", dlsym as *const () as usize),
@@ -402,6 +418,15 @@ unsafe extern "C" fn AAsset_seek(asset: *mut c_void, offset: i64, whence: c_int)
 unsafe extern "C" fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void {
     if !filename.is_null() {
         let name = unsafe { CStr::from_ptr(filename) }.to_string_lossy();
+        if name == "libandroid.so" {
+            return ANDROID_LIBRARY_HANDLE as *mut c_void;
+        }
+        if name == "libEGL.so" {
+            let egl = host_libraries().egl;
+            if !egl.is_null() {
+                return egl;
+            }
+        }
         if let Some(handle) = crate::native_runtime::load_library_for_file(&name) {
             return handle as *mut c_void;
         }
@@ -422,6 +447,9 @@ unsafe extern "C" fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c
     }
     let name = unsafe { CStr::from_ptr(symbol) }.to_string_lossy();
     let handle_value = handle as usize;
+    if handle_value == ANDROID_LIBRARY_HANDLE {
+        return shim(&name).map_or(std::ptr::null_mut(), |address| address as *mut c_void);
+    }
     if handle_value != 0 && handle_value < 0x10000 {
         return crate::native_runtime::symbol_in_handle(handle_value, &name)
             .map_or(std::ptr::null_mut(), |address| address as *mut c_void);
@@ -498,6 +526,28 @@ fn new_looper() -> *mut Looper {
         wake,
         registrations: std::collections::HashMap::new(),
     }))
+}
+
+static CHOREOGRAPHER_INSTANCE: u64 = 1;
+
+unsafe extern "C" fn AChoreographer_getInstance() -> *mut c_void {
+    (&CHOREOGRAPHER_INSTANCE as *const u64).cast_mut().cast()
+}
+
+unsafe extern "C" fn AChoreographer_postFrameCallback(
+    _choreographer: *mut c_void,
+    callback: usize,
+    data: *mut c_void,
+) {
+    crate::native_runtime::choreographer::post(callback, data);
+}
+
+unsafe extern "C" fn AChoreographer_postFrameCallback64(
+    _choreographer: *mut c_void,
+    callback: usize,
+    data: *mut c_void,
+) {
+    crate::native_runtime::choreographer::post(callback, data);
 }
 
 unsafe extern "C" fn ALooper_prepare(_opts: c_int) -> *mut c_void {
@@ -677,7 +727,8 @@ unsafe extern "C" fn ANativeWindow_fromSurface(
     let Some(identity) = crate::native_runtime::jni::reference_identity(surface) else {
         return std::ptr::null_mut();
     };
-    crate::native_runtime::surfaces::window_for_identity(&identity).cast()
+    let window = crate::native_runtime::surfaces::window_for_identity(&identity);
+    window.cast()
 }
 
 unsafe extern "C" fn ANativeWindow_getFormat(window: *mut c_void) -> c_int {
