@@ -54,7 +54,29 @@ pub(crate) fn resolve(name: &str) -> Option<usize> {
     if let Some(address) = handle_dlsym(host_libraries().gles, name) {
         return Some(address);
     }
-    host_dlsym(name)
+    if let Some(address) = host_dlsym(name) {
+        return Some(address);
+    }
+    // Software-rendering engines still reference GL entry points; when the host
+    // has no EGL/GLES to resolve them, bind a stub that reports failure.
+    if is_graphics_entry_point(name) {
+        return Some(graphics_stub as *const () as usize);
+    }
+    None
+}
+
+fn is_graphics_entry_point(name: &str) -> bool {
+    name.starts_with("egl")
+        || name.starts_with("glX")
+        || (name.starts_with("gl")
+            && name
+                .chars()
+                .nth(2)
+                .is_some_and(|character| character.is_ascii_uppercase()))
+}
+
+unsafe extern "C" fn graphics_stub() -> usize {
+    0
 }
 
 fn shim(name: &str) -> Option<usize> {
@@ -554,9 +576,14 @@ unsafe extern "C" fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_voi
         }
         if name == "libEGL.so" {
             let egl = host_libraries().egl;
-            if !egl.is_null() {
-                return egl;
-            }
+            // Impeller's proc table is only built when both libEGL and
+            // libandroid open. Software rendering never calls EGL, so when the
+            // host has no EGL the host NDK namespace stands in for it.
+            return if egl.is_null() {
+                ANDROID_LIBRARY_HANDLE as *mut c_void
+            } else {
+                egl
+            };
         }
         if let Some(handle) = crate::native_runtime::load_library_for_file(&name) {
             return handle as *mut c_void;

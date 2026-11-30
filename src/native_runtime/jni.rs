@@ -676,6 +676,7 @@ unsafe extern "C" fn call_static_void_method(
     }
 }
 
+#[cfg(target_arch = "x86_64")]
 #[allow(clippy::too_many_arguments)]
 #[repr(C)]
 struct VaListTag {
@@ -685,8 +686,20 @@ struct VaListTag {
     reg_save_area: *mut c_void,
 }
 
-/// Reads the integer-class arguments of an x86_64 System V `va_list`. Every
-/// JNI value except float and double occupies one general-purpose slot.
+/// AAPCS64 `va_list`: offsets run from the end of the register save areas
+/// towards zero; once exhausted, arguments come from the stack.
+#[cfg(target_arch = "aarch64")]
+#[repr(C)]
+struct VaListTag {
+    stack: *mut u8,
+    gr_top: *mut u8,
+    vr_top: *mut u8,
+    gr_offs: i32,
+    vr_offs: i32,
+}
+
+/// Reads the integer-class arguments of the target ABI's `va_list`. Every JNI
+/// value except float and double occupies one general-purpose slot.
 struct VaListReader {
     tag: *mut VaListTag,
 }
@@ -698,6 +711,7 @@ impl VaListReader {
         })
     }
 
+    #[cfg(target_arch = "x86_64")]
     unsafe fn next(&mut self) -> u64 {
         let tag = unsafe { &mut *self.tag };
         if (tag.gp_offset as usize) < 48 {
@@ -707,6 +721,20 @@ impl VaListReader {
         } else {
             let value = unsafe { *(tag.overflow_arg_area as *const u64) };
             unsafe { tag.overflow_arg_area = tag.overflow_arg_area.add(8) };
+            value
+        }
+    }
+
+    #[cfg(target_arch = "aarch64")]
+    unsafe fn next(&mut self) -> u64 {
+        let tag = unsafe { &mut *self.tag };
+        if tag.gr_offs < 0 {
+            let address = unsafe { tag.gr_top.offset(tag.gr_offs as isize) };
+            tag.gr_offs += 8;
+            unsafe { *(address as *const u64) }
+        } else {
+            let value = unsafe { *(tag.stack as *const u64) };
+            unsafe { tag.stack = tag.stack.add(8) };
             value
         }
     }

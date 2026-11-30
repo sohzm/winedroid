@@ -46,11 +46,26 @@ const SHN_ABS: u16 = 0xfff1;
 const STB_WEAK: u8 = 2;
 
 const EM_X86_64: u16 = 62;
+const EM_AARCH64: u16 = 183;
+
+#[cfg(target_arch = "x86_64")]
+const HOST_ELF_MACHINE: u16 = EM_X86_64;
+#[cfg(target_arch = "aarch64")]
+const HOST_ELF_MACHINE: u16 = EM_AARCH64;
 
 const R_X86_64_64: u32 = 1;
 const R_X86_64_PC32: u32 = 2;
 const R_X86_64_32: u32 = 10;
 const R_X86_64_32S: u32 = 11;
+const R_X86_64_IRELATIVE: u32 = 37;
+
+const R_AARCH64_ABS64: u32 = 257;
+const R_AARCH64_ABS32: u32 = 258;
+const R_AARCH64_PREL32: u32 = 261;
+const R_AARCH64_GLOB_DAT: u32 = 1025;
+const R_AARCH64_JUMP_SLOT: u32 = 1026;
+const R_AARCH64_RELATIVE: u32 = 1027;
+const R_AARCH64_IRELATIVE: u32 = 1032;
 
 #[derive(Debug, Clone, Copy)]
 struct ProgramHeader {
@@ -145,9 +160,9 @@ pub(crate) fn load_shared_object(bytes: &[u8], run_initializers: bool) -> Result
         )));
     }
     let machine = read_u16(bytes, 0x12)?;
-    if machine != EM_X86_64 {
+    if machine != HOST_ELF_MACHINE {
         return Err(WinedroidError::new(format!(
-            "ELF machine {machine} is not x86_64"
+            "ELF machine {machine} does not match the host ELF machine {HOST_ELF_MACHINE}"
         )));
     }
 
@@ -405,7 +420,7 @@ pub(crate) fn load_shared_object(bytes: &[u8], run_initializers: bool) -> Result
                         std::ptr::write_unaligned(target as *mut i32, value as i32);
                     }
                 }
-                R_X86_64_PC32 => {
+                R_X86_64_PC32 | R_AARCH64_PREL32 => {
                     let address = resolve_symbol(relocation.symbol)? as i64;
                     let value = address
                         .wrapping_add(relocation.addend)
@@ -414,9 +429,44 @@ pub(crate) fn load_shared_object(bytes: &[u8], run_initializers: bool) -> Result
                         std::ptr::write_unaligned(target as *mut i32, value as i32);
                     }
                 }
+                R_AARCH64_GLOB_DAT | R_AARCH64_JUMP_SLOT => {
+                    let address = resolve_symbol(relocation.symbol)? as i64;
+                    unsafe {
+                        std::ptr::write_unaligned(target as *mut u64, address as u64);
+                    }
+                }
+                R_AARCH64_RELATIVE => unsafe {
+                    std::ptr::write_unaligned(
+                        target as *mut u64,
+                        (load_bias + relocation.addend) as u64,
+                    );
+                },
+                R_AARCH64_ABS64 => {
+                    let address = resolve_symbol(relocation.symbol)? as i64;
+                    let value = address.wrapping_add(relocation.addend);
+                    unsafe {
+                        std::ptr::write_unaligned(target as *mut u64, value as u64);
+                    }
+                }
+                R_AARCH64_ABS32 => {
+                    let address = resolve_symbol(relocation.symbol)? as i64;
+                    let value = address.wrapping_add(relocation.addend);
+                    unsafe {
+                        std::ptr::write_unaligned(target as *mut u32, value as u32);
+                    }
+                }
+                R_X86_64_IRELATIVE | R_AARCH64_IRELATIVE => {
+                    let resolver = (load_bias + relocation.addend) as usize;
+                    let resolver: unsafe extern "C" fn() -> usize =
+                        unsafe { std::mem::transmute(resolver) };
+                    let address = unsafe { resolver() };
+                    unsafe {
+                        std::ptr::write_unaligned(target as *mut u64, address as u64);
+                    }
+                }
                 other => {
                     return Err(WinedroidError::new(format!(
-                        "unsupported x86_64 relocation type {other}"
+                        "unsupported ELF relocation type {other} for machine {machine}"
                     )));
                 }
             }

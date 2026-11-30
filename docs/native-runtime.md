@@ -9,10 +9,11 @@ bridge into winedroid's object model. No helper process, no substitute engine.
 
 `src/native_runtime/`
 
-- `loader.rs` — x86_64 ELF64 shared-object loader: segment mapping, GNU RELRO,
-  standard RELA/PLT relocations, Android packed relocations (`APS2`, including
-  negative offset deltas), `DT_INIT`/`init_array` execution. Loaded images stay
-  mapped for the life of the process.
+- `loader.rs` — ELF64 shared-object loader for the host machine (x86_64 and
+  aarch64): segment mapping, GNU RELRO, standard RELA/PLT relocations for both
+  machine types, Android packed relocations (`APS2`, including negative offset
+  deltas), `DT_INIT`/`init_array` execution. Loaded images stay mapped for the
+  life of the process.
 - `reloc.rs` — Android packed relocation decoder with the AOSP group semantics.
 - `shims.rs` — Bionic surface: `__errno`, fortify `__*_chk`, Android logging
   with printf-style argument rendering, system properties, an epoll-backed
@@ -51,7 +52,8 @@ bridge into winedroid's object model. No helper process, no substitute engine.
 `src/framework/org/json/` already modeled `JSONObject`/`JSONArray`; the JNI and
 reference work above made it reachable from the engine's `JSONMethodCodec`.
 
-Same-ABI only for now: x86_64 guest libraries on an x86_64 host.
+Same-ABI only: guest libraries must match the host ELF machine (x86_64 on
+x86_64, aarch64 on aarch64). There is no cross-ISA execution in-process.
 
 ## Spike result
 
@@ -105,6 +107,28 @@ the native engine:
 - The fml platform task queue drains, so the embedding's Java callbacks run:
   `handlePlatformMessage`, `handlePlatformMessageResponse`, `setApplicationLocale`,
   `onFirstFrame`, and `maybeResizeSurfaceView` all reach the DEX side.
+
+## Running aarch64 guests under qemu-aarch64
+
+The host binary can be cross-compiled for aarch64 and run inside an arm64
+rootfs with `qemu-aarch64`; guest libraries are then same-ABI and the whole
+runtime (loader, JNI, surfaces, vsync, fonts) is exercised for aarch64:
+
+```sh
+rustup target add aarch64-unknown-linux-gnu
+CC_aarch64_unknown_linux_gnu=aarch64-linux-gnu-gcc \
+CXX_aarch64_unknown_linux_gnu=aarch64-linux-gnu-g++ \
+AR_aarch64_unknown_linux_gnu=aarch64-linux-gnu-ar \
+CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
+    cargo build --release --target aarch64-unknown-linux-gnu --bin winedroid
+
+# arm64 rootfs with libstdc++, libfontconfig1, libfreetype6, libpng16 and
+# DejaVu fonts, plus /usr/bin/qemu-aarch64-static
+chroot <rootfs> /usr/bin/qemu-aarch64-static /winedroid /app-arm64.apk
+```
+
+The JNI callback trampolines read `va_list` with the target ABI layout (x86_64
+System V and AAPCS64), which matters for `Call*MethodV` callbacks.
 
 ## Not yet
 

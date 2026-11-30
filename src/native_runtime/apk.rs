@@ -77,7 +77,13 @@ pub(crate) fn load_library(name: &str) -> Option<&'static LoadedObject> {
     let abi = selected_abi_entry(&entries)?;
     let entry_name = format!("lib/{abi}/lib{name}.so");
     let bytes = archive.read_required_file(&entry_name).ok()?;
-    let object = load_shared_object(&bytes, true).ok()?;
+    let object = match load_shared_object(&bytes, true) {
+        Ok(object) => object,
+        Err(error) => {
+            eprintln!("native runtime: failed to load {entry_name}: {error}");
+            return None;
+        }
+    };
     let object: &'static LoadedObject = Box::leak(Box::new(object));
     if let Some(address) = object.symbol("JNI_OnLoad") {
         let jni_on_load: unsafe extern "C" fn(
