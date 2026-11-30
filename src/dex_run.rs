@@ -61,6 +61,7 @@ pub(crate) mod java_text;
 mod method_filters;
 mod missing_support;
 mod model;
+mod native;
 pub(crate) mod reflection;
 pub(crate) mod runtime;
 mod sqlite;
@@ -2649,6 +2650,10 @@ impl DexProgram {
         }
 
         if resolved.encoded_method.code_offset == 0 {
+            if let Some(result) = self.invoke_native_method(resolved, initial_arguments) {
+                trace_method_result(depth, resolved, &result);
+                return Ok(result);
+            }
             if let Some(result) = self.invoke_builtin_method(&resolved.method, None) {
                 trace_method_result(depth, resolved, &result);
                 return Ok(result);

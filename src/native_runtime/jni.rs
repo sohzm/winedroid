@@ -52,6 +52,7 @@ unsafe impl Sync for FakeJniEnvironment {}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct RegisteredNative {
+    pub(crate) class_name: String,
     pub(crate) name: String,
     pub(crate) signature: String,
     pub(crate) function: usize,
@@ -85,6 +86,116 @@ fn registered_natives() -> &'static Mutex<Vec<RegisteredNative>> {
     NATIVES.get_or_init(|| Mutex::new(Vec::new()))
 }
 
+pub(crate) fn find_native(class_descriptor: &str, name: &str, signature: &str) -> Option<usize> {
+    registered_natives()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .iter()
+        .find(|native| {
+            native.class_name == class_descriptor
+                && native.name == name
+                && native.signature == signature
+        })
+        .map(|native| native.function)
+}
+
+pub(crate) fn class_reference(class_descriptor: &str) -> *mut c_void {
+    reference(ReferenceKind::Class, class_descriptor)
+}
+
+pub(crate) fn object_reference(identity: &str) -> *mut c_void {
+    reference(ReferenceKind::Instance, identity)
+}
+
+pub(crate) fn environment_pointer() -> *mut c_void {
+    environment() as *const FakeJniEnvironment as *mut c_void
+}
+
+unsafe fn call_with_arguments(function: usize, arguments: &[u64]) -> Option<u64> {
+    Some(match arguments.len() {
+        0 => {
+            let function: unsafe extern "C" fn() -> u64 = unsafe { std::mem::transmute(function) };
+            unsafe { function() }
+        }
+        1 => {
+            let a: [u64; 1] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0]) }
+        }
+        2 => {
+            let a: [u64; 2] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1]) }
+        }
+        3 => {
+            let a: [u64; 3] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2]) }
+        }
+        4 => {
+            let a: [u64; 4] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3]) }
+        }
+        5 => {
+            let a: [u64; 5] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3], a[4]) }
+        }
+        6 => {
+            let a: [u64; 6] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64, u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3], a[4], a[5]) }
+        }
+        7 => {
+            let a: [u64; 7] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64, u64, u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3], a[4], a[5], a[6]) }
+        }
+        8 => {
+            let a: [u64; 8] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]) }
+        }
+        9 => {
+            let a: [u64; 9] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(u64, u64, u64, u64, u64, u64, u64, u64, u64) -> u64 =
+                unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8]) }
+        }
+        10 => {
+            let a: [u64; 10] = arguments.try_into().ok()?;
+            let function: unsafe extern "C" fn(
+                u64,
+                u64,
+                u64,
+                u64,
+                u64,
+                u64,
+                u64,
+                u64,
+                u64,
+                u64,
+            ) -> u64 = unsafe { std::mem::transmute(function) };
+            unsafe { function(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]) }
+        }
+        _ => return None,
+    })
+}
+
+pub(crate) fn invoke_native(function: usize, arguments: &[u64]) -> Option<u64> {
+    unsafe { call_with_arguments(function, arguments) }
+}
+
+#[allow(dead_code)]
 pub(crate) fn registered() -> Vec<RegisteredNative> {
     registered_natives()
         .lock()
@@ -224,6 +335,12 @@ unsafe extern "C" fn register_natives(
     if methods.is_null() || count <= 0 {
         return 0;
     }
+    let class_name = if _class.is_null() {
+        String::new()
+    } else {
+        let reference = unsafe { &*(_class as *const JniReference) };
+        reference.text.to_string_lossy().into_owned()
+    };
     let mut registration = registered_natives()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -248,6 +365,7 @@ unsafe extern "C" fn register_natives(
             method.function as usize
         );
         registration.push(RegisteredNative {
+            class_name: class_name.clone(),
             name,
             signature,
             function: method.function as usize,

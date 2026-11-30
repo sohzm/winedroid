@@ -6,10 +6,11 @@ mod reloc;
 #[allow(non_snake_case)]
 mod shims;
 
-#[allow(unused_imports)]
-pub(crate) use jni::{java_vm_pointer, registered};
-#[allow(unused_imports)]
-pub(crate) use loader::load_shared_object;
+pub(crate) use jni::{
+    class_reference, environment_pointer, find_native, invoke_native, java_vm_pointer,
+    object_reference, JNI_VERSION_1_4,
+};
+pub(crate) use loader::{load_shared_object, LoadedObject};
 
 use std::fmt;
 

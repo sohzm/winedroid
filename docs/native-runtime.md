@@ -20,8 +20,10 @@ bridge into winedroid's object model. No helper process, no substitute engine.
   else resolves from the host libc/libm/libdl or the host EGL/GLES libraries.
 - `jni.rs` — a JNI host: `JavaVM`/`JNIEnv` tables, `FindClass`,
   `RegisterNatives`, method/field identifiers, strings, references, exception
-  hooks. Native methods registered by a library can be called later from the
-  DEX side once the object bridge lands.
+  hooks, and a call thunk for registered natives.
+- `dex_run/native.rs` — `System.loadLibrary`/`System.load` load the matching
+  `lib/<abi>/lib<name>.so` from the APK, run `JNI_OnLoad`, and dispatch
+  registered native methods from DEX invokes through the JNI host.
 
 Same-ABI only for now: x86_64 guest libraries on an x86_64 host.
 
@@ -46,18 +48,18 @@ debugging the loader.
 
 ## Not yet
 
-- `System.loadLibrary` wiring, and dispatch of registered natives from DEX.
-- A JNI object model backed by `DexValue` (references are opaque handles today).
-- `ANativeWindow`/`Surface` plus the EGL path needed to render.
+- A JNI object model backed by `DexValue` (references are opaque handles today,
+  so native code sees fabricated objects and callbacks into Java are no-ops).
+- ArrayList/HashMap and other JNI array/collection helpers the engine expects.
+- `ANativeWindow`/`Surface` plus a real EGL path; the current EGL bindings only
+  forward to the host library.
 - Platform-channel bridging between the app's Java side and the engine.
 - Non-x86_64 guest ABIs.
 
 ## Order of work
 
-1. `System.loadLibrary` loads through the loader and stores the symbol table on
-   the runtime class.
-2. JNI references become `DexValue` objects, and registered native methods are
-   callable from interpreted `invoke-static`/`invoke-virtual`.
-3. Run Flutter's `nativeInit`/`nativeCreate` path with a real `Surface`, then a
+1. JNI references become `DexValue` objects and native code can call back into
+   Java (fields, methods, arrays, exceptions).
+2. Run Flutter's `nativeInit`/`nativeCreate` path with a real `Surface`, then a
    frame.
-4. Channels, input, and lifecycle.
+3. Channels, input, and lifecycle.

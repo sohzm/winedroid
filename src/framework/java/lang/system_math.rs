@@ -229,6 +229,21 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Ljava/lang/Object;)I",
                 handler: system_identity_hash_code,
             },
+            MethodSpec {
+                name: "loadLibrary",
+                proto: "(Ljava/lang/String;)V",
+                handler: system_load_library,
+            },
+            MethodSpec {
+                name: "load",
+                proto: "(Ljava/lang/String;)V",
+                handler: system_load,
+            },
+            MethodSpec {
+                name: "mapLibraryName",
+                proto: "(Ljava/lang/String;)Ljava/lang/String;",
+                handler: system_map_library_name,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -305,6 +320,36 @@ fn system_arraycopy(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
+}
+
+fn system_load_library(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .native_load_library(invocation)
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn system_load(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .native_load_path(invocation)
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn system_map_library_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .native_map_library_name(invocation)
+        .map(DexExecutionResult::Value))
 }
 
 fn system_identity_hash_code(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

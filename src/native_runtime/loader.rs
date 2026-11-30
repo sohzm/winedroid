@@ -573,8 +573,22 @@ mod tests {
             eprintln!(
                 "native spike: JNI_OnLoad -> {:#x}, registered {} natives",
                 version,
-                crate::native_runtime::registered().len()
+                crate::native_runtime::jni::registered().len()
             );
+            if let Some(function) = crate::native_runtime::find_native(
+                "io/flutter/embedding/engine/FlutterJNI",
+                "nativePrefetchDefaultFontManager",
+                "()V",
+            ) {
+                let arguments = [
+                    crate::native_runtime::environment_pointer() as u64,
+                    crate::native_runtime::class_reference(
+                        "Lio/flutter/embedding/engine/FlutterJNI;",
+                    ) as u64,
+                ];
+                let result = crate::native_runtime::invoke_native(function, &arguments);
+                eprintln!("native spike: nativePrefetchDefaultFontManager -> {result:?}");
+            }
         }
     }
 }
