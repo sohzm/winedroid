@@ -3130,24 +3130,28 @@ impl DexProgram {
                 if cancel_draw {
                     trace::event(
                         "runtime",
-                        format!("main loop pass {pass} traversal canceled by pre-draw listener"),
+                        format!(
+                            "main loop pass {pass} traversal draw canceled by pre-draw listener"
+                        ),
                     );
-                } else {
-                    let render_metric_start = crate::render_metrics::start_timing();
-                    let frames = {
-                        let _span = trace::span("runtime", "dispatch ViewRoot traversal");
-                        self.dispatch_runtime_view_frames(width, height, depth + 1)?
+                }
+                let render_metric_start = crate::render_metrics::start_timing();
+                let frames = {
+                    let _span = trace::span("runtime", "dispatch ViewRoot traversal");
+                    self.dispatch_runtime_view_frames(width, height, depth + 1)?
+                };
+                crate::render_metrics::record_traversal_elapsed(render_metric_start);
+                dispatched += frames;
+                if frames > 0 {
+                    let listeners = {
+                        let _span =
+                            trace::span("runtime", "dispatch ViewTreeObserver global layout");
+                        self.dispatch_view_tree_global_layout_listeners(depth + 1)?
                     };
-                    crate::render_metrics::record_traversal_elapsed(render_metric_start);
-                    dispatched += frames;
-                    if frames > 0 {
-                        let listeners = {
-                            let _span =
-                                trace::span("runtime", "dispatch ViewTreeObserver global layout");
-                            self.dispatch_view_tree_global_layout_listeners(depth + 1)?
-                        };
-                        dispatched += listeners;
-                    }
+                    dispatched += listeners;
+                }
+                if cancel_draw {
+                    self.runtime.borrow_mut().request_draw_traversal();
                 }
             }
 

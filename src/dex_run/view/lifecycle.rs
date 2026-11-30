@@ -1513,6 +1513,46 @@ impl DexProgram {
             measure_spec_size(height_spec),
         );
 
+        // cite: frameworks-base View.java#onSizeChanged, setFrame
+        if measured_width > 0 && measured_height > 0 {
+            let key = map_identity_key(view);
+            let previous = self
+                .runtime
+                .borrow()
+                .framework
+                .view
+                .view_sizes
+                .get(&key)
+                .copied()
+                .unwrap_or((0, 0));
+            if previous != (measured_width, measured_height) {
+                self.runtime
+                    .borrow_mut()
+                    .framework
+                    .view
+                    .view_sizes
+                    .insert(key, (measured_width, measured_height));
+                self.execute_optional_view_void_method(
+                    view,
+                    "onSizeChanged",
+                    vec![
+                        "I".to_owned(),
+                        "I".to_owned(),
+                        "I".to_owned(),
+                        "I".to_owned(),
+                    ],
+                    vec![
+                        view.clone(),
+                        DexValue::Int(measured_width),
+                        DexValue::Int(measured_height),
+                        DexValue::Int(previous.0),
+                        DexValue::Int(previous.1),
+                    ],
+                    depth,
+                )?;
+            }
+        }
+
         // cite: frameworks-base View.java#layout, setFrame
         let bounds_changed = self.view_int_field(view, &view_bounds_int_field("left")) != Some(0)
             || self.view_int_field(view, &view_bounds_int_field("top")) != Some(0)

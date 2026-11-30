@@ -109,6 +109,7 @@ impl DexProgram {
             .map(String::as_str)
             .filter(|parameter| matches!(*parameter, "F" | "D"))
             .collect();
+        let attach_call = resolved.method.name == "nativeAttach";
         let result = if float_parameters.len() == 1
             && resolved.method.proto.parameters.len() == 1
             && float_parameters[0] == "F"
@@ -144,6 +145,9 @@ impl DexProgram {
                 crate::native_runtime::invoke_native(function, &raw)
             })?
         };
+        if attach_call {
+            crate::native_runtime::record_engine_id(result as i64);
+        }
         Some(match resolved.method.proto.return_type.as_str() {
             "V" => DexExecutionResult::Void,
             "Z" => DexExecutionResult::Int(i32::from((result & 0xff) != 0)),

@@ -289,6 +289,7 @@ pub(crate) struct ViewState {
     pub(crate) surface_view_owners: HashMap<String, DexValue>,
     pub(crate) native_surface_frames: ObjectMap<NativeSurfaceFrameState>,
     pub(crate) next_surface_id: u64,
+    pub(crate) view_sizes: HashMap<String, (i32, i32)>,
 }
 
 pub(crate) struct NativeSurfaceFrameState {
@@ -343,6 +344,7 @@ impl ViewState {
             surface_view_owners: HashMap::new(),
             native_surface_frames: ObjectMap::default(),
             next_surface_id: 1,
+            view_sizes: HashMap::new(),
         }
     }
 }

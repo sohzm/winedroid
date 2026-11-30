@@ -65,6 +65,7 @@ impl DexProgram {
             vec![callback.clone(), holder.clone()],
             depth,
         )?;
+        self.send_flutter_viewport_metrics(width, height);
         self.execute_optional_view_void_method(
             &callback,
             "surfaceChanged",
@@ -84,6 +85,41 @@ impl DexProgram {
             depth,
         )?;
         Ok(())
+    }
+
+    fn send_flutter_viewport_metrics(&self, width: i32, height: i32) -> Option<()> {
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let engine_id = crate::native_runtime::last_engine_id();
+        if engine_id == 0 {
+            return None;
+        }
+        let function = crate::native_runtime::find_native(
+            "Lio/flutter/embedding/engine/FlutterJNI;",
+            "nativeSetViewportMetrics",
+            "(JFIIIIIIIIIIIIIII[I[I[IIIIIIIII)V",
+        )?;
+        let empty_array = self.allocate_filled_array("[I".to_owned(), Vec::new());
+        let empty_identity = map_identity_key(&empty_array);
+        let empty_handle =
+            crate::native_runtime::object_reference(&empty_identity, &empty_array) as u64;
+        let receiver_value = DexValue::Reference(Rc::from(
+            "Lio/flutter/embedding/engine/FlutterJNI;.bootstrap",
+        ));
+        let receiver = crate::native_runtime::object_reference(
+            &map_identity_key(&receiver_value),
+            &receiver_value,
+        ) as u64;
+        crate::native_runtime::invoke_viewport_metrics(
+            function,
+            receiver,
+            engine_id,
+            1.0,
+            width,
+            height,
+            [empty_handle, empty_handle, empty_handle],
+        )
     }
 
     fn create_surface_for_holder(&self, holder: &DexValue) -> Option<DexValue> {

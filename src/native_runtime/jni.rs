@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 use crate::dex_interpreter::DexValue;
@@ -100,6 +101,16 @@ fn reference_with_value(
 ) -> *mut c_void {
     let text = CString::new(text.into()).unwrap_or_default();
     Box::into_raw(Box::new(JniReference { kind, text, value })).cast()
+}
+
+static LAST_ENGINE_ID: AtomicI64 = AtomicI64::new(0);
+
+pub(crate) fn record_engine_id(engine_id: i64) {
+    LAST_ENGINE_ID.store(engine_id, Ordering::Relaxed);
+}
+
+pub(crate) fn last_engine_id() -> i64 {
+    LAST_ENGINE_ID.load(Ordering::Relaxed)
 }
 
 thread_local! {
@@ -258,6 +269,87 @@ unsafe fn call_with_arguments(function: usize, arguments: &[u64]) -> Option<u64>
         }
         _ => return None,
     })
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn invoke_viewport_metrics(
+    function: usize,
+    receiver: u64,
+    engine_id: i64,
+    device_pixel_ratio: f32,
+    width: i32,
+    height: i32,
+    features: [u64; 3],
+) -> Option<()> {
+    let function: unsafe extern "C" fn(
+        u64,
+        u64,
+        i64,
+        f32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        u64,
+        u64,
+        u64,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+        i32,
+    ) = unsafe { std::mem::transmute(function) };
+    unsafe {
+        function(
+            environment_pointer() as u64,
+            receiver,
+            engine_id,
+            device_pixel_ratio,
+            width,
+            height,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            8,
+            features[0],
+            features[1],
+            features[2],
+            width,
+            width,
+            height,
+            height,
+            0,
+            0,
+            0,
+            0,
+            0,
+        )
+    };
+    Some(())
 }
 
 pub(crate) fn invoke_native(function: usize, arguments: &[u64]) -> Option<u64> {
