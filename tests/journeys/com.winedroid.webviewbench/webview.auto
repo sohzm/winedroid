@@ -1,0 +1,58 @@
+0    waittext "WebView Benchmark" 15000
+0    assert text "url=null"
+0    assert text "orig=null"
+0    assert text "progress=0"
+0    assert text "back=false forward=false"
+0    assert text "js=false textZoom=100 font=16 fixed=13 min=8"
+0    assert text "clients=unset"
+0    assert text "counters started=0 finished=0 titles=0 progress=0"
+0    assert text "response=none"
+0    assert text "bad=none"
+300  tap id clientsButton
+0    assert text "clients=set"
+300  tap id loadButton
+0    waittext "url=about:blank" 15000
+0    waitidle 3000
+0    assert text "progress=100"
+0    assert text "orig=about:blank"
+0    assert text "back=false forward=false"
+300  tap id htmlUrlButton
+0    waittext "url=https://bench.local/" 15000
+0    waitidle 3000
+0    assert text "progress=100"
+0    assert text "back=true forward=false"
+300  tap id backButton
+0    waittext "url=about:blank" 15000
+0    waitidle 3000
+0    assert text "back=false forward=true"
+300  tap id forwardButton
+0    waittext "url=https://bench.local/" 15000
+0    waitidle 3000
+0    assert text "back=true forward=false"
+300  tap id clearButton
+0    assert text "url=https://bench.local/"
+0    assert text "back=false forward=false"
+300  tap id htmlButton
+0    waitidle 3000
+0    assert text "url=about:blank"
+0    assert text "back=true forward=false"
+300  tap id jsButton
+0    assert text "js=true textZoom=100 font=16 fixed=13 min=8"
+300  tap id fontsButton
+0    assert text "js=true textZoom=150 font=72 fixed=72 min=1"
+300  tap id responseButton
+0    assert text "response=404:text/html:Not Found"
+300  tap id badResponseButton
+0    assert text "bad=IllegalArgumentException"
+300  tap id reloadButton
+0    waitidle 3000
+0    assert text "url=about:blank"
+300  tap id htmlUrlButton
+0    waittext "url=https://bench.local/" 15000
+0    waitidle 3000
+0    assert text "back=true forward=false"
+300  tap id destroyButton
+0    assert text "url=destroyed"
+0    assert text "progress=destroyed"
+0    dump ui final-ui.xml
+0    screenshot final.png
