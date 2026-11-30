@@ -137,19 +137,28 @@ encodings Android itself tolerates: CESU-8 surrogate pairs in resource and
 binary-XML pools, and lone surrogates in DEX MUTF-8 strings (kept lossily).
 
 Current first-run results for well-known Chinese apps (arm64 guest under
-qemu-aarch64), all of which parse the manifest/resources and execute the
-application class before a missing framework API aborts them:
+qemu-aarch64). All of them parse the manifest/resources, load every
+`classes*.dex` entry, and execute the application class or launcher activity
+constructor:
 
 - Douban 7.108 (`com.douban.frodo`): `FrodoApplication.onCreate` runs until
-  EventBus init; blocked on `ContextWrapper.<init>`, `PackageManager
-  .getPackageInfo`, `LinkedList`, `ThreadPoolExecutor`, `ReentrantLock
-  .newCondition`, and one array storage gap.
-- WeChat 8.0.79 (`com.tencent.mm`): `LauncherUI.<init>` starts; blocked in
-  Kotlin string intrinsics on an array storage gap plus
-  `Thread.getStackTrace` and a kotlinx.coroutines constructor.
-- Xiaohongshu 9.56.3 (`com.xingin.xhs`): `XhsApplication.onCreate` runs;
-  blocked on `HandlerThread`/`Handler(Looper)`, `ConcurrentLinkedQueue`, and
-  `Collections.synchronizedSet`.
+  EventBus init throws; three primitives remain (`File.<init>`/`getAbsolutePath`
+  called with null and a null array read, all downstream of earlier null
+  returns).
+- WeChat 8.0.79 (`com.tencent.mm`): `LauncherUI.<init>` runs until an NPE;
+  remaining primitives are a kotlinx.coroutines constructor and a null array
+  read in a Kotlin string intrinsic.
+- Xiaohongshu 9.56.3 (`com.xingin.xhs`): `XhsApplication.onCreate` runs with no
+  missing primitives and ends in an NPE from a null returned through a stub.
+- Jingdong 16.1.50 (`com.jingdong.app.mall`): `MainFrameActivity.<init>` runs
+  with no missing primitives and ends in an IllegalStateException from
+  application logic.
+
+Static-method invokes resolve through superclasses, which is how Kotlin facade
+classes (`LazyKt` -> `LazyKt__LazyKt` -> `LazyKt__LazyJVMKt`) find their
+implementations. Null array reads still surface as a missing primitive instead
+of a NullPointerException; that and null-returning stubs are the current
+blockers for these apps.
 
 ## Not yet
 
@@ -158,7 +167,7 @@ application class before a missing framework API aborts them:
   `asyncWaitForVsync` path can now be serviced.
 - Remaining JNI surface used by less common paths: field access
   (`Get*Field`/`Set*Field`), `NewObject`, and real exception propagation.
-- Non-x86_64 guest ABIs.
+- 32-bit guest ABIs and cross-ISA execution (32-bit x86/ARM libraries).
 
 ## Order of work
 
