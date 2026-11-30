@@ -41,22 +41,20 @@ impl DexProgram {
         self.webview_session_with(&this, |session| session.navigate(url))
     }
 
-    // cite: frameworks-base WebView.java#loadDataWithBaseURL
-    pub(crate) fn webview_load_data(
-        &self,
-        invocation: &DexInvocation,
-        base_url_index: Option<usize>,
-    ) -> Option<()> {
+    // cite: frameworks-base WebView.java#loadData
+    pub(crate) fn webview_load_data(&self, invocation: &DexInvocation) -> Option<()> {
         let this = Self::webview_this(invocation)?;
-        let base_url = base_url_index
-            .and_then(|index| match invocation.arguments.get(index) {
-                Some(DexValue::String(base_url)) if !base_url.is_empty() => {
-                    Some(base_url.to_string())
-                }
-                _ => None,
-            })
-            .unwrap_or_else(|| "about:blank".to_owned());
-        self.webview_session_with(&this, |session| session.navigate(base_url))
+        self.webview_session_with(&this, |session| session.navigate("about:blank".to_owned()))
+    }
+
+    // cite: frameworks-base WebView.java#loadDataWithBaseURL
+    pub(crate) fn webview_load_data_with_base_url(&self, invocation: &DexInvocation) -> Option<()> {
+        let this = Self::webview_this(invocation)?;
+        let history_url = match invocation.arguments.get(5) {
+            Some(DexValue::String(url)) if !url.is_empty() => url.to_string(),
+            _ => "about:blank".to_owned(),
+        };
+        self.webview_session_with(&this, |session| session.navigate(history_url))
     }
 
     // cite: frameworks-base WebView.java#reload

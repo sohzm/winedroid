@@ -206,7 +206,7 @@ fn webview_load_url_records_navigation_and_history() {
 }
 
 #[test]
-fn webview_load_data_with_base_url_keeps_the_base_url() {
+fn webview_load_data_uses_the_history_url() {
     let program = DexProgram::new(Vec::new());
     let web_view = program.fw_alloc_object(WEB_VIEW);
 
@@ -241,7 +241,40 @@ fn webview_load_data_with_base_url_keeps_the_base_url() {
             &[],
             vec![web_view.clone()]
         )),
-        string("https://base.example/")
+        string("about:blank")
+    );
+
+    invoke(
+        &program,
+        WEB_VIEW,
+        "loadDataWithBaseURL",
+        "V",
+        &[
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+            "Ljava/lang/String;",
+        ],
+        vec![
+            web_view.clone(),
+            string("https://base.example/"),
+            string("<p>hello</p>"),
+            string("text/html"),
+            string("utf-8"),
+            string("https://bench.local/"),
+        ],
+    );
+    assert_eq!(
+        value(invoke(
+            &program,
+            WEB_VIEW,
+            "getUrl",
+            "Ljava/lang/String;",
+            &[],
+            vec![web_view.clone()]
+        )),
+        string("https://bench.local/")
     );
 
     invoke(

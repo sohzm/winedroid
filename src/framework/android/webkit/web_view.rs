@@ -200,7 +200,7 @@ fn load_data(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     };
     Ok(call
         .program()
-        .webview_load_data(invocation, None)
+        .webview_load_data(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -210,7 +210,7 @@ fn load_data_with_base_url(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
     };
     Ok(call
         .program()
-        .webview_load_data(invocation, Some(1))
+        .webview_load_data_with_base_url(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
