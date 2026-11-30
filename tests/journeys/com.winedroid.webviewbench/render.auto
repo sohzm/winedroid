@@ -1,0 +1,8 @@
+0    waittext "WebView Benchmark" 15000
+300  tap id clientsButton
+300  tap id htmlUrlButton
+0    waittext "url=https://bench.local/" 15000
+0    waitidle 3000
+300  waittext "progress=100" 15000
+0    screenshot render.png
+0    dump ui render-ui.xml

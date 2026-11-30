@@ -13,5 +13,11 @@ Expected values come from two places:
   `default/x86_64` emulator with the in-tree Android System WebView, driven by
   `scripts/emu_journey.py`.
 
-The journey intentionally does not touch the `counters` line, because
-`WebViewClient`/`WebChromeClient` callbacks require a web engine.
+`webview.auto` intentionally does not assert the `counters` line, so it passes
+with and without a web engine.
+`render.auto` additionally checks that the page reaches the WebView surface:
+it loads a data page, waits for progress 100, and captures a screenshot plus a
+UI dump. The frame is drawn by `WebView.onDraw` from the engine snapshot
+(`frameworks-base WebView.java#onDraw`), and `started`/`finished` come from the
+WebViewClient callbacks. It runs on winedroid only when the web engine helper
+is installed (see `webengine/README.md`); on Android it runs unchanged.
