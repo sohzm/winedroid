@@ -2,6 +2,7 @@ use std::rc::Rc;
 
 use super::*;
 use crate::dex_run::runtime::WebSettingsField;
+use crate::webengine::WebEngineCommand;
 
 impl DexProgram {
     fn webview_this(invocation: &DexInvocation) -> Option<DexValue> {
@@ -38,23 +39,43 @@ impl DexProgram {
             return None;
         };
         let url = url.to_string();
-        self.webview_session_with(&this, |session| session.navigate(url))
+        self.webview_session_with(&this, |session| session.navigate(url.clone()));
+        self.webview_engine_load_url(&this, &url);
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#loadData
     pub(crate) fn webview_load_data(&self, invocation: &DexInvocation) -> Option<()> {
         let this = Self::webview_this(invocation)?;
-        self.webview_session_with(&this, |session| session.navigate("about:blank".to_owned()))
+        let data = match invocation.arguments.get(1) {
+            Some(DexValue::String(data)) => data.to_string(),
+            _ => return None,
+        };
+        let mime = Self::string_argument(invocation, 2);
+        let encoding = Self::string_argument(invocation, 3);
+        self.webview_session_with(&this, |session| session.navigate("about:blank".to_owned()));
+        self.webview_engine_load_data(&this, "", &data, &mime, &encoding, "");
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#loadDataWithBaseURL
     pub(crate) fn webview_load_data_with_base_url(&self, invocation: &DexInvocation) -> Option<()> {
         let this = Self::webview_this(invocation)?;
+        let base = Self::string_argument(invocation, 1);
+        let data = match invocation.arguments.get(2) {
+            Some(DexValue::String(data)) => data.to_string(),
+            _ => return None,
+        };
+        let mime = Self::string_argument(invocation, 3);
+        let encoding = Self::string_argument(invocation, 4);
+        let history = Self::string_argument(invocation, 5);
         let history_url = match invocation.arguments.get(5) {
             Some(DexValue::String(url)) if !url.is_empty() => url.to_string(),
             _ => "about:blank".to_owned(),
         };
-        self.webview_session_with(&this, |session| session.navigate(history_url))
+        self.webview_session_with(&this, |session| session.navigate(history_url));
+        self.webview_engine_load_data(&this, &base, &data, &mime, &encoding, &history);
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#reload
@@ -64,13 +85,17 @@ impl DexProgram {
             if session.url.is_some() {
                 session.progress = 100;
             }
-        })
+        });
+        self.webview_engine_simple(&this, |view| WebEngineCommand::Reload { view });
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#stopLoading
     pub(crate) fn webview_stop_loading(&self, invocation: &DexInvocation) -> Option<()> {
         let this = Self::webview_this(invocation)?;
-        self.webview_session_with(&this, |_| ())
+        self.webview_session_with(&this, |_| ());
+        self.webview_engine_simple(&this, |view| WebEngineCommand::Stop { view });
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#getUrl
@@ -121,7 +146,9 @@ impl DexProgram {
                 session.history_index -= 1;
             }
             session.sync_url_with_history();
-        })
+        });
+        self.webview_engine_simple(&this, |view| WebEngineCommand::Back { view });
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#goForward
@@ -132,7 +159,9 @@ impl DexProgram {
                 session.history_index += 1;
             }
             session.sync_url_with_history();
-        })
+        });
+        self.webview_engine_simple(&this, |view| WebEngineCommand::Forward { view });
+        Some(())
     }
 
     // cite: frameworks-base WebView.java#clearHistory
@@ -151,6 +180,7 @@ impl DexProgram {
     // cite: frameworks-base WebView.java#destroy
     pub(crate) fn webview_destroy(&self, invocation: &DexInvocation) -> Option<()> {
         let this = Self::webview_this(invocation)?;
+        self.webview_engine_destroy(&this);
         let mut runtime = self.runtime.borrow_mut();
         let view_state = &mut runtime.framework.view;
         if let Some(settings) = view_state.webview_settings.get_value(&this).cloned() {
@@ -219,6 +249,13 @@ impl DexProgram {
             .webview_settings_owners
             .insert_value(&settings, this);
         Some(settings)
+    }
+
+    fn string_argument(invocation: &DexInvocation, index: usize) -> String {
+        match invocation.arguments.get(index) {
+            Some(DexValue::String(value)) => value.to_string(),
+            _ => String::new(),
+        }
     }
 
     fn webview_owner_of_settings(&self, settings: &DexValue) -> Option<DexValue> {

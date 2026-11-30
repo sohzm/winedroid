@@ -214,6 +214,9 @@ Environment variables the runtime honors:
 - WINEDROID_TRACE=ui,click,bounds,render   runtime trace spans
 - WINEDROID_DEX_TRACE=1                per-instruction DEX trace
 - WINEDROID_RENDER_DUMP_PNG=<path>     dump the final frame as a PNG
+- WINEDROID_WEBENGINE=<path>           WebView web engine helper binary
+                                       (default: winedroid-webengine next to
+                                       the winedroid executable)
 - WINEDROID_UI_DUMP=<path>             dump the surface as a readable text
                                        tree (nodes, overlays, dialogs) with
                                        top-origin bounds and clickable flags;

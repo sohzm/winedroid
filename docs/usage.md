@@ -38,6 +38,21 @@ Launch an already-installed package from the prefix store:
 winedroid launch com.example.app
 ```
 
+WebView engine
+--------------
+
+WebView pages come from a separate helper process. Build it and place it next
+to the winedroid binary (see [webengine/README.md](../webengine/README.md)):
+
+```sh
+make -C webengine/webkitgtk
+cp webengine/webkitgtk/winedroid-webengine target/release/
+```
+
+`WINEDROID_WEBENGINE=/path/to/winedroid-webengine` points at another build.
+Without the helper, WebView keeps its framework state but loads no pages, and
+winedroid reports a missing primitive that names the helper.
+
 Display configuration
 ---------------------
 

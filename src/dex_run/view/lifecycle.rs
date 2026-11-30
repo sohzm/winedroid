@@ -2205,6 +2205,10 @@ impl DexProgram {
             )?;
         }
 
+        if self.value_matches_type(view, "Landroid/webkit/WebView;") {
+            let _ = self.webview_draw_engine_frame(view, canvas);
+        }
+
         for child in self.view_group_child_snapshot(view) {
             let _span = trace::span("runtime", "runtime View child draw");
             self.dispatch_runtime_view_draw(&child, canvas, depth + 1)?;

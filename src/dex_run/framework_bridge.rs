@@ -35,6 +35,26 @@ impl DexProgram {
     pub(crate) fn fw_value_matches_type(&self, value: &DexValue, descriptor: &str) -> bool {
         self.value_matches_type(value, descriptor)
     }
+    #[cfg(test)]
+    pub(crate) fn fw_webview_draw_engine_frame(
+        &self,
+        view: &DexValue,
+        canvas: &DexValue,
+    ) -> Option<DexValue> {
+        self.webview_draw_engine_frame(view, canvas)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn fw_bitmap_encoded_image(&self, bitmap: &DexValue) -> Option<Vec<u8>> {
+        self.runtime
+            .borrow()
+            .framework
+            .graphics
+            .bitmap_encoded_images
+            .get(&map_identity_key(bitmap))
+            .cloned()
+    }
+
     pub(crate) fn fw_alloc_object(&self, class_descriptor: &str) -> DexValue {
         self.allocate_object(class_descriptor.to_owned())
     }

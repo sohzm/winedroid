@@ -623,3 +623,70 @@ fn webview_settings_pin_font_sizes_to_the_documented_range() {
         );
     }
 }
+
+// cite: frameworks-base WebView.java#onDraw
+#[test]
+fn webview_engine_frame_records_a_canvas_bitmap() {
+    const PNG: [u8; 70] = [
+        0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44,
+        0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f,
+        0x15, 0xc4, 0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0xfc,
+        0xcf, 0xc0, 0x50, 0x0f, 0x00, 0x04, 0x85, 0x01, 0x80, 0x84, 0xa9, 0x8c, 0x21, 0x00, 0x00,
+        0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+    ];
+
+    let program = DexProgram::new(Vec::new());
+    let web_view = program.fw_alloc_object(WEB_VIEW);
+    program.webview_ensure_session(&test_invocation(vec![web_view.clone()]));
+    program
+        .runtime
+        .borrow_mut()
+        .framework
+        .view
+        .webview_sessions
+        .get_value_mut(&web_view)
+        .expect("web view session")
+        .frame = Some(crate::dex_run::runtime::WebViewFrame {
+        width: 1,
+        height: 1,
+        png: PNG.to_vec(),
+    });
+
+    let canvas = program.fw_alloc_object("Landroid/graphics/Canvas;");
+    let bitmap = program
+        .fw_webview_draw_engine_frame(&web_view, &canvas)
+        .expect("frame bitmap");
+
+    assert_eq!(
+        program.fw_read_field(&bitmap, &bitmap_dimension_field("width")),
+        Some(DexValue::Int(1))
+    );
+    assert_eq!(
+        program.fw_read_field(&bitmap, &bitmap_dimension_field("height")),
+        Some(DexValue::Int(1))
+    );
+    assert_eq!(program.fw_bitmap_encoded_image(&bitmap), Some(PNG.to_vec()));
+
+    let runtime = program.runtime.borrow();
+    let ops = runtime
+        .framework
+        .graphics
+        .canvas_draw_ops
+        .get(&crate::dex_run::fw_value_identity_key(&canvas))
+        .expect("draw ops for the engine canvas");
+    let crate::dex_run::runtime::CanvasDrawOp::Bitmap {
+        bitmap: op_bitmap, ..
+    } = ops.last().expect("bitmap op")
+    else {
+        panic!("expected a bitmap draw op, got {ops:?}");
+    };
+    assert_eq!(op_bitmap, &bitmap);
+}
+
+fn bitmap_dimension_field(name: &str) -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Landroid/graphics/Bitmap;".to_owned(),
+        type_descriptor: "I".to_owned(),
+        name: name.to_owned(),
+    }
+}

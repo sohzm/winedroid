@@ -269,6 +269,9 @@ pub(crate) struct ViewState {
     pub(crate) webview_settings_owners: ObjectMap<DexValue>,
     pub(crate) webview_settings: ObjectMap<DexValue>,
     pub(crate) web_resource_responses: ObjectMap<WebResourceResponseState>,
+    // cite: frameworks-base WebView.java#WebView
+    pub(crate) webview_engine_views: HashMap<u32, DexValue>,
+    pub(crate) next_webview_engine_id: u32,
 }
 
 impl ViewState {
@@ -308,6 +311,8 @@ impl ViewState {
             webview_settings_owners: ObjectMap::default(),
             webview_settings: ObjectMap::default(),
             web_resource_responses: ObjectMap::default(),
+            webview_engine_views: HashMap::new(),
+            next_webview_engine_id: 1,
         }
     }
 }
@@ -323,6 +328,17 @@ pub(crate) struct WebViewSessionState {
     pub(crate) settings: WebSettingsState,
     pub(crate) web_view_client: Option<DexValue>,
     pub(crate) web_chrome_client: Option<DexValue>,
+    pub(crate) engine_id: Option<u32>,
+    pub(crate) engine_size: Option<(u32, u32)>,
+    pub(crate) frame: Option<WebViewFrame>,
+    pub(crate) frame_bitmap: Option<DexValue>,
+    pub(crate) frame_rect: Option<DexValue>,
+}
+
+pub(crate) struct WebViewFrame {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) png: Vec<u8>,
 }
 
 impl Default for WebViewSessionState {
@@ -337,6 +353,11 @@ impl Default for WebViewSessionState {
             settings: WebSettingsState::default(),
             web_view_client: None,
             web_chrome_client: None,
+            engine_id: None,
+            engine_size: None,
+            frame: None,
+            frame_bitmap: None,
+            frame_rect: None,
         }
     }
 }
