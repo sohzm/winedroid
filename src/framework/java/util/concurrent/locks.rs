@@ -76,6 +76,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Z",
                 handler: return_one,
             },
+            // cite: libcore ReentrantLock.java#newCondition
+            MethodSpec {
+                name: "newCondition",
+                proto: "()Ljava/util/concurrent/locks/Condition;",
+                handler: new_condition,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -166,6 +172,61 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 name: "tryLock",
                 proto: "()Z",
                 handler: return_one,
+            },
+            // cite: libcore ReentrantReadWriteLock.java#WriteLock.newCondition
+            MethodSpec {
+                name: "newCondition",
+                proto: "()Ljava/util/concurrent/locks/Condition;",
+                handler: new_condition,
+            },
+        ],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/locks/Condition;",
+        superclass: None,
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            // cite: libcore Condition.java#await, awaitUninterruptibly
+            MethodSpec {
+                name: "await",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "awaitUninterruptibly",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "awaitNanos",
+                proto: "(J)J",
+                handler: return_zero,
+            },
+            MethodSpec {
+                name: "await",
+                proto: "(JLjava/util/concurrent/TimeUnit;)Z",
+                handler: return_one,
+            },
+            MethodSpec {
+                name: "awaitUntil",
+                proto: "(Ljava/util/Date;)Z",
+                handler: return_one,
+            },
+            // cite: libcore Condition.java#signal, signalAll
+            MethodSpec {
+                name: "signal",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "signalAll",
+                proto: "()V",
+                handler: noop_void,
             },
         ],
     },
@@ -280,4 +341,15 @@ fn unpark(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         .program()
         .lock_support_unpark(invocation)
         .map(|()| DexExecutionResult::Void))
+}
+
+fn new_condition(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore ConditionObject.java#newCondition
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        std::rc::Rc::from("Ljava/util/concurrent/locks/Condition;:lock"),
+    ))))
+}
+
+fn return_zero(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(0)))
 }

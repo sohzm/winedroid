@@ -42,6 +42,17 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Ljava/lang/String;I)Landroid/content/pm/ApplicationInfo;",
                 handler: get_application_info,
             },
+            // cite: frameworks-base PackageManager.java#getPackageInfo
+            MethodSpec {
+                name: "getPackageInfo",
+                proto: "(Ljava/lang/String;I)Landroid/content/pm/PackageInfo;",
+                handler: get_package_info,
+            },
+            MethodSpec {
+                name: "getPackageInfo",
+                proto: "(Ljava/lang/String;Landroid/content/pm/PackageManager$PackageInfoFlags;)Landroid/content/pm/PackageInfo;",
+                handler: get_package_info,
+            },
             // cite: frameworks-base PackageManager.java#getActivityInfo
             MethodSpec {
                 name: "getActivityInfo",
@@ -149,6 +160,16 @@ fn get_application_info(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     Ok(call
         .program()
         .package_manager_application_info(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn get_package_info(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .package_manager_package_info(invocation)
         .map(DexExecutionResult::Value))
 }
 

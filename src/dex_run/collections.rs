@@ -6496,3 +6496,184 @@ pub(super) fn json_quote(value: &str) -> String {
     encoded.push('"');
     encoded
 }
+
+impl DexProgram {
+    fn queue_receiver_key(value: &DexValue) -> Option<String> {
+        dex_value_is_object_like(value).then(|| map_identity_key(value))
+    }
+
+    // cite: libcore Queue.java#offer, add
+    pub(crate) fn queue_offer_value(&self, invocation: &DexInvocation) -> Option<i32> {
+        if invocation.arguments.len() != 2 {
+            return None;
+        }
+        let queue_key = Self::queue_receiver_key(&invocation.arguments[0])?;
+        let value = invocation.arguments[1].clone();
+        self.runtime
+            .borrow_mut()
+            .framework
+            .collections
+            .list_entries
+            .entry(queue_key)
+            .or_default()
+            .push(value);
+        Some(1)
+    }
+
+    // cite: libcore Queue.java#poll
+    pub(crate) fn queue_poll_value(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        if invocation.arguments.len() != 1 {
+            return None;
+        }
+        let queue_key = Self::queue_receiver_key(&invocation.arguments[0])?;
+        let mut runtime = self.runtime.borrow_mut();
+        let values = runtime
+            .framework
+            .collections
+            .list_entries
+            .entry(queue_key)
+            .or_default();
+        if values.is_empty() {
+            Some(DexValue::Null)
+        } else {
+            Some(values.remove(0))
+        }
+    }
+
+    // cite: libcore Queue.java#peek
+    pub(crate) fn queue_peek_value(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        if invocation.arguments.len() != 1 {
+            return None;
+        }
+        let queue_key = Self::queue_receiver_key(&invocation.arguments[0])?;
+        let value = self
+            .runtime
+            .borrow()
+            .framework
+            .collections
+            .list_entries
+            .get_value(&invocation.arguments[0])
+            .and_then(|values| values.first().cloned());
+        let _ = queue_key;
+        Some(value.unwrap_or(DexValue::Null))
+    }
+
+    // cite: libcore Deque.java#addFirst, push
+    pub(crate) fn queue_add_first_value(&self, invocation: &DexInvocation) -> Option<()> {
+        if invocation.arguments.len() != 2 {
+            return None;
+        }
+        let queue_key = Self::queue_receiver_key(&invocation.arguments[0])?;
+        let value = invocation.arguments[1].clone();
+        self.runtime
+            .borrow_mut()
+            .framework
+            .collections
+            .list_entries
+            .entry(queue_key)
+            .or_default()
+            .insert(0, value);
+        Some(())
+    }
+
+    // cite: libcore Deque.java#removeLast, pollLast
+    pub(crate) fn queue_remove_last_value(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        if invocation.arguments.len() != 1 {
+            return None;
+        }
+        let queue_key = Self::queue_receiver_key(&invocation.arguments[0])?;
+        let mut runtime = self.runtime.borrow_mut();
+        let values = runtime
+            .framework
+            .collections
+            .list_entries
+            .entry(queue_key)
+            .or_default();
+        Some(values.pop().unwrap_or(DexValue::Null))
+    }
+
+    // cite: libcore Deque.java#peekLast, getLast
+    pub(crate) fn queue_peek_last_value(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        if invocation.arguments.len() != 1 {
+            return None;
+        }
+        let value = self
+            .runtime
+            .borrow()
+            .framework
+            .collections
+            .list_entries
+            .get_value(&invocation.arguments[0])
+            .and_then(|values| values.last().cloned());
+        Some(value.unwrap_or(DexValue::Null))
+    }
+
+    // cite: libcore Collection.java#clear
+    pub(crate) fn collection_clear_values(&self, invocation: &DexInvocation) -> Option<()> {
+        let key = Self::queue_receiver_key(invocation.arguments.first()?)?;
+        self.runtime
+            .borrow_mut()
+            .framework
+            .collections
+            .list_entries
+            .entry(key)
+            .or_default()
+            .clear();
+        Some(())
+    }
+
+    // cite: libcore AbstractCollection.java#AbstractCollection(Collection)
+    pub(crate) fn queue_init_from_collection(&self, invocation: &DexInvocation) -> Option<()> {
+        let receiver = invocation.arguments.first()?;
+        let key = Self::queue_receiver_key(receiver)?;
+        let source = invocation.arguments.get(1).cloned();
+        let copied = source
+            .as_ref()
+            .and_then(|source| {
+                self.runtime
+                    .borrow()
+                    .framework
+                    .collections
+                    .list_entries
+                    .get_value(source)
+                    .cloned()
+            })
+            .unwrap_or_default();
+        let mut runtime = self.runtime.borrow_mut();
+        runtime
+            .framework
+            .collections
+            .list_entries
+            .entry(key)
+            .or_default()
+            .extend(copied);
+        Some(())
+    }
+
+    // cite: libcore BlockingQueue.java#drainTo
+    pub(crate) fn queue_drain_to(&self, invocation: &DexInvocation) -> Option<i32> {
+        if invocation.arguments.len() != 2 {
+            return None;
+        }
+        let queue_key = Self::queue_receiver_key(&invocation.arguments[0])?;
+        let mut runtime = self.runtime.borrow_mut();
+        let values = runtime
+            .framework
+            .collections
+            .list_entries
+            .entry(queue_key)
+            .or_default();
+        let drained: Vec<DexValue> = std::mem::take(values);
+        let count = drained.len() as i32;
+        let target = invocation.arguments[1].clone();
+        if let Some(target_values) = runtime
+            .framework
+            .collections
+            .list_entries
+            .get_value_mut(&target)
+        {
+            target_values.extend(drained);
+        }
+        Some(count)
+    }
+}

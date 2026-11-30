@@ -36,13 +36,14 @@ impl DexProgram {
             return None;
         }
 
-        let DexValue::String(pathname) = &invocation.arguments[1] else {
-            return None;
+        let pathname = match &invocation.arguments[1] {
+            DexValue::String(text) => text.to_string(),
+            value => self.string_text(value)?,
         };
 
         // cite: libcore File.java#File
         // cite: libcore UnixFileSystem.java#normalize
-        let path = resolve_file_parent_and_child(None, pathname);
+        let path = resolve_file_parent_and_child(None, &pathname);
 
         self.write_stored_instance_field(
             &invocation.arguments[0],

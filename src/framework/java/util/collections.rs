@@ -675,6 +675,184 @@ const PRIORITY_QUEUE_METHODS: &[MethodSpec] = &[
     },
 ];
 
+const QUEUE_METHODS: &[MethodSpec] = &[
+    MethodSpec {
+        name: "<init>",
+        proto: "()V",
+        handler: void_noop,
+    },
+    MethodSpec {
+        name: "<init>",
+        proto: "(I)V",
+        handler: void_noop,
+    },
+    MethodSpec {
+        name: "<init>",
+        proto: "(Ljava/util/Collection;)V",
+        handler: queue_init,
+    },
+    MethodSpec {
+        name: "remainingCapacity",
+        proto: "()I",
+        handler: queue_remaining_capacity,
+    },
+    MethodSpec {
+        name: "add",
+        proto: "(Ljava/lang/Object;)Z",
+        handler: queue_offer_bool,
+    },
+    MethodSpec {
+        name: "offer",
+        proto: "(Ljava/lang/Object;)Z",
+        handler: queue_offer_bool,
+    },
+    MethodSpec {
+        name: "offer",
+        proto: "(Ljava/lang/Object;JLjava/util/concurrent/TimeUnit;)Z",
+        handler: queue_offer_bool,
+    },
+    MethodSpec {
+        name: "addLast",
+        proto: "(Ljava/lang/Object;)V",
+        handler: queue_add_last_void,
+    },
+    MethodSpec {
+        name: "offerLast",
+        proto: "(Ljava/lang/Object;)Z",
+        handler: queue_offer_bool,
+    },
+    MethodSpec {
+        name: "addFirst",
+        proto: "(Ljava/lang/Object;)V",
+        handler: queue_add_first_void,
+    },
+    MethodSpec {
+        name: "push",
+        proto: "(Ljava/lang/Object;)V",
+        handler: queue_add_first_void,
+    },
+    MethodSpec {
+        name: "offerFirst",
+        proto: "(Ljava/lang/Object;)Z",
+        handler: queue_offer_first_bool,
+    },
+    MethodSpec {
+        name: "put",
+        proto: "(Ljava/lang/Object;)V",
+        handler: queue_add_last_void,
+    },
+    MethodSpec {
+        name: "poll",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "poll",
+        proto: "(JLjava/util/concurrent/TimeUnit;)Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "pollFirst",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "take",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "remove",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "pop",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "removeFirst",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_poll_value,
+    },
+    MethodSpec {
+        name: "pollLast",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_remove_last_value,
+    },
+    MethodSpec {
+        name: "removeLast",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_remove_last_value,
+    },
+    MethodSpec {
+        name: "peek",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_peek_value,
+    },
+    MethodSpec {
+        name: "peekFirst",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_peek_value,
+    },
+    MethodSpec {
+        name: "element",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_peek_value,
+    },
+    MethodSpec {
+        name: "getFirst",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_peek_value,
+    },
+    MethodSpec {
+        name: "peekLast",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_peek_last_value,
+    },
+    MethodSpec {
+        name: "getLast",
+        proto: "()Ljava/lang/Object;",
+        handler: queue_peek_last_value,
+    },
+    MethodSpec {
+        name: "clear",
+        proto: "()V",
+        handler: queue_clear,
+    },
+    MethodSpec {
+        name: "size",
+        proto: "()I",
+        handler: list_size,
+    },
+    MethodSpec {
+        name: "isEmpty",
+        proto: "()Z",
+        handler: list_is_empty,
+    },
+    MethodSpec {
+        name: "contains",
+        proto: "(Ljava/lang/Object;)Z",
+        handler: list_contains,
+    },
+    MethodSpec {
+        name: "iterator",
+        proto: "()Ljava/util/Iterator;",
+        handler: list_or_snapshot_iterator,
+    },
+    MethodSpec {
+        name: "drainTo",
+        proto: "(Ljava/util/Collection;)I",
+        handler: queue_drain_to,
+    },
+    MethodSpec {
+        name: "drainTo",
+        proto: "(Ljava/util/Collection;I)I",
+        handler: queue_drain_to,
+    },
+];
+
 // cite: libcore RandomAccess.java#RandomAccess
 // cite: libcore Iterator.java#Iterator
 // cite: libcore ListIterator.java#ListIterator
@@ -933,7 +1111,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         enum_constants: &[],
         static_fields: &[],
         instance_fields: &[],
-        methods: &[],
+        methods: QUEUE_METHODS,
     },
     FrameworkClassSpec {
         descriptor: "Ljava/util/AbstractQueue;",
@@ -955,7 +1133,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         enum_constants: &[],
         static_fields: &[],
         instance_fields: &[],
-        methods: &[],
+        methods: QUEUE_METHODS,
     },
     FrameworkClassSpec {
         descriptor: "Ljava/util/ArrayDeque;",
@@ -982,6 +1160,69 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         static_fields: &[],
         instance_fields: &[],
         methods: PRIORITY_QUEUE_METHODS,
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/AbstractSequentialList;",
+        superclass: Some("Ljava/util/AbstractList;"),
+        interfaces: &["Ljava/util/List;"],
+        modifiers: ACC_PUBLIC | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/LinkedList;",
+        superclass: Some("Ljava/util/AbstractSequentialList;"),
+        interfaces: &[
+            "Ljava/util/List;",
+            "Ljava/util/Deque;",
+            "Ljava/lang/Cloneable;",
+            "Ljava/io/Serializable;",
+        ],
+        modifiers: ACC_PUBLIC,
+        new_instance: Some(FrameworkNewInstanceKind::PublicZeroArgumentConstructor),
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: QUEUE_METHODS,
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/ConcurrentLinkedQueue;",
+        superclass: Some("Ljava/util/AbstractQueue;"),
+        interfaces: &["Ljava/util/Queue;", "Ljava/io/Serializable;"],
+        modifiers: ACC_PUBLIC,
+        new_instance: Some(FrameworkNewInstanceKind::PublicZeroArgumentConstructor),
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: QUEUE_METHODS,
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/LinkedBlockingQueue;",
+        superclass: Some("Ljava/util/AbstractQueue;"),
+        interfaces: &[
+            "Ljava/util/concurrent/BlockingQueue;",
+            "Ljava/io/Serializable;",
+        ],
+        modifiers: ACC_PUBLIC,
+        new_instance: Some(FrameworkNewInstanceKind::PublicZeroArgumentConstructor),
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: QUEUE_METHODS,
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/BlockingQueue;",
+        superclass: None,
+        interfaces: &["Ljava/util/Queue;"],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: QUEUE_METHODS,
     },
 ];
 
@@ -1442,4 +1683,130 @@ fn priority_queue_iterator(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         .program()
         .collection_iterator(&invocation.arguments[0])
         .map(DexExecutionResult::Value))
+}
+
+fn queue_offer_bool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Queue.java#offer, add
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_offer_value(invocation)
+        .map(DexExecutionResult::Int))
+}
+
+fn queue_add_last_void(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Deque.java#addLast, BlockingQueue.java#put
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_offer_value(invocation)
+        .map(|_| DexExecutionResult::Void))
+}
+
+fn queue_add_first_void(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Deque.java#addFirst, push
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_add_first_value(invocation)
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn queue_offer_first_bool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Deque.java#offerFirst
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_add_first_value(invocation)
+        .map(|()| DexExecutionResult::Int(1)))
+}
+
+fn queue_poll_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Queue.java#poll, remove, Deque.java#pollFirst, pop
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_poll_value(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn queue_peek_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Queue.java#peek, element, Deque.java#peekFirst, getFirst
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_peek_value(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn queue_remove_last_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Deque.java#removeLast, pollLast
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_remove_last_value(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn queue_peek_last_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Deque.java#peekLast, getLast
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_peek_last_value(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn queue_clear(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore Collection.java#clear
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .collection_clear_values(invocation)
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn queue_drain_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore BlockingQueue.java#drainTo
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_drain_to(invocation)
+        .map(DexExecutionResult::Int))
+}
+
+fn queue_remaining_capacity(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore BlockingQueue.java#remainingCapacity
+    Ok(Some(DexExecutionResult::Int(i32::MAX)))
+}
+
+fn queue_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore AbstractCollection.java#AbstractCollection(Collection)
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .queue_init_from_collection(invocation)
+        .map(|()| DexExecutionResult::Void))
 }

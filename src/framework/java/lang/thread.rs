@@ -87,6 +87,30 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()J",
                 handler: thread_get_id,
             },
+            // cite: libcore Thread.java#getStackTrace
+            MethodSpec {
+                name: "getStackTrace",
+                proto: "()[Ljava/lang/StackTraceElement;",
+                handler: thread_get_stack_trace,
+            },
+            // cite: libcore Thread.java#getAllStackTraces
+            MethodSpec {
+                name: "getAllStackTraces",
+                proto: "()Ljava/util/Map;",
+                handler: thread_empty_map,
+            },
+            // cite: libcore Thread.java#getName
+            MethodSpec {
+                name: "getName",
+                proto: "()Ljava/lang/String;",
+                handler: thread_get_name,
+            },
+            // cite: libcore Thread.java#isAlive
+            MethodSpec {
+                name: "isAlive",
+                proto: "()Z",
+                handler: false_int,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -207,6 +231,42 @@ fn thread_get_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Value(DexValue::Long(1))))
+}
+
+fn thread_get_stack_trace(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    let _ = invocation;
+    let array = call
+        .program()
+        .allocate_array("[Ljava/lang/StackTraceElement;".to_owned(), 0);
+    Ok(array.map(DexExecutionResult::Value))
+}
+
+fn thread_empty_map(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let map = call
+        .program()
+        .allocate_object("Ljava/util/HashMap;".to_owned());
+    Ok(Some(DexExecutionResult::Value(map)))
+}
+
+fn thread_get_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    let name = call
+        .program()
+        .read_stored_instance_field(
+            &invocation.arguments[0],
+            &crate::dex::DexFieldId {
+                class_descriptor: "Ljava/lang/Thread;".to_owned(),
+                type_descriptor: "Ljava/lang/String;".to_owned(),
+                name: "name".to_owned(),
+            },
+        )
+        .unwrap_or_else(|| DexValue::String(std::rc::Rc::from("main")));
+    Ok(Some(DexExecutionResult::Value(name)))
 }
 
 fn thread_uncaught_exception(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

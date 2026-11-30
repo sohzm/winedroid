@@ -125,6 +125,53 @@ const COLLECTIONS_METHODS: &[MethodSpec] = &[
         proto: "(Ljava/util/Map;)Ljava/util/Map;",
         handler: collections_synchronized_map,
     },
+    // cite: libcore Collections.java#synchronizedList, synchronizedSet, synchronizedCollection, synchronizedSortedSet, synchronizedSortedMap
+    MethodSpec {
+        name: "synchronizedList",
+        proto: "(Ljava/util/List;)Ljava/util/List;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "synchronizedSet",
+        proto: "(Ljava/util/Set;)Ljava/util/Set;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "synchronizedCollection",
+        proto: "(Ljava/util/Collection;)Ljava/util/Collection;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "synchronizedSortedSet",
+        proto: "(Ljava/util/SortedSet;)Ljava/util/SortedSet;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "synchronizedSortedMap",
+        proto: "(Ljava/util/SortedMap;)Ljava/util/SortedMap;",
+        handler: collections_identity,
+    },
+    // cite: libcore Collections.java#unmodifiableSet, unmodifiableCollection, unmodifiableSortedSet, unmodifiableSortedMap
+    MethodSpec {
+        name: "unmodifiableSet",
+        proto: "(Ljava/util/Set;)Ljava/util/Set;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "unmodifiableCollection",
+        proto: "(Ljava/util/Collection;)Ljava/util/Collection;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "unmodifiableSortedSet",
+        proto: "(Ljava/util/SortedSet;)Ljava/util/SortedSet;",
+        handler: collections_identity,
+    },
+    MethodSpec {
+        name: "unmodifiableSortedMap",
+        proto: "(Ljava/util/SortedMap;)Ljava/util/SortedMap;",
+        handler: collections_identity,
+    },
 ];
 
 const UUID_METHODS: &[MethodSpec] = &[

@@ -224,26 +224,36 @@ impl FrameworkRegistry {
     }
 
     /// Resolves a method the way virtual dispatch would, walking the
-    /// receiver's framework superclass chain and reporting which class
-    /// declared the handler.
+    /// receiver's framework superclass and interface chain and reporting which
+    /// type declared the handler.
     pub(crate) fn method_in_class_hierarchy(
         &self,
         class_descriptor: &str,
         name: &str,
         proto: &str,
     ) -> Option<(&'static str, FrameworkMethodFn)> {
-        let mut current = Some(class_descriptor);
-        let mut remaining = 64;
-        while let Some(descriptor) = current {
-            if remaining == 0 {
+        let mut pending: Vec<&str> = vec![class_descriptor];
+        let mut visited: Vec<&str> = Vec::new();
+        let mut remaining = 256;
+        while let Some(descriptor) = pending.pop() {
+            if remaining == 0 || visited.contains(&descriptor) {
                 return None;
             }
             remaining -= 1;
+            visited.push(descriptor);
             if let Some(handler) = self.method(descriptor, name, proto) {
                 let declaring = self.classes.get(descriptor)?.descriptor;
                 return Some((declaring, handler));
             }
-            current = self.class(descriptor).and_then(|spec| spec.superclass);
+            if let Some(spec) = self.class(descriptor) {
+                // Superclasses take precedence over interfaces.
+                for interface in spec.interfaces.iter().rev() {
+                    pending.push(interface);
+                }
+                if let Some(superclass) = spec.superclass {
+                    pending.push(superclass);
+                }
+            }
         }
         None
     }

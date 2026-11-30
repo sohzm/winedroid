@@ -2824,6 +2824,81 @@ impl DexProgram {
         Some(())
     }
 
+    // cite: frameworks-base ContextWrapper.java#ContextWrapper
+    pub(crate) fn initialize_context_wrapper(&self, invocation: &DexInvocation) -> Option<()> {
+        if invocation.arguments.len() != 2 {
+            return None;
+        }
+        match &invocation.arguments[0] {
+            DexValue::Object(_) | DexValue::Reference(_) => {}
+            DexValue::Uninitialized
+            | DexValue::Null
+            | DexValue::Int(_)
+            | DexValue::Long(_)
+            | DexValue::Float(_)
+            | DexValue::String(_) => return None,
+        }
+        match &invocation.arguments[1] {
+            DexValue::Object(_) | DexValue::Reference(_) => {}
+            DexValue::Uninitialized
+            | DexValue::Null
+            | DexValue::Int(_)
+            | DexValue::Long(_)
+            | DexValue::Float(_)
+            | DexValue::String(_) => return None,
+        }
+        self.write_stored_instance_field(
+            &invocation.arguments[0],
+            &context_wrapper_base_field(),
+            invocation.arguments[1].clone(),
+        );
+        Some(())
+    }
+
+    // cite: frameworks-base ApplicationPackageManager.java#getPackageInfo
+    pub(crate) fn package_manager_package_info(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexValue> {
+        let Some(DexValue::String(package_name)) = invocation.arguments.get(1) else {
+            return None;
+        };
+        let info = self.allocate_object("Landroid/content/pm/PackageInfo;".to_owned());
+        let application_info = self.package_manager_application_info(invocation)?;
+        let package_info_class = "Landroid/content/pm/PackageInfo;".to_owned();
+        for (name, type_descriptor, value) in [
+            (
+                "packageName",
+                "Ljava/lang/String;",
+                DexValue::String(package_name.clone()),
+            ),
+            (
+                "versionName",
+                "Ljava/lang/String;",
+                DexValue::String(std::rc::Rc::from("")),
+            ),
+            ("versionCode", "I", DexValue::Int(0)),
+            ("firstInstallTime", "J", DexValue::Long(0)),
+            ("lastUpdateTime", "J", DexValue::Long(0)),
+            (
+                "applicationInfo",
+                "Landroid/content/pm/ApplicationInfo;",
+                application_info,
+            ),
+        ] {
+            self.write_stored_instance_field(
+                &info,
+                &crate::dex::DexFieldId {
+                    class_descriptor: package_info_class.clone(),
+                    type_descriptor: type_descriptor.to_owned(),
+                    name: name.to_owned(),
+                },
+                value,
+            );
+        }
+        Some(info)
+    }
+
     pub(crate) fn context_wrapper_base_context(
         &self,
         invocation: &DexInvocation,

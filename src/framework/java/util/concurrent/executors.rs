@@ -113,6 +113,11 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
             // cite: libcore Executors.java#newFixedThreadPool, newCachedThreadPool, newSingleThreadExecutor, newSingleThreadScheduledExecutor
             MethodSpec {
                 name: "newFixedThreadPool",
+                proto: "(I)Ljava/util/concurrent/ExecutorService;",
+                handler: new_fixed_thread_pool,
+            },
+            MethodSpec {
+                name: "newFixedThreadPool",
                 proto: "(ILjava/util/concurrent/ThreadFactory;)Ljava/util/concurrent/ExecutorService;",
                 handler: new_fixed_thread_pool,
             },
@@ -221,6 +226,123 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         ],
     },
     FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/AbstractExecutorService;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Ljava/util/concurrent/ExecutorService;"],
+        modifiers: ACC_PUBLIC | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/ThreadPoolExecutor;",
+        superclass: Some("Ljava/util/concurrent/AbstractExecutorService;"),
+        interfaces: &["Ljava/util/concurrent/ExecutorService;"],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            // cite: libcore ThreadPoolExecutor.java#ThreadPoolExecutor
+            MethodSpec {
+                name: "<init>",
+                proto: "(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;)V",
+                handler: thread_pool_constructor,
+            },
+            MethodSpec {
+                name: "<init>",
+                proto: "(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/ThreadFactory;)V",
+                handler: thread_pool_constructor,
+            },
+            MethodSpec {
+                name: "<init>",
+                proto: "(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/RejectedExecutionHandler;)V",
+                handler: thread_pool_constructor,
+            },
+            MethodSpec {
+                name: "<init>",
+                proto: "(IIJLjava/util/concurrent/TimeUnit;Ljava/util/concurrent/BlockingQueue;Ljava/util/concurrent/ThreadFactory;Ljava/util/concurrent/RejectedExecutionHandler;)V",
+                handler: thread_pool_constructor,
+            },
+            // cite: libcore ThreadPoolExecutor.java#execute, shutdown, shutdownNow
+            MethodSpec {
+                name: "execute",
+                proto: "(Ljava/lang/Runnable;)V",
+                handler: executor_service_execute,
+            },
+            MethodSpec {
+                name: "shutdown",
+                proto: "()V",
+                handler: thread_pool_shutdown,
+            },
+            MethodSpec {
+                name: "shutdownNow",
+                proto: "()Ljava/util/List;",
+                handler: thread_pool_empty_list,
+            },
+            MethodSpec {
+                name: "isShutdown",
+                proto: "()Z",
+                handler: thread_pool_zero,
+            },
+            MethodSpec {
+                name: "isTerminated",
+                proto: "()Z",
+                handler: thread_pool_one,
+            },
+            MethodSpec {
+                name: "awaitTermination",
+                proto: "(JLjava/util/concurrent/TimeUnit;)Z",
+                handler: thread_pool_one,
+            },
+            MethodSpec {
+                name: "getActiveCount",
+                proto: "()I",
+                handler: thread_pool_zero,
+            },
+            MethodSpec {
+                name: "getPoolSize",
+                proto: "()I",
+                handler: thread_pool_zero,
+            },
+            MethodSpec {
+                name: "getCorePoolSize",
+                proto: "()I",
+                handler: thread_pool_zero,
+            },
+            MethodSpec {
+                name: "getQueue",
+                proto: "()Ljava/util/concurrent/BlockingQueue;",
+                handler: thread_pool_queue,
+            },
+        ],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/ThreadFactory;",
+        superclass: None,
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/RejectedExecutionHandler;",
+        superclass: None,
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
         descriptor: "Ljava/util/concurrent/ExecutionException;",
         superclass: Some("Ljava/lang/Exception;"),
         interfaces: &[],
@@ -281,7 +403,7 @@ fn new_fixed_thread_pool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
     let Some(args) = call.args() else {
         return Ok(None);
     };
-    if args.len() != 2 {
+    if args.is_empty() || args.len() > 2 {
         return Ok(None);
     }
     let DexValue::Int(thread_count) = args[0] else {
@@ -399,4 +521,37 @@ fn future_task_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
     Ok(Some(
         call.program().future_task_get(invocation, call.depth())?,
     ))
+}
+
+fn thread_pool_shutdown(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore ThreadPoolExecutor.java#shutdown
+    Ok(Some(DexExecutionResult::Void))
+}
+
+fn thread_pool_zero(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(0)))
+}
+
+fn thread_pool_one(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(1)))
+}
+
+fn thread_pool_constructor(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore ThreadPoolExecutor.java#ThreadPoolExecutor
+    Ok(Some(DexExecutionResult::Void))
+}
+
+fn thread_pool_empty_list(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore ThreadPoolExecutor.java#shutdownNow
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        Rc::from("Ljava/util/Collections$EmptyList;:thread-pool"),
+    ))))
+}
+
+fn thread_pool_queue(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: libcore ThreadPoolExecutor.java#getQueue
+    let queue = call
+        .program()
+        .allocate_object("Ljava/util/concurrent/LinkedBlockingQueue;".to_owned());
+    Ok(Some(DexExecutionResult::Value(queue)))
 }

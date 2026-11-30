@@ -426,7 +426,17 @@ impl DexRunInvocationHandler<'_> {
             return Ok(result);
         }
 
-        if let Some(resolved) = self.program.resolve_exact_method(&method)? {
+        // cite: art class.cc#FindMethod
+        // Static methods may be declared on a superclass (Kotlin facade
+        // classes rely on this); constructors are never inherited.
+        let resolved = match self.program.resolve_exact_method(&method)? {
+            Some(resolved) => Some(resolved),
+            None if direct_kind && method.name != "<init>" => self
+                .program
+                .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, &method)?,
+            None => None,
+        };
+        if let Some(resolved) = resolved {
             if direct_kind && resolved.encoded_method.code_offset != 0 {
                 let null_assert = self
                     .program

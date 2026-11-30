@@ -96,7 +96,7 @@ impl DexProgram {
         array
     }
 
-    pub(super) fn allocate_array(&self, class_descriptor: String, size: i32) -> Option<DexValue> {
+    pub(crate) fn allocate_array(&self, class_descriptor: String, size: i32) -> Option<DexValue> {
         let size = usize::try_from(size).ok()?;
         let storage = RuntimeArray::from_descriptor_and_size(&class_descriptor, size);
         let array = self.allocate_object(class_descriptor);

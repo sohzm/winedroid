@@ -300,6 +300,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         static_fields: &[],
         instance_fields: &[],
         methods: &[
+            // cite: frameworks-base ContextWrapper.java#ContextWrapper
+            MethodSpec {
+                name: "<init>",
+                proto: "(Landroid/content/Context;)V",
+                handler: init_context_wrapper,
+            },
             // cite: frameworks-base ContextWrapper.java#getBaseContext
             MethodSpec {
                 name: "getBaseContext",
@@ -747,6 +753,16 @@ fn get_main_looper(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     Ok(Some(DexExecutionResult::Value(DexValue::Reference(
         Rc::from("Landroid/os/Looper;:main"),
     ))))
+}
+
+fn init_context_wrapper(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .initialize_context_wrapper(invocation)
+        .map(|()| DexExecutionResult::Void))
 }
 
 fn get_base_context(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

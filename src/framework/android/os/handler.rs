@@ -100,6 +100,65 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         ],
     },
     FrameworkClassSpec {
+        descriptor: "Landroid/os/HandlerThread;",
+        superclass: Some("Ljava/lang/Thread;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            // cite: frameworks-base HandlerThread.java#HandlerThread
+            MethodSpec {
+                name: "<init>",
+                proto: "(Ljava/lang/String;)V",
+                handler: handler_thread_noop_void,
+            },
+            MethodSpec {
+                name: "<init>",
+                proto: "(Ljava/lang/String;I)V",
+                handler: handler_thread_noop_void,
+            },
+            // cite: frameworks-base HandlerThread.java#getLooper, start, quit, quitSafely, isAlive
+            MethodSpec {
+                name: "getLooper",
+                proto: "()Landroid/os/Looper;",
+                handler: handler_thread_looper,
+            },
+            MethodSpec {
+                name: "start",
+                proto: "()V",
+                handler: handler_thread_noop_void,
+            },
+            MethodSpec {
+                name: "run",
+                proto: "()V",
+                handler: handler_thread_noop_void,
+            },
+            MethodSpec {
+                name: "quit",
+                proto: "()V",
+                handler: handler_thread_noop_void,
+            },
+            MethodSpec {
+                name: "quitSafely",
+                proto: "()V",
+                handler: handler_thread_noop_void,
+            },
+            MethodSpec {
+                name: "getThreadId",
+                proto: "()I",
+                handler: handler_thread_zero,
+            },
+            MethodSpec {
+                name: "isAlive",
+                proto: "()Z",
+                handler: handler_thread_one,
+            },
+        ],
+    },
+    FrameworkClassSpec {
         descriptor: "Landroid/os/SystemClock;",
         superclass: Some("Ljava/lang/Object;"),
         interfaces: &[],
@@ -239,4 +298,23 @@ fn uptime_millis(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     Ok(Some(DexExecutionResult::Value(DexValue::Long(
         call.program().main_thread_uptime_millis(),
     ))))
+}
+
+fn handler_thread_noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Void))
+}
+
+fn handler_thread_looper(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: frameworks-base HandlerThread.java#getLooper
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        Rc::from("Landroid/os/Looper;:main"),
+    ))))
+}
+
+fn handler_thread_zero(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(0)))
+}
+
+fn handler_thread_one(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(1)))
 }

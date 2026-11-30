@@ -4400,12 +4400,12 @@ impl DexProgram {
         };
         let result = self.execute_method(None, &constructor, Some(&[receiver]), 0)?;
 
-        match result {
+        match &result {
             DexExecutionResult::Void => Ok(()),
             DexExecutionResult::Int(_)
             | DexExecutionResult::Value(_)
             | DexExecutionResult::Throw(_) => Err(WinedroidError::new(format!(
-                "DEX entrypoint constructor did not complete normally\nclass: {}\nmethod: {}",
+                "DEX entrypoint constructor did not complete normally\nclass: {}\nmethod: {}\nresult: {result}",
                 resolved.class_descriptor,
                 constructor.method.display_signature()
             ))),
