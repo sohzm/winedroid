@@ -14,18 +14,36 @@ bridge into winedroid's object model. No helper process, no substitute engine.
   negative offset deltas), `DT_INIT`/`init_array` execution. Loaded images stay
   mapped for the life of the process.
 - `reloc.rs` — Android packed relocation decoder with the AOSP group semantics.
-- `shims.rs` — Bionic surface: `__errno`, fortify `__*_chk`, Android logging,
-  system properties, an epoll-backed `ALooper`, an APK-backed `AAsset` manager,
-  `dlopen`/`dlsym` interception for `libapp.so`, `ANativeWindow*` and
-  `AndroidBitmap*` (still stubs), and the EGL KHR aliases that Mesa does not
-  export. Anything else resolves from the host libc/libm/libdl or host EGL/GLES.
+- `shims.rs` — Bionic surface: `__errno`, fortify `__*_chk`, Android logging
+  (including the `%.*s` form fml uses), system properties, an epoll-backed
+  `ALooper`, an APK-backed `AAsset` manager, `dlopen`/`dlsym` interception for
+  `libapp.so`, a direct-mapped `ANativeWindow` software buffer, `AndroidBitmap*`
+  (still stubs), and the EGL KHR aliases that Mesa does not export. Anything
+  else resolves from the host libc/libm/libdl or host EGL/GLES.
+- `buffers.rs` — host memory behind each `java.nio.ByteBuffer`, addressable by
+  native code through `GetDirectBufferAddress`.
 - `jni.rs` — a JNI host: `JavaVM`/`JNIEnv` tables, `FindClass`,
-  `RegisterNatives`, method/field identifiers, strings, references, exception
-  hooks, and a call thunk for registered natives.
+  `RegisterNatives`, typed method identifiers, strings, references, exception
+  hooks, the direct-buffer accessors, and the callback direction
+  (`Call*Method`/`CallStatic*Method`) both inline and queued for the main
+  thread.
 - `apk.rs` — opens APK native libraries and assets; `System.loadLibrary`,
   `System.load`, and the `dlopen` shim all load through it.
 - `dex_run/native.rs` — dispatches registered native methods from DEX invokes:
-  wide slots, strings, arrays, floats, JNIEnv/jclass/jobject, return mapping.
+  wide slots, strings, arrays, floats, JNIEnv/jclass/jobject, viewport-metrics
+  argument unpacking, and return mapping. It also executes native-to-Java
+  callbacks on the DEX thread.
+
+`src/framework/java/nio/`
+
+- `buffers.rs` — `java.nio.Buffer`, `ByteBuffer` (allocateDirect/allocate/wrap,
+  position/limit/capacity/remaining, put/get for every scalar the engine uses,
+  order, array, duplicate, slice) and `ByteOrder`.
+- `charset.rs` — `Charset.forName`/`defaultCharset` and `StandardCharsets`, plus
+  the `String.getBytes(Charset)` / `String(byte[], Charset)` bridges.
+
+`src/framework/org/json/` already modeled `JSONObject`/`JSONArray`; the JNI and
+reference work above made it reachable from the engine's `JSONMethodCodec`.
 
 Same-ABI only for now: x86_64 guest libraries on an x86_64 host.
 
@@ -50,38 +68,42 @@ debugging the loader.
 
 ## Flutter bring-up state
 
-The Flutter 3.50.1 release APK now runs through the engine's Java setup and
-into the native engine:
+The Flutter 3.50.1 release APK runs through the engine's Java setup and into
+the native engine:
 
 - `System.loadLibrary("flutter")` loads `libflutter.so` in-process.
 - `nativeInit` runs `FlutterMain::Init`; shell arguments, ICU paths and the
   AOT library names reach native code through the JNI array/string bridge.
 - The engine opens `libapp.so` through the intercepted `dlopen`, resolves
   `kDartSnapshotData`/`kDartSnapshotText`, and creates the Dart VM.
-- The engine selects Impeller/Vulkan and its message loop runs on the
-  epoll-backed ALooper.
-
 - The Surface stack exists: `Surface`/`SurfaceView`/`SurfaceHolder` and the
   surface callback chain, an `ANativeWindow` software buffer, and a
   software-rendering engine configuration (`--enable-software-rendering
   --enable-impeller=false` appended on the host side). `nativeSurfaceCreated`
   receives a real surface, and committed frames are encoded to PNG and drawn
   through the runtime view tree.
+- Dart runs `main` without unhandled exceptions. The embedding's initial
+  platform messages (`flutter/localization`, `flutter/navigation`,
+  `flutter/textinput`, `flutter/settings`, `flutter/lifecycle`) arrive as real
+  JSON and strings, and `FlutterView.onSizeChanged` reaches
+  `nativeSetViewportMetrics` through the ordinary Java path.
 
 ## Not yet
 
-- JNI callbacks into Java (`Call*Method`, `Get*Field`, `NewObject`,
-  exceptions); references are values today, but the callback direction is
-  still stubs. Platform-channel responses therefore look empty to Dart.
-- Viewport metrics: `FlutterView` only sends them from `onSizeChanged` /
-  attach, and that path does not reach `nativeSetViewportMetrics` yet, so the
-  rasterizer produces no frames even though the surface exists.
+- First frame. The engine accepts the surface and the viewport metrics, but
+  never asks Java for a vsync: the fml platform task queue on the engine's
+  platform thread idles after startup, no `CallStaticVoidMethod` for
+  `asyncWaitForVsync` arrives, and the rasterizer therefore never locks the
+  `ANativeWindow`. The remaining investigation is in the engine's
+  vsync/animator path, not in the JNI or buffer layers.
+- Remaining JNI surface used by less common paths: field access
+  (`Get*Field`/`Set*Field`), `NewObject`, and real exception propagation.
 - Non-x86_64 guest ABIs.
 
 ## Order of work
 
-1. Drive viewport metrics: dispatch `onSizeChanged` (or call the metrics path)
-   so `nativeSetViewportMetrics` runs and the rasterizer schedules frames.
-2. JNI callbacks into Java and the platform-channel bridge; fix the two
-   `FormatException`s Dart reports during startup.
+1. Get the vsync request from the engine to Java so the animator renders its
+   first frame.
+2. Finish field access, `NewObject`, and exception propagation for the
+   remaining platform-channel paths.
 3. Input, lifecycle, and non-x86_64 guests.

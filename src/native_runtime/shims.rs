@@ -199,7 +199,35 @@ unsafe extern "C" fn __android_log_print(
     priority: c_int,
     tag: *const c_char,
     format: *const c_char,
+    argument0: u64,
+    argument1: u64,
 ) -> c_int {
+    if !format.is_null() {
+        let pattern = unsafe { std::ffi::CStr::from_ptr(format) }.to_string_lossy();
+        if pattern == "%.*s" {
+            let length = argument0 as c_int;
+            let text = argument1 as *const c_char;
+            if !text.is_null() && length > 0 {
+                let bytes =
+                    unsafe { std::slice::from_raw_parts(text as *const u8, length as usize) };
+                let message = String::from_utf8_lossy(bytes);
+                let tag = if tag.is_null() {
+                    String::new()
+                } else {
+                    unsafe { std::ffi::CStr::from_ptr(tag) }
+                        .to_string_lossy()
+                        .into_owned()
+                };
+                for line in message.lines() {
+                    eprintln!("[android:{priority}] {tag}: {line}");
+                }
+                return 0;
+            }
+        } else if pattern == "%s" && argument0 != 0 {
+            unsafe { log_line(priority, tag, argument0 as *const c_char) };
+            return 0;
+        }
+    }
     unsafe { log_line(priority, tag, format) };
     0
 }
@@ -610,6 +638,26 @@ unsafe extern "C" fn ALooper_pollOnce(
         return ident;
     }
     ALOOPER_POLL_TIMEOUT
+}
+
+/// Runs one pending main-thread looper callback, the way Java's `Looper.loop`
+/// would on Android. The Flutter engine posts its platform-thread tasks on the
+/// fml message loop that wraps this looper, so a host that owns the thread has
+/// to keep polling it for native-to-Java callbacks to arrive.
+pub(crate) fn pump_current_looper(timeout_millis: c_int) -> bool {
+    let looper = CURRENT_LOOPER.with(|current| current.get());
+    if looper.is_null() {
+        return false;
+    }
+    let result = unsafe {
+        ALooper_pollOnce(
+            timeout_millis,
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+            std::ptr::null_mut(),
+        )
+    };
+    result != ALOOPER_POLL_TIMEOUT && result != ALOOPER_POLL_ERROR
 }
 
 #[repr(C)]

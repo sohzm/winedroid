@@ -1323,13 +1323,52 @@ impl DexProgram {
         }
 
         let proto = method.proto.descriptor();
-        let Some(handler) = FrameworkRegistry::global().method(
-            method.class_descriptor.as_str(),
-            method.name.as_str(),
-            proto.as_str(),
-        ) else {
+        let registry = FrameworkRegistry::global();
+        // cite: art interpreter_common.h#DoInvoke, FindMethodToCall
+        // Java dispatch is virtual: a framework object reached through a
+        // superclass-typed reference still runs its own override.
+        let mut dispatched_method = None;
+        let mut handler = None;
+        if let Some(invocation) = invocation {
+            if matches!(
+                invocation.kind,
+                crate::dex_interpreter::DexInvokeKind::Virtual
+                    | crate::dex_interpreter::DexInvokeKind::Interface
+            ) {
+                if let Some(receiver_descriptor) = invocation
+                    .arguments
+                    .first()
+                    .and_then(value_class_descriptor)
+                {
+                    if receiver_descriptor != method.class_descriptor {
+                        if let Some((declaring, found)) = registry.method_in_class_hierarchy(
+                            receiver_descriptor,
+                            method.name.as_str(),
+                            proto.as_str(),
+                        ) {
+                            handler = Some(found);
+                            dispatched_method = Some(DexMethodId {
+                                class_descriptor: declaring.to_owned(),
+                                name: method.name.clone(),
+                                proto: method.proto.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        let handler = match handler {
+            Some(handler) => Some(handler),
+            None => registry.method(
+                method.class_descriptor.as_str(),
+                method.name.as_str(),
+                proto.as_str(),
+            ),
+        };
+        let Some(handler) = handler else {
             return Ok(None);
         };
+        let method = dispatched_method.as_ref().unwrap_or(method);
         let mut call = FrameworkCall::new(self, method, invocation, depth, caller_class);
         handler(&mut call)
     }

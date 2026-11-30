@@ -1,4 +1,5 @@
 use std::cell::Cell;
+use std::collections::VecDeque;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -27,8 +28,16 @@ const INDEX_NEW_OBJECT_ARRAY: usize = 172;
 const INDEX_GET_OBJECT_ARRAY_ELEMENT: usize = 173;
 const INDEX_SET_OBJECT_ARRAY_ELEMENT: usize = 174;
 const INDEX_GET_METHOD_ID: usize = 33;
+const INDEX_CALL_OBJECT_METHOD: usize = 34;
+const INDEX_CALL_BOOLEAN_METHOD: usize = 37;
+const INDEX_CALL_VOID_METHOD: usize = 61;
 const INDEX_GET_FIELD_ID: usize = 94;
 const INDEX_GET_STATIC_METHOD_ID: usize = 113;
+const INDEX_CALL_STATIC_OBJECT_METHOD: usize = 114;
+const INDEX_CALL_STATIC_BOOLEAN_METHOD: usize = 117;
+const INDEX_CALL_STATIC_INT_METHOD: usize = 129;
+const INDEX_CALL_STATIC_LONG_METHOD: usize = 132;
+const INDEX_CALL_STATIC_VOID_METHOD: usize = 141;
 const INDEX_GET_STATIC_FIELD_ID: usize = 144;
 const INDEX_NEW_STRING: usize = 163;
 const INDEX_GET_STRING_LENGTH: usize = 164;
@@ -40,6 +49,8 @@ const INDEX_GET_STRING_UTF_CHARS: usize = 169;
 const INDEX_RELEASE_STRING_UTF_CHARS: usize = 170;
 const INDEX_REGISTER_NATIVES: usize = 215;
 const INDEX_EXCEPTION_CHECK: usize = 228;
+const INDEX_GET_DIRECT_BUFFER_ADDRESS: usize = 230;
+const INDEX_GET_DIRECT_BUFFER_CAPACITY: usize = 231;
 
 const INVOKE_INDEX_DESTROY_JAVA_VM: usize = 3;
 const INVOKE_INDEX_ATTACH_CURRENT_THREAD: usize = 4;
@@ -107,10 +118,6 @@ static LAST_ENGINE_ID: AtomicI64 = AtomicI64::new(0);
 
 pub(crate) fn record_engine_id(engine_id: i64) {
     LAST_ENGINE_ID.store(engine_id, Ordering::Relaxed);
-}
-
-pub(crate) fn last_engine_id() -> i64 {
-    LAST_ENGINE_ID.load(Ordering::Relaxed)
 }
 
 thread_local! {
@@ -435,22 +442,399 @@ fn identifier() -> *mut c_void {
     Box::into_raw(Box::new(0u64)).cast()
 }
 
+#[derive(Clone)]
+struct MethodIdentifier {
+    class_descriptor: String,
+    name: String,
+    signature: String,
+}
+
+struct JavaCall {
+    class_descriptor: String,
+    name: String,
+    signature: String,
+    receiver: Option<DexValue>,
+    arguments: Vec<DexValue>,
+}
+
+fn class_descriptor_of(class: *mut c_void) -> Option<String> {
+    if class.is_null() {
+        return None;
+    }
+    let reference = unsafe { &*(class as *const JniReference) };
+    let name = reference.text.to_string_lossy().into_owned();
+    Some(if name.starts_with('L') {
+        name
+    } else {
+        format!("L{name};")
+    })
+}
+
+fn c_string(pointer: *const c_char) -> String {
+    if pointer.is_null() {
+        return String::new();
+    }
+    unsafe { CStr::from_ptr(pointer) }
+        .to_string_lossy()
+        .into_owned()
+}
+
+fn method_identifier(
+    class: *mut c_void,
+    name: *const c_char,
+    signature: *const c_char,
+) -> *mut c_void {
+    let Some(class_descriptor) = class_descriptor_of(class) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(MethodIdentifier {
+        class_descriptor,
+        name: c_string(name),
+        signature: c_string(signature),
+    }))
+    .cast()
+}
+
 unsafe extern "C" fn get_method_id(
     _environment: *mut FakeJniEnvironment,
-    _class: *mut c_void,
-    _name: *const c_char,
-    _signature: *const c_char,
+    class: *mut c_void,
+    name: *const c_char,
+    signature: *const c_char,
 ) -> *mut c_void {
-    identifier()
+    method_identifier(class, name, signature)
 }
 
 unsafe extern "C" fn get_static_method_id(
     _environment: *mut FakeJniEnvironment,
-    _class: *mut c_void,
-    _name: *const c_char,
-    _signature: *const c_char,
+    class: *mut c_void,
+    name: *const c_char,
+    signature: *const c_char,
 ) -> *mut c_void {
-    identifier()
+    method_identifier(class, name, signature)
+}
+
+// cite: jni.h JNINativeInterface_#CallStaticVoidMethod, CallVoidMethod
+struct RawJavaCall {
+    class_descriptor: String,
+    name: String,
+    signature: String,
+    receiver: Option<usize>,
+    arguments: [u64; 4],
+}
+
+impl RawJavaCall {
+    fn into_java_call(self) -> Option<JavaCall> {
+        let parameters = signature_parameter_types(&self.signature)?;
+        let mut arguments = Vec::with_capacity(parameters.len());
+        for (index, parameter) in parameters.iter().enumerate() {
+            let raw = *self.arguments.get(index)?;
+            arguments.push(match parameter.as_bytes().first()? {
+                b'Z' | b'B' | b'C' | b'S' | b'I' => DexValue::Int(raw as u32 as i32),
+                b'J' => DexValue::Long(raw as i64),
+                b'L' | b'[' => {
+                    let pointer = raw as *mut c_void;
+                    if pointer.is_null() {
+                        DexValue::Null
+                    } else {
+                        handle_value(pointer).unwrap_or(DexValue::Null)
+                    }
+                }
+                _ => return None,
+            });
+        }
+        Some(JavaCall {
+            class_descriptor: self.class_descriptor,
+            name: self.name,
+            signature: self.signature,
+            receiver: self
+                .receiver
+                .map(|handle| handle_value(handle as *mut c_void).unwrap_or(DexValue::Null)),
+            arguments,
+        })
+    }
+}
+
+fn raw_java_call(
+    method: *mut c_void,
+    receiver: Option<*mut c_void>,
+    raw_arguments: &[u64],
+) -> Option<RawJavaCall> {
+    if method.is_null() {
+        return None;
+    }
+    let method = unsafe { &*(method as *const MethodIdentifier) };
+    let mut arguments = [0u64; 4];
+    for (slot, raw) in arguments.iter_mut().zip(raw_arguments) {
+        *slot = *raw;
+    }
+    Some(RawJavaCall {
+        class_descriptor: method.class_descriptor.clone(),
+        name: method.name.clone(),
+        signature: method.signature.clone(),
+        receiver: receiver.map(|pointer| pointer as usize),
+        arguments,
+    })
+}
+
+fn dispatch_java_call(call: RawJavaCall) -> Option<DexValue> {
+    if let Some(program) = active_program() {
+        let call = call.into_java_call()?;
+        return program.execute_jni_callback(
+            &call.class_descriptor,
+            &call.name,
+            &call.signature,
+            call.receiver.as_ref(),
+            &call.arguments,
+        );
+    }
+    pending_java_calls()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .push_back(call);
+    None
+}
+
+fn pending_java_calls() -> &'static Mutex<VecDeque<RawJavaCall>> {
+    static CALLS: OnceLock<Mutex<VecDeque<RawJavaCall>>> = OnceLock::new();
+    CALLS.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+pub(crate) fn drain_pending_java_calls(program: &crate::dex_run::DexProgram) -> usize {
+    let calls: Vec<RawJavaCall> = {
+        let mut pending = pending_java_calls()
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        pending.drain(..).collect()
+    };
+    let mut dispatched = 0;
+    for call in calls {
+        let Some(call) = call.into_java_call() else {
+            continue;
+        };
+        let _ = program.execute_jni_callback(
+            &call.class_descriptor,
+            &call.name,
+            &call.signature,
+            call.receiver.as_ref(),
+            &call.arguments,
+        );
+        dispatched += 1;
+    }
+    dispatched
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_static_void_method(
+    _environment: *mut FakeJniEnvironment,
+    _class: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) {
+    if let Some(call) = raw_java_call(method, None, &[argument0, argument1, argument2, argument3]) {
+        dispatch_java_call(call);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_void_method(
+    _environment: *mut FakeJniEnvironment,
+    object: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) {
+    if let Some(call) = raw_java_call(
+        method,
+        Some(object),
+        &[argument0, argument1, argument2, argument3],
+    ) {
+        dispatch_java_call(call);
+    }
+}
+
+fn native_result_to_handle(value: Option<DexValue>) -> *mut c_void {
+    match value {
+        Some(DexValue::String(text)) => string_reference(&text),
+        Some(value @ (DexValue::Reference(_) | DexValue::Object(_))) => {
+            let identity = crate::dex_run::fw_value_identity_key(&value);
+            object_reference(&identity, &value)
+        }
+        _ => std::ptr::null_mut(),
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_static_object_method(
+    _environment: *mut FakeJniEnvironment,
+    _class: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) -> *mut c_void {
+    native_result_to_handle(
+        raw_java_call(method, None, &[argument0, argument1, argument2, argument3])
+            .and_then(dispatch_java_call),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_object_method(
+    _environment: *mut FakeJniEnvironment,
+    object: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) -> *mut c_void {
+    native_result_to_handle(
+        raw_java_call(
+            method,
+            Some(object),
+            &[argument0, argument1, argument2, argument3],
+        )
+        .and_then(dispatch_java_call),
+    )
+}
+
+fn native_result_to_int(value: Option<DexValue>) -> c_int {
+    match value {
+        Some(DexValue::Int(value)) => value,
+        Some(DexValue::Long(value)) => value as c_int,
+        _ => 0,
+    }
+}
+
+fn native_result_to_i64(value: Option<DexValue>) -> i64 {
+    match value {
+        Some(DexValue::Int(value)) => i64::from(value),
+        Some(DexValue::Long(value)) => value,
+        _ => 0,
+    }
+}
+
+fn native_result_to_boolean(value: Option<DexValue>) -> u8 {
+    match value {
+        Some(DexValue::Int(value)) => u8::from(value != 0),
+        Some(DexValue::Long(value)) => u8::from(value != 0),
+        _ => 0,
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_static_boolean_method(
+    _environment: *mut FakeJniEnvironment,
+    _class: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) -> u8 {
+    native_result_to_boolean(
+        raw_java_call(method, None, &[argument0, argument1, argument2, argument3])
+            .and_then(dispatch_java_call),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_boolean_method(
+    _environment: *mut FakeJniEnvironment,
+    object: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) -> u8 {
+    native_result_to_boolean(
+        raw_java_call(
+            method,
+            Some(object),
+            &[argument0, argument1, argument2, argument3],
+        )
+        .and_then(dispatch_java_call),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_static_int_method(
+    _environment: *mut FakeJniEnvironment,
+    _class: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) -> c_int {
+    native_result_to_int(
+        raw_java_call(method, None, &[argument0, argument1, argument2, argument3])
+            .and_then(dispatch_java_call),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe extern "C" fn call_static_long_method(
+    _environment: *mut FakeJniEnvironment,
+    _class: *mut c_void,
+    method: *mut c_void,
+    argument0: u64,
+    argument1: u64,
+    argument2: u64,
+    argument3: u64,
+) -> i64 {
+    native_result_to_i64(
+        raw_java_call(method, None, &[argument0, argument1, argument2, argument3])
+            .and_then(dispatch_java_call),
+    )
+}
+
+pub(crate) fn signature_parameter_types(signature: &str) -> Option<Vec<String>> {
+    let mut rest = signature.strip_prefix('(')?;
+    let mut types = Vec::new();
+    loop {
+        let first = rest.chars().next()?;
+        match first {
+            ')' => return Some(types),
+            '[' => {
+                let component = rest.get(1..)?;
+                let end = descriptor_end(component)?;
+                types.push(rest.get(..end + 1)?.to_owned());
+                rest = rest.get(end + 1..)?;
+            }
+            'L' => {
+                let end = rest.find(';')?;
+                types.push(rest.get(..=end)?.to_owned());
+                rest = rest.get(end + 1..)?;
+            }
+            'Z' | 'B' | 'C' | 'S' | 'I' | 'J' | 'F' | 'D' => {
+                types.push(first.to_string());
+                rest = rest.get(1..)?;
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn descriptor_end(descriptor: &str) -> Option<usize> {
+    let mut dimensions = 0usize;
+    let mut rest = descriptor;
+    while rest.starts_with('[') {
+        dimensions += 1;
+        rest = rest.get(1..)?;
+    }
+    let end = match rest.chars().next()? {
+        'L' => rest.find(';')? + 1,
+        _ => 1,
+    };
+    Some(dimensions + end)
 }
 
 unsafe extern "C" fn get_field_id(
@@ -627,6 +1011,28 @@ unsafe extern "C" fn exception_describe(_environment: *mut FakeJniEnvironment) {
 
 unsafe extern "C" fn exception_clear(_environment: *mut FakeJniEnvironment) {}
 
+unsafe extern "C" fn get_direct_buffer_address(
+    _environment: *mut FakeJniEnvironment,
+    buffer: *mut c_void,
+) -> *mut c_void {
+    let Some(identity) = reference_identity(buffer) else {
+        return std::ptr::null_mut();
+    };
+    super::byte_buffers::pointer(&identity)
+}
+
+unsafe extern "C" fn get_direct_buffer_capacity(
+    _environment: *mut FakeJniEnvironment,
+    buffer: *mut c_void,
+) -> i64 {
+    let Some(identity) = reference_identity(buffer) else {
+        return -1;
+    };
+    super::byte_buffers::capacity(&identity)
+        .and_then(|capacity| i64::try_from(capacity).ok())
+        .unwrap_or(-1)
+}
+
 unsafe extern "C" fn get_array_length(
     _environment: *mut FakeJniEnvironment,
     array: *mut c_void,
@@ -722,8 +1128,18 @@ fn environment_table() -> &'static [usize] {
             table[INDEX_GET_OBJECT_ARRAY_ELEMENT] = get_object_array_element as *const () as usize;
             table[INDEX_SET_OBJECT_ARRAY_ELEMENT] = set_object_array_element as *const () as usize;
             table[INDEX_GET_METHOD_ID] = get_method_id as *const () as usize;
+            table[INDEX_CALL_OBJECT_METHOD] = call_object_method as *const () as usize;
+            table[INDEX_CALL_BOOLEAN_METHOD] = call_boolean_method as *const () as usize;
+            table[INDEX_CALL_VOID_METHOD] = call_void_method as *const () as usize;
             table[INDEX_GET_FIELD_ID] = get_field_id as *const () as usize;
             table[INDEX_GET_STATIC_METHOD_ID] = get_static_method_id as *const () as usize;
+            table[INDEX_CALL_STATIC_OBJECT_METHOD] =
+                call_static_object_method as *const () as usize;
+            table[INDEX_CALL_STATIC_BOOLEAN_METHOD] =
+                call_static_boolean_method as *const () as usize;
+            table[INDEX_CALL_STATIC_INT_METHOD] = call_static_int_method as *const () as usize;
+            table[INDEX_CALL_STATIC_LONG_METHOD] = call_static_long_method as *const () as usize;
+            table[INDEX_CALL_STATIC_VOID_METHOD] = call_static_void_method as *const () as usize;
             table[INDEX_GET_STATIC_FIELD_ID] = get_static_field_id as *const () as usize;
             table[INDEX_NEW_STRING] = new_string as *const () as usize;
             table[INDEX_GET_STRING_LENGTH] = get_string_length as *const () as usize;
@@ -735,6 +1151,10 @@ fn environment_table() -> &'static [usize] {
             table[INDEX_RELEASE_STRING_UTF_CHARS] = release_string_utf_chars as *const () as usize;
             table[INDEX_REGISTER_NATIVES] = register_natives as *const () as usize;
             table[INDEX_EXCEPTION_CHECK] = exception_check as *const () as usize;
+            table[INDEX_GET_DIRECT_BUFFER_ADDRESS] =
+                get_direct_buffer_address as *const () as usize;
+            table[INDEX_GET_DIRECT_BUFFER_CAPACITY] =
+                get_direct_buffer_capacity as *const () as usize;
             table
         })
         .as_slice()
@@ -805,4 +1225,31 @@ fn environment() -> &'static FakeJniEnvironment {
 
 pub(crate) fn java_vm_pointer() -> *mut c_void {
     java_vm() as *const FakeJavaVm as *mut c_void
+}
+
+#[cfg(test)]
+mod tests {
+    use super::signature_parameter_types;
+
+    #[test]
+    fn signature_parameter_types_parses_primitives_and_arrays() {
+        assert_eq!(
+            signature_parameter_types("(J)V"),
+            Some(vec!["J".to_owned()])
+        );
+        assert_eq!(
+            signature_parameter_types("()Ljava/lang/String;"),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            signature_parameter_types("([I[Ljava/lang/String;JB)V"),
+            Some(vec![
+                "[I".to_owned(),
+                "[Ljava/lang/String;".to_owned(),
+                "J".to_owned(),
+                "B".to_owned()
+            ])
+        );
+        assert_eq!(signature_parameter_types("J)V"), None);
+    }
 }

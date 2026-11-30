@@ -8,6 +8,52 @@ const ACC_STATIC: u32 = 0x0008;
 const ACC_NATIVE: u32 = 0x0100;
 
 impl DexProgram {
+    // cite: jni.h JNINativeInterface_#CallStaticVoidMethod
+    pub(crate) fn execute_jni_callback(
+        &self,
+        class_descriptor: &str,
+        name: &str,
+        signature: &str,
+        receiver: Option<&DexValue>,
+        arguments: &[DexValue],
+    ) -> Option<DexValue> {
+        let parameters = crate::native_runtime::signature_parameter_types(signature)?;
+        let return_type = signature.rsplit_once(')')?.1.to_owned();
+        let shorty: String = std::iter::once(return_type.chars().next()?)
+            .chain(
+                parameters
+                    .iter()
+                    .filter_map(|parameter| parameter.chars().next()),
+            )
+            .collect();
+        let method = DexMethodId {
+            class_descriptor: class_descriptor.to_owned(),
+            name: name.to_owned(),
+            proto: crate::dex::DexProto {
+                shorty,
+                return_type,
+                parameters,
+            },
+        };
+        let resolved = self
+            .resolve_exact_method_in_class_hierarchy(class_descriptor, &method)
+            .ok()??;
+        let mut call_arguments = Vec::with_capacity(arguments.len() + 1);
+        if let Some(receiver) = receiver {
+            call_arguments.push(receiver.clone());
+        }
+        call_arguments.extend(arguments.iter().cloned());
+        let result = self
+            .execute_method(None, &resolved, Some(&call_arguments), 0)
+            .ok()?;
+        Some(match result {
+            DexExecutionResult::Void => DexValue::Null,
+            DexExecutionResult::Int(value) => DexValue::Int(value),
+            DexExecutionResult::Value(value) => value,
+            DexExecutionResult::Throw(_) | DexExecutionResult::Parked(_) => DexValue::Null,
+        })
+    }
+
     // cite: libcore System.java#loadLibrary
     pub(crate) fn native_load_library(&self, invocation: &DexInvocation) -> Option<()> {
         let DexValue::String(name) = invocation.arguments.first()? else {
@@ -110,7 +156,22 @@ impl DexProgram {
             .filter(|parameter| matches!(*parameter, "F" | "D"))
             .collect();
         let attach_call = resolved.method.name == "nativeAttach";
-        let result = if float_parameters.len() == 1
+        let result = if resolved.method.name == "nativeSetViewportMetrics" {
+            let (engine_id, device_pixel_ratio, width, height, features) =
+                viewport_metrics_arguments(&resolved.method.proto, arguments, parameter_start)?;
+            crate::native_runtime::with_active_program(self, || {
+                crate::native_runtime::invoke_viewport_metrics(
+                    function,
+                    raw[1],
+                    engine_id,
+                    device_pixel_ratio,
+                    width,
+                    height,
+                    features,
+                )
+                .map(|()| 0)
+            })?
+        } else if float_parameters.len() == 1
             && resolved.method.proto.parameters.len() == 1
             && float_parameters[0] == "F"
         {
@@ -156,6 +217,60 @@ impl DexProgram {
             _ => DexExecutionResult::Value(DexValue::Null),
         })
     }
+}
+
+// cite: flutter/shell/platform/android/platform_view_android_jni_impl.cc#SetViewportMetrics
+fn viewport_metrics_arguments(
+    proto: &crate::dex::DexProto,
+    arguments: &[DexValue],
+    parameter_start: usize,
+) -> Option<(i64, f32, i32, i32, [u64; 3])> {
+    let mut engine_id = 0i64;
+    let mut device_pixel_ratio = 1.0f32;
+    let mut width = 0i32;
+    let mut height = 0i32;
+    let mut features = [0u64; 3];
+    let mut feature_index = 0usize;
+    let mut int_index = 0usize;
+    let mut index = parameter_start;
+    for parameter in &proto.parameters {
+        let value = arguments.get(index)?;
+        match parameter.as_str() {
+            "J" => {
+                let DexValue::Long(value) = value else {
+                    return None;
+                };
+                engine_id = *value;
+                index += 2;
+            }
+            "F" => {
+                let DexValue::Float(value) = value else {
+                    return None;
+                };
+                device_pixel_ratio = *value;
+                index += 1;
+            }
+            "I" => {
+                let DexValue::Int(value) = value else {
+                    return None;
+                };
+                match int_index {
+                    0 => width = *value,
+                    1 => height = *value,
+                    _ => {}
+                }
+                int_index += 1;
+                index += 1;
+            }
+            "[I" => {
+                *features.get_mut(feature_index)? = native_reference(value)?;
+                feature_index += 1;
+                index += 1;
+            }
+            _ => return None,
+        }
+    }
+    Some((engine_id, device_pixel_ratio, width, height, features))
 }
 
 fn native_reference(value: &DexValue) -> Option<u64> {

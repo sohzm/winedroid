@@ -1,6 +1,7 @@
 #[cfg(not(target_family = "wasm"))]
 #[allow(dead_code)]
 mod apk;
+pub(crate) mod buffers;
 #[allow(dead_code)]
 mod jni;
 #[allow(dead_code)]
@@ -11,12 +12,15 @@ mod shims;
 #[allow(dead_code)]
 mod surfaces;
 
+pub(crate) use buffers as byte_buffers;
 pub(crate) use jni::{
-    class_reference, environment_pointer, find_native, invoke_native, invoke_native_single_float,
-    invoke_viewport_metrics, java_vm_pointer, last_engine_id, object_reference, record_engine_id,
-    string_reference, with_active_program, JNI_VERSION_1_4,
+    class_reference, drain_pending_java_calls, environment_pointer, find_native, invoke_native,
+    invoke_native_single_float, invoke_viewport_metrics, java_vm_pointer, object_reference,
+    record_engine_id, signature_parameter_types, string_reference, with_active_program,
+    JNI_VERSION_1_4,
 };
 pub(crate) use loader::{load_shared_object, LoadedObject};
+pub(crate) use shims::pump_current_looper;
 pub(crate) use surfaces::{create_surface, surface_size, take_frames};
 
 #[cfg(not(target_family = "wasm"))]

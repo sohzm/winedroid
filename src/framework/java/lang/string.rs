@@ -17,6 +17,24 @@ const STRING_METHODS: &[MethodSpec] = &[
         proto: "([C)V",
         handler: string_init_char_array,
     },
+    // cite: libcore String.java#String(byte[], Charset)
+    MethodSpec {
+        name: "<init>",
+        proto: "([BLjava/nio/charset/Charset;)V",
+        handler: string_init_charset_bytes,
+    },
+    // cite: libcore String.java#getBytes(Charset)
+    MethodSpec {
+        name: "getBytes",
+        proto: "(Ljava/nio/charset/Charset;)[B",
+        handler: string_get_charset_bytes,
+    },
+    // cite: libcore String.java#getBytes
+    MethodSpec {
+        name: "getBytes",
+        proto: "()[B",
+        handler: string_get_charset_bytes,
+    },
     MethodSpec {
         name: "toString",
         proto: "()Ljava/lang/String;",
@@ -418,6 +436,30 @@ fn string_init_char_array(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
+}
+
+fn string_init_charset_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    if call
+        .program()
+        .initialize_string_from_encoded_bytes(invocation)
+        .is_none()
+    {
+        return Ok(None);
+    }
+    Ok(Some(DexExecutionResult::Void))
+}
+
+fn string_get_charset_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .string_encoded_bytes(invocation)
+        .map(DexExecutionResult::Value))
 }
 
 fn string_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

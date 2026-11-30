@@ -56,6 +56,7 @@ pub(crate) use vm_heap::{
 mod java_big_decimal;
 pub(crate) mod java_core;
 mod java_io;
+mod java_nio;
 pub(crate) mod java_primitives;
 pub(crate) mod java_text;
 mod jni_support;
@@ -2967,7 +2968,12 @@ impl DexProgram {
         for pass in 0..max_passes {
             let engine_events = self.pump_web_engine_events(depth + 1)?;
             let surface_frames = self.pump_native_surface_frames();
-            dispatched += engine_events + surface_frames;
+            let platform_callbacks = crate::native_runtime::with_active_program(self, || {
+                let polled = crate::native_runtime::pump_current_looper(0);
+                let drained = crate::native_runtime::drain_pending_java_calls(self);
+                usize::from(polled) + drained
+            });
+            dispatched += engine_events + surface_frames + platform_callbacks;
             let work = self
                 .runtime
                 .borrow_mut()
@@ -2988,7 +2994,7 @@ impl DexProgram {
                 && work.thread_resumes.is_empty()
                 && !traversal_pending
             {
-                if engine_events > 0 || surface_frames > 0 {
+                if engine_events > 0 || surface_frames > 0 || platform_callbacks > 0 {
                     continue;
                 }
                 let frame_interval_millis_ceil = self.runtime.borrow().frame_interval_millis_ceil();

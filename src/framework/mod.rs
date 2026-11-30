@@ -223,6 +223,31 @@ impl FrameworkRegistry {
         self.methods.get(&(class_descriptor, name, proto)).copied()
     }
 
+    /// Resolves a method the way virtual dispatch would, walking the
+    /// receiver's framework superclass chain and reporting which class
+    /// declared the handler.
+    pub(crate) fn method_in_class_hierarchy(
+        &self,
+        class_descriptor: &str,
+        name: &str,
+        proto: &str,
+    ) -> Option<(&'static str, FrameworkMethodFn)> {
+        let mut current = Some(class_descriptor);
+        let mut remaining = 64;
+        while let Some(descriptor) = current {
+            if remaining == 0 {
+                return None;
+            }
+            remaining -= 1;
+            if let Some(handler) = self.method(descriptor, name, proto) {
+                let declaring = self.classes.get(descriptor)?.descriptor;
+                return Some((declaring, handler));
+            }
+            current = self.class(descriptor).and_then(|spec| spec.superclass);
+        }
+        None
+    }
+
     #[inline]
     pub(crate) fn static_field(
         &self,
