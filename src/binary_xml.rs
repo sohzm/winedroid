@@ -653,10 +653,85 @@ fn decode_utf8_string(data: &[u8]) -> Result<String> {
         return Err(WinedroidError::new("UTF-8 string is not null-terminated"));
     }
 
-    let value = std::str::from_utf8(&data[value_offset..terminator_offset])
-        .map_err(|error| WinedroidError::with_source("invalid UTF-8 string", error))?;
+    Ok(decode_string_pool_utf8(
+        &data[value_offset..terminator_offset],
+    ))
+}
 
-    Ok(value.to_owned())
+/// Decodes a UTF-8 resource string pool entry. Android accepts CESU-8
+/// surrogate pairs (and four-byte sequences) here, so decode through UTF-16
+/// instead of rejecting the entry.
+pub(crate) fn decode_string_pool_utf8(bytes: &[u8]) -> String {
+    let mut units: Vec<u16> = Vec::with_capacity(bytes.len());
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        let continuation = |offset: usize| {
+            bytes
+                .get(offset)
+                .copied()
+                .filter(|value| value & 0xc0 == 0x80)
+        };
+        if byte < 0x80 {
+            units.push(u16::from(byte));
+            index += 1;
+        } else if byte & 0xe0 == 0xc0 {
+            match continuation(index + 1) {
+                Some(second) => {
+                    units.push(((u16::from(byte & 0x1f)) << 6) | u16::from(second & 0x3f));
+                    index += 2;
+                }
+                None => {
+                    units.push(0xfffd);
+                    index += 1;
+                }
+            }
+        } else if byte & 0xf0 == 0xe0 {
+            match (continuation(index + 1), continuation(index + 2)) {
+                (Some(second), Some(third)) => {
+                    units.push(
+                        (u16::from(byte & 0x0f) << 12)
+                            | (u16::from(second & 0x3f) << 6)
+                            | u16::from(third & 0x3f),
+                    );
+                    index += 3;
+                }
+                _ => {
+                    units.push(0xfffd);
+                    index += 1;
+                }
+            }
+        } else if byte & 0xf8 == 0xf0 {
+            match (
+                continuation(index + 1),
+                continuation(index + 2),
+                continuation(index + 3),
+            ) {
+                (Some(second), Some(third), Some(fourth)) => {
+                    let scalar = (u32::from(byte & 0x07) << 18)
+                        | (u32::from(second & 0x3f) << 12)
+                        | (u32::from(third & 0x3f) << 6)
+                        | u32::from(fourth & 0x3f);
+                    if let Some(character) = char::from_u32(scalar) {
+                        let mut buffer = [0u16; 2];
+                        units.extend_from_slice(character.encode_utf16(&mut buffer));
+                        index += 4;
+                    } else {
+                        units.push(0xfffd);
+                        index += 1;
+                    }
+                }
+                _ => {
+                    units.push(0xfffd);
+                    index += 1;
+                }
+            }
+        } else {
+            units.push(0xfffd);
+            index += 1;
+        }
+    }
+    String::from_utf16_lossy(&units)
 }
 
 fn decode_utf16_string(data: &[u8]) -> Result<String> {
