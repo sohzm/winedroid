@@ -1,3 +1,16 @@
+#[allow(dead_code)]
+mod jni;
+#[allow(dead_code)]
+mod loader;
+mod reloc;
+#[allow(non_snake_case)]
+mod shims;
+
+#[allow(unused_imports)]
+pub(crate) use jni::{java_vm_pointer, registered};
+#[allow(unused_imports)]
+pub(crate) use loader::load_shared_object;
+
 use std::fmt;
 
 use crate::abi::{self, AbiInventory, GuestAbi, HostOs, HostPlatform};

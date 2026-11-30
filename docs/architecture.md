@@ -56,6 +56,13 @@ modules.
 - Do not optimize runtime performance until behavior and module boundaries are
   stable.
 
+Native execution
+----------------
+
+Native libraries are executed in-process: real ELF loading, a Bionic-compatible
+libc surface, and JNI bridged to winedroid's object model. See
+[native-runtime](native-runtime.md) for the current state and the work order.
+
 Layer ownership
 ---------------
 
