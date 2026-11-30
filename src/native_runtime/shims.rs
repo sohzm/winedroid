@@ -612,38 +612,95 @@ unsafe extern "C" fn ALooper_pollOnce(
     ALOOPER_POLL_TIMEOUT
 }
 
+#[repr(C)]
+struct NativeWindowBuffer {
+    width: i32,
+    height: i32,
+    stride: i32,
+    format: i32,
+    bits: *mut c_void,
+    reserved: [u32; 6],
+}
+
 unsafe extern "C" fn ANativeWindow_fromSurface(
     _environment: *mut c_void,
-    _surface: *mut c_void,
+    surface: *mut c_void,
 ) -> *mut c_void {
-    std::ptr::null_mut()
+    let Some(identity) = crate::native_runtime::jni::reference_identity(surface) else {
+        return std::ptr::null_mut();
+    };
+    crate::native_runtime::surfaces::window_for_identity(&identity).cast()
 }
 
-unsafe extern "C" fn ANativeWindow_getFormat(_window: *mut c_void) -> c_int {
-    0
+unsafe extern "C" fn ANativeWindow_getFormat(window: *mut c_void) -> c_int {
+    if window.is_null() {
+        return -1;
+    }
+    let window = unsafe { &*(window as *const crate::native_runtime::surfaces::NativeWindow) };
+    window.format
 }
 
-unsafe extern "C" fn ANativeWindow_getWidth(_window: *mut c_void) -> c_int {
-    0
+unsafe extern "C" fn ANativeWindow_getWidth(window: *mut c_void) -> c_int {
+    if window.is_null() {
+        return 0;
+    }
+    let window = unsafe { &*(window as *const crate::native_runtime::surfaces::NativeWindow) };
+    window.width
 }
 
-unsafe extern "C" fn ANativeWindow_getHeight(_window: *mut c_void) -> c_int {
-    0
+unsafe extern "C" fn ANativeWindow_getHeight(window: *mut c_void) -> c_int {
+    if window.is_null() {
+        return 0;
+    }
+    let window = unsafe { &*(window as *const crate::native_runtime::surfaces::NativeWindow) };
+    window.height
 }
 
 unsafe extern "C" fn ANativeWindow_lock(
-    _window: *mut c_void,
-    _buffer: *mut c_void,
+    window: *mut c_void,
+    buffer: *mut NativeWindowBuffer,
     _dirty: *mut c_void,
 ) -> c_int {
-    -1
+    if window.is_null() || buffer.is_null() {
+        return -1;
+    }
+    let window = unsafe { &mut *(window as *mut crate::native_runtime::surfaces::NativeWindow) };
+    let size = (window.width.max(1) * window.height.max(1) * 4) as usize;
+    let pixels = window.locked.get_or_insert_with(|| vec![0; size]);
+    unsafe {
+        (*buffer).width = window.width;
+        (*buffer).height = window.height;
+        (*buffer).stride = window.width;
+        (*buffer).format = window.format;
+        (*buffer).bits = pixels.as_mut_ptr().cast();
+    }
+    0
 }
 
-unsafe extern "C" fn ANativeWindow_unlockAndPost(_window: *mut c_void) -> c_int {
-    -1
+unsafe extern "C" fn ANativeWindow_unlockAndPost(window: *mut c_void) -> c_int {
+    if window.is_null() {
+        return -1;
+    }
+    let window = unsafe { &mut *(window as *mut crate::native_runtime::surfaces::NativeWindow) };
+    let Some(pixels) = window.locked.take() else {
+        return 0;
+    };
+    crate::native_runtime::surfaces::publish_frame(
+        &window.identity,
+        window.width,
+        window.height,
+        pixels,
+    );
+    0
 }
 
-unsafe extern "C" fn ANativeWindow_release(_window: *mut c_void) {}
+unsafe extern "C" fn ANativeWindow_release(window: *mut c_void) {
+    if !window.is_null() {
+        drop(unsafe {
+            Box::from_raw(window as *mut crate::native_runtime::surfaces::NativeWindow)
+        });
+    }
+}
 
 unsafe extern "C" fn AndroidBitmap_getInfo(
     _environment: *mut c_void,

@@ -16,6 +16,7 @@ mod inflate;
 mod input;
 mod lifecycle;
 mod observers;
+mod surface;
 mod text;
 mod view_group;
 mod web_response;

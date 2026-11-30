@@ -124,6 +124,16 @@ fn active_program() -> Option<&'static crate::dex_run::DexProgram> {
     })
 }
 
+pub(crate) fn reference_identity(handle: *mut c_void) -> Option<String> {
+    let value = handle_value(handle)?;
+    Some(match &value {
+        DexValue::String(text) => text.to_string(),
+        DexValue::Reference(reference) => reference.to_string(),
+        DexValue::Object(_) => crate::dex_run::fw_value_identity_key(&value),
+        _ => return None,
+    })
+}
+
 fn handle_value(handle: *mut c_void) -> Option<DexValue> {
     if handle.is_null() {
         return Some(DexValue::Null);

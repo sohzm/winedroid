@@ -2966,7 +2966,8 @@ impl DexProgram {
 
         for pass in 0..max_passes {
             let engine_events = self.pump_web_engine_events(depth + 1)?;
-            dispatched += engine_events;
+            let surface_frames = self.pump_native_surface_frames();
+            dispatched += engine_events + surface_frames;
             let work = self
                 .runtime
                 .borrow_mut()
@@ -2987,7 +2988,7 @@ impl DexProgram {
                 && work.thread_resumes.is_empty()
                 && !traversal_pending
             {
-                if engine_events > 0 {
+                if engine_events > 0 || surface_frames > 0 {
                     continue;
                 }
                 let frame_interval_millis_ceil = self.runtime.borrow().frame_interval_millis_ceil();

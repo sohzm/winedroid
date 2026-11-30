@@ -37,6 +37,17 @@ impl DexProgram {
         Some(DexValue::String(Rc::from(format!("lib{name}.so"))))
     }
 
+    fn extended_shell_arguments(&self, array: &DexValue) -> Option<DexValue> {
+        let length = self.array_length(array)?;
+        let mut values = Vec::with_capacity(length.max(0) as usize + 1);
+        for index in 0..length {
+            values.push(self.jni_array_get(array, index)?);
+        }
+        values.push(DexValue::String(Rc::from("--enable-software-rendering")));
+        values.push(DexValue::String(Rc::from("--enable-impeller=false")));
+        Some(self.allocate_filled_array("[Ljava/lang/String;".to_owned(), values))
+    }
+
     fn load_native_library(&self, name: &str) -> Option<()> {
         crate::native_runtime::load_library(name).map(|_| ())
     }
@@ -115,7 +126,14 @@ impl DexProgram {
             let mut value_index = parameter_start;
             for parameter in &resolved.method.proto.parameters {
                 let value = arguments.get(value_index)?;
-                raw.push(native_argument(value, parameter)?);
+                if resolved.method.name == "nativeInit"
+                    && parameter.as_str() == "[Ljava/lang/String;"
+                {
+                    let extended = self.extended_shell_arguments(value)?;
+                    raw.push(native_reference(&extended)?);
+                } else {
+                    raw.push(native_argument(value, parameter)?);
+                }
                 value_index += if matches!(parameter.as_str(), "J" | "D") {
                     2
                 } else {

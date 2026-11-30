@@ -284,6 +284,19 @@ pub(crate) struct ViewState {
     // cite: frameworks-base WebView.java#WebView
     pub(crate) webview_engine_views: HashMap<u32, DexValue>,
     pub(crate) next_webview_engine_id: u32,
+    pub(crate) surface_holder_views: ObjectMap<DexValue>,
+    pub(crate) surface_holder_surfaces: ObjectMap<DexValue>,
+    pub(crate) surface_view_owners: HashMap<String, DexValue>,
+    pub(crate) native_surface_frames: ObjectMap<NativeSurfaceFrameState>,
+    pub(crate) next_surface_id: u64,
+}
+
+pub(crate) struct NativeSurfaceFrameState {
+    pub(crate) png: Vec<u8>,
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) bitmap: Option<DexValue>,
+    pub(crate) rect: Option<DexValue>,
 }
 
 impl ViewState {
@@ -325,6 +338,11 @@ impl ViewState {
             web_resource_responses: ObjectMap::default(),
             webview_engine_views: HashMap::new(),
             next_webview_engine_id: 1,
+            surface_holder_views: ObjectMap::default(),
+            surface_holder_surfaces: ObjectMap::default(),
+            surface_view_owners: HashMap::new(),
+            native_surface_frames: ObjectMap::default(),
+            next_surface_id: 1,
         }
     }
 }

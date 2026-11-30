@@ -61,19 +61,27 @@ into the native engine:
 - The engine selects Impeller/Vulkan and its message loop runs on the
   epoll-backed ALooper.
 
+- The Surface stack exists: `Surface`/`SurfaceView`/`SurfaceHolder` and the
+  surface callback chain, an `ANativeWindow` software buffer, and a
+  software-rendering engine configuration (`--enable-software-rendering
+  --enable-impeller=false` appended on the host side). `nativeSurfaceCreated`
+  receives a real surface, and committed frames are encoded to PNG and drawn
+  through the runtime view tree.
+
 ## Not yet
 
-- JNI callbacks into Java (fields/methods/exceptions); references are values
-  today, but `Call*Method`/`Get*Field` are still stubs.
-- `SurfaceView`/`SurfaceHolder`/`Surface`, `ANativeWindow` and the surface JNI
-  entry points, which is what still blocks the first frame.
-- Platform-channel bridging between Java and Dart beyond the argument bridge.
+- JNI callbacks into Java (`Call*Method`, `Get*Field`, `NewObject`,
+  exceptions); references are values today, but the callback direction is
+  still stubs. Platform-channel responses therefore look empty to Dart.
+- Viewport metrics: `FlutterView` only sends them from `onSizeChanged` /
+  attach, and that path does not reach `nativeSetViewportMetrics` yet, so the
+  rasterizer produces no frames even though the surface exists.
 - Non-x86_64 guest ABIs.
 
 ## Order of work
 
-1. Surface stack: `Surface`/`SurfaceView`/`SurfaceHolder` plus an
-   `ANativeWindow` software buffer, so `nativeSurfaceCreated`/`Changed` can run
-   and the rasterizer can produce a first frame.
-2. JNI callbacks into Java and the platform-channel bridge.
+1. Drive viewport metrics: dispatch `onSizeChanged` (or call the metrics path)
+   so `nativeSetViewportMetrics` runs and the rasterizer schedules frames.
+2. JNI callbacks into Java and the platform-channel bridge; fix the two
+   `FormatException`s Dart reports during startup.
 3. Input, lifecycle, and non-x86_64 guests.

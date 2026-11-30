@@ -9,6 +9,7 @@ pub(crate) mod inputmethod;
 pub(crate) mod layout_inflater;
 pub(crate) mod menu_inflater;
 pub(crate) mod menu_item;
+pub(crate) mod surface;
 pub(crate) mod view;
 pub(crate) mod view_configuration;
 pub(crate) mod view_group;

@@ -8,12 +8,15 @@ mod loader;
 mod reloc;
 #[allow(non_snake_case)]
 mod shims;
+#[allow(dead_code)]
+mod surfaces;
 
 pub(crate) use jni::{
     class_reference, environment_pointer, find_native, invoke_native, invoke_native_single_float,
     java_vm_pointer, object_reference, string_reference, with_active_program, JNI_VERSION_1_4,
 };
 pub(crate) use loader::{load_shared_object, LoadedObject};
+pub(crate) use surfaces::{create_surface, surface_size, take_frames};
 
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use apk::{
