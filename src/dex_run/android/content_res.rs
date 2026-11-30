@@ -2686,6 +2686,7 @@ fn system_service_runtime_descriptor(service_name: &str) -> Option<&'static str>
         "autofill" => Some("Landroid/view/autofill/AutofillManager;"),
         "clipboard" => Some("Landroid/content/ClipboardManager;"),
         "connectivity" => Some("Landroid/net/ConnectivityManager;"),
+        "display" => Some("Landroid/hardware/display/DisplayManager;"),
         "input_method" => Some("Landroid/view/inputmethod/InputMethodManager;"),
         "layout_inflater" => Some("Landroid/view/LayoutInflater;"),
         "vibrator_manager" => Some("Landroid/os/SystemVibratorManager;"),

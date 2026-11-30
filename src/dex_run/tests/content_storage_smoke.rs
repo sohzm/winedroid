@@ -2610,3 +2610,93 @@ impl Drop for SqliteTestFixture {
         fs::remove_dir_all(&self.data_dir).ok();
     }
 }
+
+// cite: frameworks-base Intent.java#putExtra, getBooleanExtra, hasExtra
+#[test]
+fn builtin_intent_boolean_extras_round_trip() {
+    let program = DexProgram::new(Vec::new());
+    let intent = DexValue::Reference(std::rc::Rc::from("Landroid/content/Intent;.bootstrap"));
+
+    let put = DexMethodId {
+        class_descriptor: "Landroid/content/Intent;".to_owned(),
+        name: "putExtra".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "LZ".to_owned(),
+            return_type: "Landroid/content/Intent;".to_owned(),
+            parameters: vec!["Ljava/lang/String;".to_owned(), "Z".to_owned()],
+        },
+    };
+    assert_eq!(
+        program.invoke_builtin_method(
+            &put,
+            Some(&test_invocation(vec![
+                intent.clone(),
+                DexValue::String(std::rc::Rc::from("verbose-logging")),
+                DexValue::Int(1),
+            ])),
+        ),
+        Some(DexExecutionResult::Value(intent.clone()))
+    );
+
+    let has_extra = DexMethodId {
+        class_descriptor: "Landroid/content/Intent;".to_owned(),
+        name: "hasExtra".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "LZ".to_owned(),
+            return_type: "Z".to_owned(),
+            parameters: vec!["Ljava/lang/String;".to_owned()],
+        },
+    };
+    assert_eq!(
+        program.invoke_builtin_method(
+            &has_extra,
+            Some(&test_invocation(vec![
+                intent.clone(),
+                DexValue::String(std::rc::Rc::from("verbose-logging")),
+            ])),
+        ),
+        Some(DexExecutionResult::Int(1))
+    );
+    assert_eq!(
+        program.invoke_builtin_method(
+            &has_extra,
+            Some(&test_invocation(vec![
+                intent.clone(),
+                DexValue::String(std::rc::Rc::from("missing")),
+            ])),
+        ),
+        Some(DexExecutionResult::Int(0))
+    );
+
+    let get_boolean = DexMethodId {
+        class_descriptor: "Landroid/content/Intent;".to_owned(),
+        name: "getBooleanExtra".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "LZZ".to_owned(),
+            return_type: "Z".to_owned(),
+            parameters: vec!["Ljava/lang/String;".to_owned(), "Z".to_owned()],
+        },
+    };
+    assert_eq!(
+        program.invoke_builtin_method(
+            &get_boolean,
+            Some(&test_invocation(vec![
+                intent.clone(),
+                DexValue::String(std::rc::Rc::from("verbose-logging")),
+                DexValue::Int(0),
+            ])),
+        ),
+        Some(DexExecutionResult::Int(1))
+    );
+    assert_eq!(
+        program.invoke_builtin_method(
+            &get_boolean,
+            Some(&test_invocation(vec![
+                intent,
+                DexValue::String(std::rc::Rc::from("missing")),
+                DexValue::Int(1),
+            ])),
+        ),
+        Some(DexExecutionResult::Int(1))
+    );
+}

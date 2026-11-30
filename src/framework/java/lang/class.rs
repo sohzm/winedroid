@@ -59,6 +59,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/lang/String;",
                 handler: get_name,
             },
+            // cite: libcore Class.java#isSynthetic
+            MethodSpec {
+                name: "isSynthetic",
+                proto: "()Z",
+                handler: return_zero,
+            },
             MethodSpec {
                 name: "getSimpleName",
                 proto: "()Ljava/lang/String;",

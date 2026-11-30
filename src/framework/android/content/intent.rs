@@ -92,6 +92,58 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/lang/String;",
                 handler: get_type,
             },
+            // cite: frameworks-base Intent.java#hasExtra
+            MethodSpec {
+                name: "hasExtra",
+                proto: "(Ljava/lang/String;)Z",
+                handler: has_extra,
+            },
+            // cite: frameworks-base Intent.java#getBooleanExtra
+            MethodSpec {
+                name: "getBooleanExtra",
+                proto: "(Ljava/lang/String;Z)Z",
+                handler: get_boolean_extra,
+            },
+            // cite: frameworks-base Intent.java#getIntExtra
+            MethodSpec {
+                name: "getIntExtra",
+                proto: "(Ljava/lang/String;I)I",
+                handler: get_int_extra,
+            },
+            // cite: frameworks-base Intent.java#getStringExtra
+            MethodSpec {
+                name: "getStringExtra",
+                proto: "(Ljava/lang/String;)Ljava/lang/String;",
+                handler: get_string_extra,
+            },
+            // cite: frameworks-base Intent.java#getSerializableExtra
+            MethodSpec {
+                name: "getSerializableExtra",
+                proto: "(Ljava/lang/String;)Ljava/io/Serializable;",
+                handler: get_serializable_extra,
+            },
+            // cite: frameworks-base Intent.java#getStringArrayListExtra
+            MethodSpec {
+                name: "getStringArrayListExtra",
+                proto: "(Ljava/lang/String;)Ljava/util/ArrayList;",
+                handler: get_serializable_extra,
+            },
+            // cite: frameworks-base Intent.java#putExtra
+            MethodSpec {
+                name: "putExtra",
+                proto: "(Ljava/lang/String;Z)Landroid/content/Intent;",
+                handler: put_extra,
+            },
+            MethodSpec {
+                name: "putExtra",
+                proto: "(Ljava/lang/String;I)Landroid/content/Intent;",
+                handler: put_extra,
+            },
+            MethodSpec {
+                name: "putExtra",
+                proto: "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+                handler: put_extra,
+            },
             // cite: frameworks-base Intent.java#getExtras
             MethodSpec {
                 name: "getExtras",
@@ -212,6 +264,62 @@ fn init_for_action_and_uri(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         .program()
         .initialize_intent_for_action_and_uri(invocation)
         .map(|()| DexExecutionResult::Void))
+}
+
+fn has_extra(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    let Some(DexValue::String(name)) = invocation.arguments.get(1) else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Int(i32::from(
+        call.program()
+            .intent_extra_value(&invocation.arguments[0], name)
+            != DexValue::Null,
+    ))))
+}
+
+fn get_boolean_extra(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    let Some(DexValue::String(name)) = invocation.arguments.get(1) else {
+        return Ok(None);
+    };
+    let default = match invocation.arguments.get(2) {
+        Some(DexValue::Int(value)) => *value,
+        _ => 0,
+    };
+    let value = match call
+        .program()
+        .intent_extra_value(&invocation.arguments[0], name)
+    {
+        DexValue::Int(value) => value,
+        _ => default,
+    };
+    Ok(Some(DexExecutionResult::Int(value)))
+}
+
+fn get_int_extra(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    get_boolean_extra(call)
+}
+
+fn get_string_extra(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    let Some(DexValue::String(name)) = invocation.arguments.get(1) else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Value(
+        call.program()
+            .intent_extra_value(&invocation.arguments[0], name),
+    )))
+}
+
+fn get_serializable_extra(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    get_string_extra(call)
 }
 
 fn put_extra(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

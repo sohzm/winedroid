@@ -155,6 +155,11 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/lang/Class;",
                 handler: method_get_return_type,
             },
+            MethodSpec {
+                name: "getDeclaringClass",
+                proto: "()Ljava/lang/Class;",
+                handler: method_get_declaring_class,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -343,6 +348,16 @@ fn method_invoke(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         .program()
         .reflect_method_invoke(invocation)
         .map(DexExecutionResult::Value))
+}
+
+fn method_get_declaring_class(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(
+        crate::dex_run::reflection::method_get_declaring_class(invocation)
+            .map(DexExecutionResult::Value),
+    )
 }
 
 fn method_get_return_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

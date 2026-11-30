@@ -6176,6 +6176,8 @@ impl DexProgram {
         if matches!(
             method.class_descriptor.as_str(),
             "Ljava/util/ArrayList;"
+                | "Ljava/util/List;"
+                | "Ljava/util/AbstractList;"
                 | "Ljava/util/Collection;"
                 | "Ljava/util/AbstractCollection;"
                 | "Ljava/util/AbstractSet;"

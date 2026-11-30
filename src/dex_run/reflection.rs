@@ -1564,6 +1564,17 @@ pub(super) fn reflect_constructor_reference(value: &DexValue) -> Option<(&str, &
     constructor_reference.split_once(':')
 }
 
+// cite: libcore Method.java#getDeclaringClass
+pub(crate) fn method_get_declaring_class(invocation: &DexInvocation) -> Option<DexValue> {
+    if invocation.arguments.len() != 1 {
+        return None;
+    }
+    let (class_descriptor, _method_name) = reflect_method_reference(&invocation.arguments[0])?;
+    Some(DexValue::Reference(std::rc::Rc::from(format!(
+        "Ljava/lang/Class;:{class_descriptor}"
+    ))))
+}
+
 pub(crate) fn class_get_field(invocation: &DexInvocation) -> Option<DexValue> {
     if invocation.arguments.len() != 2 {
         return None;

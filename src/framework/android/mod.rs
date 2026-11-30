@@ -3,6 +3,7 @@ pub(crate) mod app;
 pub(crate) mod content;
 pub(crate) mod database;
 pub(crate) mod graphics;
+pub(crate) mod hardware;
 pub(crate) mod location;
 pub(crate) mod media;
 pub(crate) mod net;
@@ -41,6 +42,7 @@ pub(crate) const ALL_CLASS_GROUPS: &[&'static [FrameworkClassSpec]] = &[
     database::sql_exception::CLASSES,
     database::sqlite::CLASSES,
     graphics::bitmap::CLASSES,
+    hardware::display::CLASSES,
     graphics::blend_mode::CLASSES,
     graphics::canvas::CLASSES,
     graphics::color::CLASSES,

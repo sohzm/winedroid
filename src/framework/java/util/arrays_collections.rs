@@ -1,7 +1,10 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::dex_run::DexProgram;
 use crate::error::Result;
-use crate::framework::{FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_FINAL, ACC_PUBLIC};
+use crate::framework::{
+    FrameworkCall, FrameworkClassSpec, FrameworkFieldContext, MethodSpec, StaticFieldSpec,
+    StaticFieldValue, ACC_FINAL, ACC_PUBLIC,
+};
 
 const ARRAYS_METHODS: &[MethodSpec] = &[
     MethodSpec {
@@ -159,7 +162,24 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         modifiers: ACC_PUBLIC,
         new_instance: None,
         enum_constants: &[],
-        static_fields: &[],
+        static_fields: &[
+            // cite: libcore Collections.java#EMPTY_LIST, EMPTY_SET, EMPTY_MAP
+            StaticFieldSpec {
+                name: "EMPTY_LIST",
+                type_descriptor: "Ljava/util/List;",
+                value: StaticFieldValue::Dynamic(collections_empty_list_marker),
+            },
+            StaticFieldSpec {
+                name: "EMPTY_SET",
+                type_descriptor: "Ljava/util/Set;",
+                value: StaticFieldValue::Dynamic(collections_empty_set_marker),
+            },
+            StaticFieldSpec {
+                name: "EMPTY_MAP",
+                type_descriptor: "Ljava/util/Map;",
+                value: StaticFieldValue::Dynamic(collections_empty_map_marker),
+            },
+        ],
         instance_fields: &[],
         methods: COLLECTIONS_METHODS,
     },
@@ -175,6 +195,24 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         methods: UUID_METHODS,
     },
 ];
+
+fn collections_empty_list_marker(_context: &FrameworkFieldContext<'_>) -> Option<DexValue> {
+    Some(DexValue::Reference(std::rc::Rc::from(
+        "Ljava/util/List;:collections:emptyList",
+    )))
+}
+
+fn collections_empty_set_marker(_context: &FrameworkFieldContext<'_>) -> Option<DexValue> {
+    Some(DexValue::Reference(std::rc::Rc::from(
+        "Ljava/util/Set;:collections:emptySet",
+    )))
+}
+
+fn collections_empty_map_marker(_context: &FrameworkFieldContext<'_>) -> Option<DexValue> {
+    Some(DexValue::Reference(std::rc::Rc::from(
+        "Ljava/util/Map;:collections:emptyMap",
+    )))
+}
 
 fn arrays_as_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {

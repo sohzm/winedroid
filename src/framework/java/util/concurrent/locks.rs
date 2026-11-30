@@ -4,6 +4,7 @@ use crate::framework::{
     FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_INTERFACE, ACC_PUBLIC,
 };
 
+// cite: libcore ReentrantReadWriteLock.java#ReentrantReadWriteLock, ReadLock, WriteLock, readLock, writeLock
 // cite: libcore Lock.java#Lock
 // cite: libcore ReentrantLock.java#ReentrantLock
 // cite: libcore LockSupport.java#LockSupport
@@ -78,6 +79,97 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         ],
     },
     FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/locks/ReentrantReadWriteLock;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Ljava/io/Serializable;"],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "<init>",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "<init>",
+                proto: "(Z)V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "readLock",
+                proto: "()Ljava/util/concurrent/locks/ReentrantReadWriteLock$ReadLock;",
+                handler: read_lock,
+            },
+            MethodSpec {
+                name: "writeLock",
+                proto: "()Ljava/util/concurrent/locks/ReentrantReadWriteLock$WriteLock;",
+                handler: write_lock,
+            },
+            MethodSpec {
+                name: "isFair",
+                proto: "()Z",
+                handler: return_one,
+            },
+        ],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/locks/ReentrantReadWriteLock$ReadLock;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Ljava/util/concurrent/locks/Lock;"],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "lock",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "unlock",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "tryLock",
+                proto: "()Z",
+                handler: return_one,
+            },
+        ],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/concurrent/locks/ReentrantReadWriteLock$WriteLock;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Ljava/util/concurrent/locks/Lock;"],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "lock",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "unlock",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "tryLock",
+                proto: "()Z",
+                handler: return_one,
+            },
+        ],
+    },
+    FrameworkClassSpec {
         descriptor: "Ljava/util/concurrent/locks/LockSupport;",
         superclass: Some("Ljava/lang/Object;"),
         interfaces: &[],
@@ -106,6 +198,18 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         ],
     },
 ];
+
+fn read_lock(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(call.alloc_object(
+        "Ljava/util/concurrent/locks/ReentrantReadWriteLock$ReadLock;",
+    ))))
+}
+
+fn write_lock(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(call.alloc_object(
+        "Ljava/util/concurrent/locks/ReentrantReadWriteLock$WriteLock;",
+    ))))
+}
 
 fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Void))

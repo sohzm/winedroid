@@ -169,10 +169,22 @@ pub(crate) struct CollectionState {
 
 impl CollectionState {
     pub(crate) fn new() -> Self {
+        let mut list_entries = ObjectMap::default();
+        for marker in [
+            "Ljava/util/List;:collections:emptyList",
+            "Ljava/util/Set;:collections:emptySet",
+        ] {
+            list_entries.insert_value(&DexValue::Reference(std::rc::Rc::from(marker)), Vec::new());
+        }
+        let mut map_entries = ObjectMap::default();
+        map_entries.insert_value(
+            &DexValue::Reference(std::rc::Rc::from("Ljava/util/Map;:collections:emptyMap")),
+            crate::fxhash::FxHashMap::default(),
+        );
         Self {
-            map_entries: ObjectMap::default(),
+            map_entries,
             map_entry_objects: HashMap::new(),
-            list_entries: ObjectMap::default(),
+            list_entries,
             list_sub_lists: ObjectMap::default(),
             tree_set_comparators: HashMap::new(),
             iterator_entries: HashMap::new(),

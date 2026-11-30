@@ -157,6 +157,18 @@ impl DexProgram {
         Some(intent)
     }
 
+    pub(crate) fn intent_extra_value(&self, intent: &DexValue, name: &str) -> DexValue {
+        let key = (map_identity_key(intent), name.to_owned());
+        self.runtime
+            .borrow()
+            .framework
+            .app
+            .intent_extras
+            .get(&key)
+            .cloned()
+            .unwrap_or(DexValue::Null)
+    }
+
     pub(crate) fn get_intent_extra(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
