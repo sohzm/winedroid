@@ -15,15 +15,17 @@ bridge into winedroid's object model. No helper process, no substitute engine.
   mapped for the life of the process.
 - `reloc.rs` — Android packed relocation decoder with the AOSP group semantics.
 - `shims.rs` — Bionic surface: `__errno`, fortify `__*_chk`, Android logging,
-  system properties, `AAsset*`, `ALooper*`, `ANativeWindow*`, `AndroidBitmap*`
-  (currently stubs), and the EGL KHR aliases that Mesa does not export. Anything
-  else resolves from the host libc/libm/libdl or the host EGL/GLES libraries.
+  system properties, an epoll-backed `ALooper`, an APK-backed `AAsset` manager,
+  `dlopen`/`dlsym` interception for `libapp.so`, `ANativeWindow*` and
+  `AndroidBitmap*` (still stubs), and the EGL KHR aliases that Mesa does not
+  export. Anything else resolves from the host libc/libm/libdl or host EGL/GLES.
 - `jni.rs` — a JNI host: `JavaVM`/`JNIEnv` tables, `FindClass`,
   `RegisterNatives`, method/field identifiers, strings, references, exception
   hooks, and a call thunk for registered natives.
-- `dex_run/native.rs` — `System.loadLibrary`/`System.load` load the matching
-  `lib/<abi>/lib<name>.so` from the APK, run `JNI_OnLoad`, and dispatch
-  registered native methods from DEX invokes through the JNI host.
+- `apk.rs` — opens APK native libraries and assets; `System.loadLibrary`,
+  `System.load`, and the `dlopen` shim all load through it.
+- `dex_run/native.rs` — dispatches registered native methods from DEX invokes:
+  wide slots, strings, arrays, floats, JNIEnv/jclass/jobject, return mapping.
 
 Same-ABI only for now: x86_64 guest libraries on an x86_64 host.
 
@@ -46,20 +48,32 @@ WINEDROID_NATIVE_SPIKE_SO=/path/to/libflutter.so \
 Set `WINEDROID_NATIVE_SPIKE_SKIP_INIT=1` to skip static initializers while
 debugging the loader.
 
+## Flutter bring-up state
+
+The Flutter 3.50.1 release APK now runs through the engine's Java setup and
+into the native engine:
+
+- `System.loadLibrary("flutter")` loads `libflutter.so` in-process.
+- `nativeInit` runs `FlutterMain::Init`; shell arguments, ICU paths and the
+  AOT library names reach native code through the JNI array/string bridge.
+- The engine opens `libapp.so` through the intercepted `dlopen`, resolves
+  `kDartSnapshotData`/`kDartSnapshotText`, and creates the Dart VM.
+- The engine selects Impeller/Vulkan and its message loop runs on the
+  epoll-backed ALooper.
+
 ## Not yet
 
-- A JNI object model backed by `DexValue` (references are opaque handles today,
-  so native code sees fabricated objects and callbacks into Java are no-ops).
-- ArrayList/HashMap and other JNI array/collection helpers the engine expects.
-- `ANativeWindow`/`Surface` plus a real EGL path; the current EGL bindings only
-  forward to the host library.
-- Platform-channel bridging between the app's Java side and the engine.
+- JNI callbacks into Java (fields/methods/exceptions); references are values
+  today, but `Call*Method`/`Get*Field` are still stubs.
+- `SurfaceView`/`SurfaceHolder`/`Surface`, `ANativeWindow` and the surface JNI
+  entry points, which is what still blocks the first frame.
+- Platform-channel bridging between Java and Dart beyond the argument bridge.
 - Non-x86_64 guest ABIs.
 
 ## Order of work
 
-1. JNI references become `DexValue` objects and native code can call back into
-   Java (fields, methods, arrays, exceptions).
-2. Run Flutter's `nativeInit`/`nativeCreate` path with a real `Surface`, then a
-   frame.
-3. Channels, input, and lifecycle.
+1. Surface stack: `Surface`/`SurfaceView`/`SurfaceHolder` plus an
+   `ANativeWindow` software buffer, so `nativeSurfaceCreated`/`Changed` can run
+   and the rasterizer can produce a first frame.
+2. JNI callbacks into Java and the platform-channel bridge.
+3. Input, lifecycle, and non-x86_64 guests.

@@ -38,52 +38,28 @@ impl DexProgram {
     }
 
     fn load_native_library(&self, name: &str) -> Option<()> {
-        let apk_path = self.apk_path.as_ref()?;
-        let mut archive = crate::apk::ApkArchive::open(apk_path).ok()?;
-        let entries = archive.entries().ok()?;
-        let mut abi_names: Vec<String> = entries
-            .iter()
-            .filter_map(|entry| {
-                entry
-                    .name
-                    .strip_prefix("lib/")
-                    .and_then(|rest| rest.split('/').next())
-                    .map(str::to_owned)
-            })
-            .collect();
-        abi_names.sort();
-        abi_names.dedup();
-
-        let inventory = crate::abi::AbiInventory::from_names(&abi_names);
-        let host = crate::abi::HostPlatform::detect();
-        let selected = crate::abi::select_guest_abi(&host, &inventory)?;
-        if selected != crate::abi::GuestAbi::X86_64 {
-            return None;
-        }
-        let entry_name = format!("lib/{}/lib{}.so", selected.as_str(), name);
-        let bytes = archive.read_required_file(&entry_name).ok()?;
-        self.load_native_image(&bytes)
+        crate::native_runtime::load_library(name).map(|_| ())
     }
 
     fn load_native_image(&self, bytes: &[u8]) -> Option<()> {
         let object = crate::native_runtime::load_shared_object(bytes, true).ok()?;
         let object: &'static crate::native_runtime::LoadedObject = Box::leak(Box::new(object));
-        let address = object.symbol("JNI_OnLoad")?;
-        let jni_on_load: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32 =
-            unsafe { std::mem::transmute(address) };
-        let version = unsafe {
-            jni_on_load(
-                crate::native_runtime::java_vm_pointer(),
-                std::ptr::null_mut(),
-            )
-        };
-        if version < crate::native_runtime::JNI_VERSION_1_4 {
-            return None;
+        if let Some(address) = object.symbol("JNI_OnLoad") {
+            let jni_on_load: unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32 =
+                unsafe { std::mem::transmute(address) };
+            let version = unsafe {
+                jni_on_load(
+                    crate::native_runtime::java_vm_pointer(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if version < crate::native_runtime::JNI_VERSION_1_4 {
+                return None;
+            }
         }
         Some(())
     }
 
-    // cite: art jni_internal.cc#CallStaticVoidMethod
     pub(super) fn invoke_native_method(
         &self,
         resolved: &ResolvedMethod,
@@ -114,12 +90,42 @@ impl DexProgram {
             1
         };
 
-        for (index, parameter) in resolved.method.proto.parameters.iter().enumerate() {
-            let value = arguments.get(parameter_start + index)?;
-            raw.push(native_argument(value, parameter)?);
-        }
-
-        let result = crate::native_runtime::invoke_native(function, &raw)?;
+        let float_parameters: Vec<&str> = resolved
+            .method
+            .proto
+            .parameters
+            .iter()
+            .map(String::as_str)
+            .filter(|parameter| matches!(*parameter, "F" | "D"))
+            .collect();
+        let result = if float_parameters.len() == 1
+            && resolved.method.proto.parameters.len() == 1
+            && float_parameters[0] == "F"
+        {
+            let DexValue::Float(value) = arguments.get(parameter_start)? else {
+                return None;
+            };
+            crate::native_runtime::with_active_program(self, || {
+                crate::native_runtime::invoke_native_single_float(function, raw[1], *value)
+            })?
+        } else {
+            if !float_parameters.is_empty() {
+                return None;
+            }
+            let mut value_index = parameter_start;
+            for parameter in &resolved.method.proto.parameters {
+                let value = arguments.get(value_index)?;
+                raw.push(native_argument(value, parameter)?);
+                value_index += if matches!(parameter.as_str(), "J" | "D") {
+                    2
+                } else {
+                    1
+                };
+            }
+            crate::native_runtime::with_active_program(self, || {
+                crate::native_runtime::invoke_native(function, &raw)
+            })?
+        };
         Some(match resolved.method.proto.return_type.as_str() {
             "V" => DexExecutionResult::Void,
             "Z" => DexExecutionResult::Int(i32::from((result & 0xff) != 0)),
@@ -132,9 +138,10 @@ impl DexProgram {
 
 fn native_reference(value: &DexValue) -> Option<u64> {
     match value {
-        DexValue::Null => Some(0),
+        DexValue::Null | DexValue::Int(0) => Some(0),
+        DexValue::String(text) => Some(crate::native_runtime::string_reference(text) as u64),
         DexValue::Object(_) | DexValue::Reference(_) => {
-            Some(crate::native_runtime::object_reference(&map_identity_key(value)) as u64)
+            Some(crate::native_runtime::object_reference(&map_identity_key(value), value) as u64)
         }
         _ => None,
     }

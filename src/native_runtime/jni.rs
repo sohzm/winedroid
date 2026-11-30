@@ -1,6 +1,9 @@
+use std::cell::Cell;
 use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::{Mutex, OnceLock};
+
+use crate::dex_interpreter::DexValue;
 
 pub(crate) const JNI_VERSION_1_4: c_int = 0x0001_0004;
 pub(crate) const JNI_VERSION_1_6: c_int = 0x0001_0006;
@@ -18,10 +21,19 @@ const INDEX_DELETE_GLOBAL_REF: usize = 22;
 const INDEX_DELETE_LOCAL_REF: usize = 23;
 const INDEX_NEW_LOCAL_REF: usize = 25;
 const INDEX_GET_OBJECT_CLASS: usize = 31;
+const INDEX_GET_ARRAY_LENGTH: usize = 171;
+const INDEX_NEW_OBJECT_ARRAY: usize = 172;
+const INDEX_GET_OBJECT_ARRAY_ELEMENT: usize = 173;
+const INDEX_SET_OBJECT_ARRAY_ELEMENT: usize = 174;
 const INDEX_GET_METHOD_ID: usize = 33;
 const INDEX_GET_FIELD_ID: usize = 94;
 const INDEX_GET_STATIC_METHOD_ID: usize = 113;
 const INDEX_GET_STATIC_FIELD_ID: usize = 144;
+const INDEX_NEW_STRING: usize = 163;
+const INDEX_GET_STRING_LENGTH: usize = 164;
+const INDEX_GET_STRING_CHARS: usize = 165;
+const INDEX_RELEASE_STRING_CHARS: usize = 166;
+const INDEX_GET_STRING_UTF_LENGTH: usize = 168;
 const INDEX_NEW_STRING_UTF: usize = 167;
 const INDEX_GET_STRING_UTF_CHARS: usize = 169;
 const INDEX_RELEASE_STRING_UTF_CHARS: usize = 170;
@@ -74,11 +86,50 @@ enum ReferenceKind {
 struct JniReference {
     kind: ReferenceKind,
     text: CString,
+    value: Option<DexValue>,
 }
 
 fn reference(kind: ReferenceKind, text: impl Into<String>) -> *mut c_void {
+    reference_with_value(kind, text, None)
+}
+
+fn reference_with_value(
+    kind: ReferenceKind,
+    text: impl Into<String>,
+    value: Option<DexValue>,
+) -> *mut c_void {
     let text = CString::new(text.into()).unwrap_or_default();
-    Box::into_raw(Box::new(JniReference { kind, text })).cast()
+    Box::into_raw(Box::new(JniReference { kind, text, value })).cast()
+}
+
+thread_local! {
+    static ACTIVE_PROGRAM: Cell<*const crate::dex_run::DexProgram> =
+        const { Cell::new(std::ptr::null()) };
+}
+
+pub(crate) fn with_active_program<R>(
+    program: &crate::dex_run::DexProgram,
+    operation: impl FnOnce() -> R,
+) -> R {
+    ACTIVE_PROGRAM.with(|cell| cell.set(program as *const crate::dex_run::DexProgram));
+    let result = operation();
+    ACTIVE_PROGRAM.with(|cell| cell.set(std::ptr::null()));
+    result
+}
+
+fn active_program() -> Option<&'static crate::dex_run::DexProgram> {
+    ACTIVE_PROGRAM.with(|cell| {
+        let pointer = cell.get();
+        (!pointer.is_null()).then(|| unsafe { &*pointer })
+    })
+}
+
+fn handle_value(handle: *mut c_void) -> Option<DexValue> {
+    if handle.is_null() {
+        return Some(DexValue::Null);
+    }
+    let reference = unsafe { &*(handle as *const JniReference) };
+    reference.value.clone()
 }
 
 fn registered_natives() -> &'static Mutex<Vec<RegisteredNative>> {
@@ -103,8 +154,16 @@ pub(crate) fn class_reference(class_descriptor: &str) -> *mut c_void {
     reference(ReferenceKind::Class, class_descriptor)
 }
 
-pub(crate) fn object_reference(identity: &str) -> *mut c_void {
-    reference(ReferenceKind::Instance, identity)
+pub(crate) fn string_reference(text: &str) -> *mut c_void {
+    reference_with_value(
+        ReferenceKind::String,
+        text,
+        Some(DexValue::String(std::rc::Rc::from(text))),
+    )
+}
+
+pub(crate) fn object_reference(identity: &str, value: &DexValue) -> *mut c_void {
+    reference_with_value(ReferenceKind::Instance, identity, Some(value.clone()))
 }
 
 pub(crate) fn environment_pointer() -> *mut c_void {
@@ -195,6 +254,12 @@ pub(crate) fn invoke_native(function: usize, arguments: &[u64]) -> Option<u64> {
     unsafe { call_with_arguments(function, arguments) }
 }
 
+pub(crate) fn invoke_native_single_float(function: usize, owner: u64, value: f32) -> Option<u64> {
+    let function: unsafe extern "C" fn(u64, u64, f32) -> u64 =
+        unsafe { std::mem::transmute(function) };
+    Some(unsafe { function(environment_pointer() as u64, owner, value) })
+}
+
 #[allow(dead_code)]
 pub(crate) fn registered() -> Vec<RegisteredNative> {
     registered_natives()
@@ -249,9 +314,19 @@ unsafe extern "C" fn new_local_ref(
 
 unsafe extern "C" fn get_object_class(
     _environment: *mut FakeJniEnvironment,
-    _object: *mut c_void,
+    object: *mut c_void,
 ) -> *mut c_void {
-    reference(ReferenceKind::Class, "java/lang/Object")
+    if object.is_null() {
+        return std::ptr::null_mut();
+    }
+    let object = unsafe { &*(object as *const JniReference) };
+    let Some(value) = object.value.as_ref() else {
+        return reference(ReferenceKind::Class, "java/lang/Object");
+    };
+    let Some(descriptor) = crate::dex_run::fw_value_class_descriptor(value) else {
+        return reference(ReferenceKind::Class, "java/lang/Object");
+    };
+    reference(ReferenceKind::Class, descriptor)
 }
 
 fn identifier() -> *mut c_void {
@@ -292,6 +367,65 @@ unsafe extern "C" fn get_static_field_id(
     _signature: *const c_char,
 ) -> *mut c_void {
     identifier()
+}
+
+unsafe extern "C" fn get_string_length(
+    _environment: *mut FakeJniEnvironment,
+    string: *mut c_void,
+) -> c_int {
+    if string.is_null() {
+        return 0;
+    }
+    let reference = unsafe { &*(string as *const JniReference) };
+    reference.text.to_string_lossy().encode_utf16().count() as c_int
+}
+
+unsafe extern "C" fn get_string_chars(
+    _environment: *mut FakeJniEnvironment,
+    string: *mut c_void,
+    is_copy: *mut u8,
+) -> *const u16 {
+    if string.is_null() {
+        return std::ptr::null();
+    }
+    if !is_copy.is_null() {
+        unsafe { *is_copy = 1 };
+    }
+    let reference = unsafe { &*(string as *const JniReference) };
+    let units: Vec<u16> = reference.text.to_string_lossy().encode_utf16().collect();
+    let units = units.into_boxed_slice();
+    Box::leak(units).as_ptr()
+}
+
+unsafe extern "C" fn release_string_chars(
+    _environment: *mut FakeJniEnvironment,
+    _string: *mut c_void,
+    _chars: *const u16,
+) {
+}
+
+unsafe extern "C" fn get_string_utf_length(
+    _environment: *mut FakeJniEnvironment,
+    string: *mut c_void,
+) -> c_int {
+    if string.is_null() {
+        return 0;
+    }
+    let reference = unsafe { &*(string as *const JniReference) };
+    reference.text.as_bytes().len() as c_int
+}
+
+unsafe extern "C" fn new_string(
+    _environment: *mut FakeJniEnvironment,
+    units: *const u16,
+    length: c_int,
+) -> *mut c_void {
+    if units.is_null() || length < 0 {
+        return std::ptr::null_mut();
+    }
+    let slice = unsafe { std::slice::from_raw_parts(units, length as usize) };
+    let text = String::from_utf16_lossy(slice);
+    string_reference(&text)
 }
 
 unsafe extern "C" fn new_string_utf(
@@ -339,7 +473,12 @@ unsafe extern "C" fn register_natives(
         String::new()
     } else {
         let reference = unsafe { &*(_class as *const JniReference) };
-        reference.text.to_string_lossy().into_owned()
+        let name = reference.text.to_string_lossy();
+        if name.starts_with('L') {
+            name.into_owned()
+        } else {
+            format!("L{name};")
+        }
     };
     let mut registration = registered_natives()
         .lock()
@@ -386,6 +525,81 @@ unsafe extern "C" fn exception_describe(_environment: *mut FakeJniEnvironment) {
 
 unsafe extern "C" fn exception_clear(_environment: *mut FakeJniEnvironment) {}
 
+unsafe extern "C" fn get_array_length(
+    _environment: *mut FakeJniEnvironment,
+    array: *mut c_void,
+) -> c_int {
+    let Some(value) = handle_value(array) else {
+        return 0;
+    };
+    let Some(program) = active_program() else {
+        return 0;
+    };
+    program.array_length(&value).unwrap_or(0)
+}
+
+unsafe extern "C" fn new_object_array(
+    _environment: *mut FakeJniEnvironment,
+    length: c_int,
+    element_class: *mut c_void,
+    initial: *mut c_void,
+) -> *mut c_void {
+    let Some(program) = active_program() else {
+        return std::ptr::null_mut();
+    };
+    if element_class.is_null() || length <= 0 {
+        return std::ptr::null_mut();
+    }
+    let element_class = unsafe { &*(element_class as *const JniReference) };
+    let element_descriptor = element_class.text.to_string_lossy().into_owned();
+    let array_descriptor = format!("[{element_descriptor}");
+    let initial_value = handle_value(initial).unwrap_or(DexValue::Null);
+    let values = vec![initial_value; length as usize];
+    let array = program.allocate_filled_array(array_descriptor, values);
+    let identity = crate::dex_run::fw_value_identity_key(&array);
+    object_reference(&identity, &array)
+}
+
+unsafe extern "C" fn get_object_array_element(
+    _environment: *mut FakeJniEnvironment,
+    array: *mut c_void,
+    index: c_int,
+) -> *mut c_void {
+    let Some(value) = handle_value(array) else {
+        return std::ptr::null_mut();
+    };
+    let Some(program) = active_program() else {
+        return std::ptr::null_mut();
+    };
+    let Some(element) = program.jni_array_get(&value, index) else {
+        return std::ptr::null_mut();
+    };
+    match &element {
+        DexValue::Null => std::ptr::null_mut(),
+        DexValue::String(text) => string_reference(text),
+        _ => {
+            let identity = crate::dex_run::fw_value_identity_key(&element);
+            object_reference(&identity, &element)
+        }
+    }
+}
+
+unsafe extern "C" fn set_object_array_element(
+    _environment: *mut FakeJniEnvironment,
+    array: *mut c_void,
+    index: c_int,
+    value: *mut c_void,
+) {
+    let Some(array) = handle_value(array) else {
+        return;
+    };
+    let Some(program) = active_program() else {
+        return;
+    };
+    let element = handle_value(value).unwrap_or(DexValue::Null);
+    program.jni_array_set(&array, index, &element);
+}
+
 fn environment_table() -> &'static [usize] {
     static TABLE: OnceLock<Vec<usize>> = OnceLock::new();
     TABLE
@@ -401,10 +615,19 @@ fn environment_table() -> &'static [usize] {
             table[INDEX_DELETE_LOCAL_REF] = delete_local_ref as *const () as usize;
             table[INDEX_NEW_LOCAL_REF] = new_local_ref as *const () as usize;
             table[INDEX_GET_OBJECT_CLASS] = get_object_class as *const () as usize;
+            table[INDEX_GET_ARRAY_LENGTH] = get_array_length as *const () as usize;
+            table[INDEX_NEW_OBJECT_ARRAY] = new_object_array as *const () as usize;
+            table[INDEX_GET_OBJECT_ARRAY_ELEMENT] = get_object_array_element as *const () as usize;
+            table[INDEX_SET_OBJECT_ARRAY_ELEMENT] = set_object_array_element as *const () as usize;
             table[INDEX_GET_METHOD_ID] = get_method_id as *const () as usize;
             table[INDEX_GET_FIELD_ID] = get_field_id as *const () as usize;
             table[INDEX_GET_STATIC_METHOD_ID] = get_static_method_id as *const () as usize;
             table[INDEX_GET_STATIC_FIELD_ID] = get_static_field_id as *const () as usize;
+            table[INDEX_NEW_STRING] = new_string as *const () as usize;
+            table[INDEX_GET_STRING_LENGTH] = get_string_length as *const () as usize;
+            table[INDEX_GET_STRING_CHARS] = get_string_chars as *const () as usize;
+            table[INDEX_RELEASE_STRING_CHARS] = release_string_chars as *const () as usize;
+            table[INDEX_GET_STRING_UTF_LENGTH] = get_string_utf_length as *const () as usize;
             table[INDEX_NEW_STRING_UTF] = new_string_utf as *const () as usize;
             table[INDEX_GET_STRING_UTF_CHARS] = get_string_utf_chars as *const () as usize;
             table[INDEX_RELEASE_STRING_UTF_CHARS] = release_string_utf_chars as *const () as usize;

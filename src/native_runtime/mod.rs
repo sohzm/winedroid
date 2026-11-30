@@ -1,3 +1,6 @@
+#[cfg(not(target_family = "wasm"))]
+#[allow(dead_code)]
+mod apk;
 #[allow(dead_code)]
 mod jni;
 #[allow(dead_code)]
@@ -7,10 +10,43 @@ mod reloc;
 mod shims;
 
 pub(crate) use jni::{
-    class_reference, environment_pointer, find_native, invoke_native, java_vm_pointer,
-    object_reference, JNI_VERSION_1_4,
+    class_reference, environment_pointer, find_native, invoke_native, invoke_native_single_float,
+    java_vm_pointer, object_reference, string_reference, with_active_program, JNI_VERSION_1_4,
 };
 pub(crate) use loader::{load_shared_object, LoadedObject};
+
+#[cfg(not(target_family = "wasm"))]
+pub(crate) use apk::{
+    apk_configured, load_library, load_library_for_file, open_asset, set_apk_path,
+    symbol_in_any_library, symbol_in_handle,
+};
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn set_apk_path(_path: &std::path::Path) {}
+#[cfg(target_family = "wasm")]
+pub(crate) fn apk_configured() -> bool {
+    false
+}
+#[cfg(target_family = "wasm")]
+pub(crate) fn load_library(_name: &str) -> Option<&'static LoadedObject> {
+    None
+}
+#[cfg(target_family = "wasm")]
+pub(crate) fn load_library_for_file(_name: &str) -> Option<usize> {
+    None
+}
+#[cfg(target_family = "wasm")]
+pub(crate) fn symbol_in_handle(_handle: usize, _name: &str) -> Option<usize> {
+    None
+}
+#[cfg(target_family = "wasm")]
+pub(crate) fn symbol_in_any_library(_name: &str) -> Option<usize> {
+    None
+}
+#[cfg(target_family = "wasm")]
+pub(crate) fn open_asset(_name: &str) -> Option<std::sync::Arc<Vec<u8>>> {
+    None
+}
 
 use std::fmt;
 

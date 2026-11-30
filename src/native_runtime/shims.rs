@@ -1,4 +1,4 @@
-use std::ffi::CString;
+use std::ffi::{CStr, CString};
 use std::os::raw::{c_char, c_int, c_void};
 use std::sync::OnceLock;
 
@@ -25,7 +25,7 @@ fn host_libraries() -> &'static HostLibraries {
     })
 }
 
-fn dlsym(handle: *mut c_void, name: &str) -> Option<usize> {
+fn handle_dlsym(handle: *mut c_void, name: &str) -> Option<usize> {
     if handle.is_null() {
         return None;
     }
@@ -44,10 +44,10 @@ pub(crate) fn resolve(name: &str) -> Option<usize> {
     if let Some(address) = shim(name) {
         return Some(address);
     }
-    if let Some(address) = dlsym(host_libraries().egl, name) {
+    if let Some(address) = handle_dlsym(host_libraries().egl, name) {
         return Some(address);
     }
-    if let Some(address) = dlsym(host_libraries().gles, name) {
+    if let Some(address) = handle_dlsym(host_libraries().gles, name) {
         return Some(address);
     }
     host_dlsym(name)
@@ -99,6 +99,16 @@ fn shim(name: &str) -> Option<usize> {
             "AAsset_isAllocated",
             AAsset_isAllocated as *const () as usize,
         ),
+        ("AAsset_read", AAsset_read as *const () as usize),
+        ("AAsset_seek", AAsset_seek as *const () as usize),
+        (
+            "AAsset_getRemainingLength",
+            AAsset_getRemainingLength as *const () as usize,
+        ),
+        ("dlopen", dlopen as *const () as usize),
+        ("dlsym", dlsym as *const () as usize),
+        ("dlerror", dlerror as *const () as usize),
+        ("dlclose", dlclose as *const () as usize),
         ("ALooper_acquire", ALooper_acquire as *const () as usize),
         ("ALooper_addFd", ALooper_addFd as *const () as usize),
         ("ALooper_forThread", ALooper_forThread as *const () as usize),
@@ -260,72 +270,347 @@ unsafe extern "C" fn __gnu_strerror_r(
     buffer
 }
 
+struct AssetHandle {
+    data: std::sync::Arc<Vec<u8>>,
+    cursor: usize,
+}
+
 unsafe extern "C" fn AAssetManager_fromJava(
     _environment: *mut c_void,
     _manager: *mut c_void,
 ) -> *mut c_void {
-    std::ptr::null_mut()
+    if crate::native_runtime::apk_configured() {
+        std::ptr::NonNull::<c_void>::dangling().as_ptr()
+    } else {
+        std::ptr::null_mut()
+    }
 }
 
 unsafe extern "C" fn AAssetManager_open(
     _manager: *mut c_void,
-    _filename: *const c_char,
+    filename: *const c_char,
     _mode: c_int,
 ) -> *mut c_void {
-    std::ptr::null_mut()
+    if filename.is_null() {
+        return std::ptr::null_mut();
+    }
+    let name = unsafe { CStr::from_ptr(filename) }.to_string_lossy();
+    let Some(data) = crate::native_runtime::open_asset(&name) else {
+        return std::ptr::null_mut();
+    };
+    Box::into_raw(Box::new(AssetHandle { data, cursor: 0 })).cast()
 }
 
-unsafe extern "C" fn AAsset_close(_asset: *mut c_void) {}
-
-unsafe extern "C" fn AAsset_getBuffer(_asset: *mut c_void) -> *const c_void {
-    std::ptr::null()
+unsafe extern "C" fn AAsset_close(asset: *mut c_void) {
+    if !asset.is_null() {
+        drop(unsafe { Box::from_raw(asset as *mut AssetHandle) });
+    }
 }
 
-unsafe extern "C" fn AAsset_getLength(_asset: *mut c_void) -> i64 {
-    0
+unsafe extern "C" fn AAsset_getBuffer(asset: *mut c_void) -> *const c_void {
+    if asset.is_null() {
+        return std::ptr::null();
+    }
+    let asset = unsafe { &*(asset as *const AssetHandle) };
+    asset.data.as_ptr().cast()
+}
+
+unsafe extern "C" fn AAsset_getLength(asset: *mut c_void) -> i64 {
+    if asset.is_null() {
+        return 0;
+    }
+    let asset = unsafe { &*(asset as *const AssetHandle) };
+    asset.data.len() as i64
 }
 
 unsafe extern "C" fn AAsset_isAllocated(_asset: *mut c_void) -> c_int {
     0
 }
 
+unsafe extern "C" fn AAsset_getRemainingLength(asset: *mut c_void) -> i64 {
+    if asset.is_null() {
+        return 0;
+    }
+    let asset = unsafe { &*(asset as *const AssetHandle) };
+    (asset.data.len() - asset.cursor) as i64
+}
+
+unsafe extern "C" fn AAsset_read(asset: *mut c_void, buffer: *mut c_void, count: usize) -> isize {
+    if asset.is_null() || buffer.is_null() {
+        return -1;
+    }
+    let asset = unsafe { &mut *(asset as *mut AssetHandle) };
+    let available = asset.data.len() - asset.cursor;
+    let length = available.min(count);
+    unsafe {
+        std::ptr::copy_nonoverlapping(
+            asset.data.as_ptr().add(asset.cursor),
+            buffer as *mut u8,
+            length,
+        );
+    }
+    asset.cursor += length;
+    length as isize
+}
+
+unsafe extern "C" fn AAsset_seek(asset: *mut c_void, offset: i64, whence: c_int) -> i64 {
+    if asset.is_null() {
+        return -1;
+    }
+    let asset = unsafe { &mut *(asset as *mut AssetHandle) };
+    let base = match whence {
+        0 => 0i64,
+        1 => asset.cursor as i64,
+        2 => asset.data.len() as i64,
+        _ => return -1,
+    };
+    let target = base
+        .saturating_add(offset)
+        .clamp(0, asset.data.len() as i64);
+    asset.cursor = target as usize;
+    target
+}
+
+unsafe extern "C" fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_void {
+    if !filename.is_null() {
+        let name = unsafe { CStr::from_ptr(filename) }.to_string_lossy();
+        if let Some(handle) = crate::native_runtime::load_library_for_file(&name) {
+            return handle as *mut c_void;
+        }
+    }
+    static REAL: OnceLock<usize> = OnceLock::new();
+    let address = *REAL.get_or_init(|| host_dlsym("dlopen").unwrap_or(0));
+    if address == 0 {
+        return std::ptr::null_mut();
+    }
+    let function: unsafe extern "C" fn(*const c_char, c_int) -> *mut c_void =
+        unsafe { std::mem::transmute(address) };
+    unsafe { function(filename, flags) }
+}
+
+unsafe extern "C" fn dlsym(handle: *mut c_void, symbol: *const c_char) -> *mut c_void {
+    if symbol.is_null() {
+        return std::ptr::null_mut();
+    }
+    let name = unsafe { CStr::from_ptr(symbol) }.to_string_lossy();
+    let handle_value = handle as usize;
+    if handle_value != 0 && handle_value < 0x10000 {
+        return crate::native_runtime::symbol_in_handle(handle_value, &name)
+            .map_or(std::ptr::null_mut(), |address| address as *mut c_void);
+    }
+    if handle_value == 0 || handle_value == usize::MAX {
+        if let Some(address) = crate::native_runtime::symbol_in_any_library(&name) {
+            return address as *mut c_void;
+        }
+    }
+    static REAL: OnceLock<usize> = OnceLock::new();
+    let address = *REAL.get_or_init(|| host_dlsym("dlsym").unwrap_or(0));
+    if address == 0 {
+        return std::ptr::null_mut();
+    }
+    let function: unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void =
+        unsafe { std::mem::transmute(address) };
+    unsafe { function(handle, symbol) }
+}
+
+unsafe extern "C" fn dlerror() -> *const c_char {
+    std::ptr::null()
+}
+
+unsafe extern "C" fn dlclose(handle: *mut c_void) -> c_int {
+    let handle_value = handle as usize;
+    if handle_value != 0 && handle_value < 0x10000 {
+        return 0;
+    }
+    static REAL: OnceLock<usize> = OnceLock::new();
+    let address = *REAL.get_or_init(|| host_dlsym("dlclose").unwrap_or(0));
+    if address == 0 {
+        return 0;
+    }
+    let function: unsafe extern "C" fn(*mut c_void) -> c_int =
+        unsafe { std::mem::transmute(address) };
+    unsafe { function(handle) }
+}
+
+const ALOOPER_POLL_WAKE: c_int = -1;
+const ALOOPER_POLL_CALLBACK: c_int = -2;
+const ALOOPER_POLL_TIMEOUT: c_int = -3;
+const ALOOPER_POLL_ERROR: c_int = -4;
+const ALOOPER_EVENT_INPUT: c_int = 1 << 0;
+const ALOOPER_EVENT_OUTPUT: c_int = 1 << 1;
+const ALOOPER_EVENT_ERROR: c_int = 1 << 2;
+
+type LooperCallback = unsafe extern "C" fn(ident: c_int, events: c_int, data: *mut c_void) -> c_int;
+
+struct Looper {
+    epoll: c_int,
+    wake: c_int,
+    registrations: std::collections::HashMap<c_int, (c_int, LooperCallback, *mut c_void)>,
+}
+
+thread_local! {
+    static CURRENT_LOOPER: std::cell::Cell<*mut Looper> = const { std::cell::Cell::new(std::ptr::null_mut()) };
+}
+
+fn new_looper() -> *mut Looper {
+    let epoll = unsafe { libc::epoll_create1(libc::EPOLL_CLOEXEC) };
+    let wake = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
+    if epoll < 0 || wake < 0 {
+        return std::ptr::null_mut();
+    }
+    let mut event = libc::epoll_event {
+        events: libc::EPOLLIN as u32,
+        u64: wake as u64,
+    };
+    unsafe {
+        libc::epoll_ctl(epoll, libc::EPOLL_CTL_ADD, wake, &mut event);
+    }
+    Box::into_raw(Box::new(Looper {
+        epoll,
+        wake,
+        registrations: std::collections::HashMap::new(),
+    }))
+}
+
+unsafe extern "C" fn ALooper_prepare(_opts: c_int) -> *mut c_void {
+    CURRENT_LOOPER.with(|current| {
+        if current.get().is_null() {
+            current.set(new_looper());
+        }
+        current.get().cast()
+    })
+}
+
+unsafe extern "C" fn ALooper_forThread() -> *mut c_void {
+    CURRENT_LOOPER.with(|current| current.get().cast())
+}
+
 unsafe extern "C" fn ALooper_acquire(_looper: *mut c_void) {}
 
 unsafe extern "C" fn ALooper_release(_looper: *mut c_void) {}
 
-unsafe extern "C" fn ALooper_forThread() -> *mut c_void {
-    std::ptr::null_mut()
-}
-
-unsafe extern "C" fn ALooper_prepare(_opts: c_int) -> *mut c_void {
-    std::ptr::null_mut()
-}
-
-unsafe extern "C" fn ALooper_pollOnce(
-    _timeout: c_int,
-    _out_fd: *mut c_int,
-    _out_events: *mut c_int,
-    _out_data: *mut *mut c_void,
-) -> c_int {
-    -1
+unsafe extern "C" fn ALooper_wake(looper: *mut c_void) {
+    if looper.is_null() {
+        return;
+    }
+    let looper = unsafe { &*(looper as *const Looper) };
+    let value: u64 = 1;
+    unsafe {
+        libc::write(looper.wake, (&value as *const u64).cast(), 8);
+    }
 }
 
 unsafe extern "C" fn ALooper_addFd(
-    _looper: *mut c_void,
-    _fd: c_int,
-    _ident: c_int,
-    _events: c_int,
-    _callback: *mut c_void,
-    _data: *mut c_void,
+    looper: *mut c_void,
+    fd: c_int,
+    ident: c_int,
+    events: c_int,
+    callback: *mut c_void,
+    data: *mut c_void,
 ) -> c_int {
-    -1
+    if looper.is_null() || fd < 0 {
+        return -1;
+    }
+    let looper = unsafe { &mut *(looper as *mut Looper) };
+    let mut epoll_events = libc::EPOLLIN;
+    if events & ALOOPER_EVENT_OUTPUT != 0 {
+        epoll_events |= libc::EPOLLOUT;
+    }
+    let mut event = libc::epoll_event {
+        events: epoll_events as u32,
+        u64: fd as u64,
+    };
+    let operation = if looper.registrations.contains_key(&fd) {
+        libc::EPOLL_CTL_MOD
+    } else {
+        libc::EPOLL_CTL_ADD
+    };
+    if unsafe { libc::epoll_ctl(looper.epoll, operation, fd, &mut event) } != 0 {
+        return -1;
+    }
+    let callback: LooperCallback = unsafe { std::mem::transmute(callback) };
+    looper.registrations.insert(fd, (ident, callback, data));
+    1
 }
 
-unsafe extern "C" fn ALooper_removeFd(_looper: *mut c_void, _fd: c_int) -> c_int {
-    0
+unsafe extern "C" fn ALooper_removeFd(looper: *mut c_void, fd: c_int) -> c_int {
+    if looper.is_null() {
+        return -1;
+    }
+    let looper = unsafe { &mut *(looper as *mut Looper) };
+    unsafe {
+        libc::epoll_ctl(looper.epoll, libc::EPOLL_CTL_DEL, fd, std::ptr::null_mut());
+    }
+    looper.registrations.remove(&fd);
+    1
 }
 
-unsafe extern "C" fn ALooper_wake(_looper: *mut c_void) {}
+unsafe extern "C" fn ALooper_pollOnce(
+    timeout_millis: c_int,
+    out_fd: *mut c_int,
+    out_events: *mut c_int,
+    out_data: *mut *mut c_void,
+) -> c_int {
+    let looper = CURRENT_LOOPER.with(|current| current.get());
+    if looper.is_null() {
+        return ALOOPER_POLL_ERROR;
+    }
+    let looper = unsafe { &mut *looper };
+    let mut events = [libc::epoll_event { events: 0, u64: 0 }; 8];
+    let timeout = if timeout_millis < 0 {
+        -1
+    } else {
+        timeout_millis
+    };
+    let ready = unsafe { libc::epoll_wait(looper.epoll, events.as_mut_ptr(), 8, timeout) };
+    if ready < 0 {
+        if std::io::Error::last_os_error().kind() == std::io::ErrorKind::Interrupted {
+            return ALOOPER_POLL_WAKE;
+        }
+        return ALOOPER_POLL_ERROR;
+    }
+    if ready == 0 {
+        return ALOOPER_POLL_TIMEOUT;
+    }
+    for event in events.iter().take(ready as usize) {
+        let fd = event.u64 as c_int;
+        if fd == looper.wake {
+            let mut value: u64 = 0;
+            unsafe {
+                libc::read(looper.wake, (&mut value as *mut u64).cast(), 8);
+            }
+            return ALOOPER_POLL_WAKE;
+        }
+        let Some((ident, callback, data)) = looper.registrations.get(&fd).copied() else {
+            continue;
+        };
+        let mut android_events = 0;
+        if event.events & libc::EPOLLIN as u32 != 0 {
+            android_events |= ALOOPER_EVENT_INPUT;
+        }
+        if event.events & libc::EPOLLOUT as u32 != 0 {
+            android_events |= ALOOPER_EVENT_OUTPUT;
+        }
+        if event.events & (libc::EPOLLERR | libc::EPOLLHUP) as u32 != 0 {
+            android_events |= ALOOPER_EVENT_ERROR;
+        }
+        if !out_fd.is_null() {
+            unsafe { *out_fd = fd };
+        }
+        if !out_events.is_null() {
+            unsafe { *out_events = android_events };
+        }
+        if !out_data.is_null() {
+            unsafe { *out_data = data };
+        }
+        let result = unsafe { callback(ident, android_events, data) };
+        if result != 0 {
+            return ALOOPER_POLL_CALLBACK;
+        }
+        return ident;
+    }
+    ALOOPER_POLL_TIMEOUT
+}
 
 unsafe extern "C" fn ANativeWindow_fromSurface(
     _environment: *mut c_void,
@@ -384,7 +669,7 @@ unsafe extern "C" fn AndroidBitmap_unlockPixels(
 }
 
 fn host_egl_proc(name: &str) -> Option<usize> {
-    dlsym(host_libraries().egl, name)
+    handle_dlsym(host_libraries().egl, name)
 }
 
 unsafe extern "C" fn eglCreateImageKHR(
@@ -432,7 +717,7 @@ unsafe extern "C" fn glEGLImageTargetTexture2DOES(target: u32, image: *mut c_voi
     static FUNCTION: OnceLock<usize> = OnceLock::new();
     let address = *FUNCTION.get_or_init(|| {
         host_egl_proc("glEGLImageTargetTexture2DOES")
-            .or_else(|| dlsym(host_libraries().gles, "glEGLImageTargetTexture2DOES"))
+            .or_else(|| handle_dlsym(host_libraries().gles, "glEGLImageTargetTexture2DOES"))
             .or_else(|| {
                 let get_proc_address = host_egl_proc("eglGetProcAddress")?;
                 let get_proc_address: unsafe extern "C" fn(*const c_char) -> *mut c_void =

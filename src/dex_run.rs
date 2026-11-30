@@ -58,6 +58,7 @@ pub(crate) mod java_core;
 mod java_io;
 pub(crate) mod java_primitives;
 pub(crate) mod java_text;
+mod jni_support;
 mod method_filters;
 mod missing_support;
 mod model;
@@ -1646,6 +1647,7 @@ impl DexProgram {
             let _span = trace::span("runtime", "load manifest context");
             load_apk_manifest_context(apk_path)?
         };
+        crate::native_runtime::set_apk_path(apk_path);
         let dex_files = {
             let _span = trace::span("runtime", "load full DEX files");
             load_dex_files(apk_path)?
