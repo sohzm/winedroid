@@ -1,8 +1,8 @@
 use std::os::raw::c_void;
 use std::rc::Rc;
 
-use super::helpers::map_identity_key;
 use super::*;
+use crate::framework::helpers::map_identity_key;
 
 const ACC_STATIC: u32 = 0x0008;
 const ACC_NATIVE: u32 = 0x0100;
@@ -84,7 +84,8 @@ impl DexProgram {
     }
 
     fn extended_shell_arguments(&self, array: &DexValue) -> Option<DexValue> {
-        let length = self.array_length(array)?;
+        let vm: &dyn crate::framework::vm::FrameworkVm = self;
+        let length = vm.array_length(array)?;
         let mut values = Vec::with_capacity(length.max(0) as usize + 1);
         for index in 0..length {
             values.push(self.jni_array_get(array, index)?);

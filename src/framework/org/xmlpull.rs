@@ -50,7 +50,7 @@ fn set_input(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .xml_pull_parser_set_input(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -60,7 +60,7 @@ fn get_event_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .xml_pull_parser_event_type(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -70,7 +70,7 @@ fn next(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .xml_pull_parser_next(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -80,7 +80,7 @@ fn get_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .xml_pull_parser_name(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -90,7 +90,7 @@ fn get_depth(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .xml_pull_parser_depth(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -100,7 +100,7 @@ fn get_attribute_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .xml_pull_parser_attribute_value(invocation)
         .map(DexExecutionResult::Value))
 }

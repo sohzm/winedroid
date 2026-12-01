@@ -60,7 +60,7 @@ fn global_get_uri_for(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         ..invocation.clone()
     };
     Ok(call
-        .program()
+        .vm()
         .parse_uri(&uri_invocation)
         .map(DexExecutionResult::Value))
 }

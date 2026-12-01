@@ -1,8 +1,10 @@
-use std::ffi::c_void;
-use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use crate::activity_runtime::{settle_runtime_view_frames_extended, ActivityRuntimeWorker};
+use crate::activity_runtime::{
+    settle_runtime_view_frames_extended, ActivityRuntimeWorker, LayoutRegistrationBatch,
+};
 use crate::android_framework;
+use crate::apk::CachedApk;
 use crate::dex_run;
 use crate::error::{Result, WinedroidError};
 use crate::host_bridge;
@@ -16,123 +18,178 @@ use super::diagnostics::view_snapshot_detail_lines;
 
 pub(super) struct ActivityHostContext {
     pub(super) activity_runtime: ActivityRuntimeWorker,
-    pub(super) apk_path: PathBuf,
-    pub(super) resources: Option<Vec<u8>>,
+    pub(super) apk: Arc<CachedApk>,
     pub(super) package_name: String,
     pub(super) width: u32,
     pub(super) height: u32,
 }
 
-pub(super) unsafe fn click_activity_runtime(context: *const c_void, view_id: i32) -> Result<i32> {
-    let activity_runtime = activity_runtime_from_context(context);
-    let handled = activity_runtime.click_view_id(view_id)?;
-    run_pending_activity_host_actions(activity_runtime)?;
+impl host_window::ActivityHostBridge for ActivityHostContext {
+    fn click_view_id(&self, view_id: i32) -> Result<i32> {
+        let handled = self.activity_runtime.click_view_id(view_id)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
 
-    Ok(handled)
+    fn click_preference(&self, preference_key: &str) -> Result<i32> {
+        let handled = self.activity_runtime.click_preference(preference_key)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn click_touch(&self, x: u32, y: u32) -> Result<i32> {
+        let handled = self.activity_runtime.click_touch(x, y)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn touch_hold(&self, x: u32, y: u32, hold_ms: u64) -> Result<i32> {
+        let handled = self.activity_runtime.touch_hold(x, y, hold_ms)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn touch_swipe(
+        &self,
+        start: (u32, u32),
+        end: (u32, u32),
+        duration_ms: u64,
+        steps: Option<u32>,
+    ) -> Result<i32> {
+        let handled = self
+            .activity_runtime
+            .touch_swipe(start, end, duration_ms, steps)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn focus_view(&self, view_id: i32) -> Result<i32> {
+        let handled = self.activity_runtime.focus_view(view_id)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn key_input(&self, characters: &str, key: InputKey) -> Result<i32> {
+        let handled = self.activity_runtime.key_input(characters, key)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn click_dialog_button(&self, dialog_index: usize, button_index: usize) -> Result<i32> {
+        let handled = self
+            .activity_runtime
+            .click_dialog_button(dialog_index, button_index)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn click_dialog_item(&self, dialog_index: usize, item_index: usize) -> Result<i32> {
+        let handled = self
+            .activity_runtime
+            .click_dialog_item(dialog_index, item_index)?;
+        run_pending_activity_host_actions(&self.activity_runtime)?;
+        Ok(handled)
+    }
+
+    fn read_surface(&self) -> Result<host_window::ActivitySurfaceState> {
+        // cite: frameworks-base ViewRootImpl.java#scheduleTraversals, doTraversal
+        self.build_surface()
+    }
+
+    fn set_frame_interval(&self, frame_interval_nanos: i64) -> Result<()> {
+        self.activity_runtime
+            .set_frame_interval_nanos(frame_interval_nanos)
+    }
+
+    fn drive_frame(&self, skipped_intervals: i64) -> Result<host_window::FrameDriveOutcome> {
+        self.activity_runtime
+            .advance_frame_clock(skipped_intervals)?;
+
+        let jank = trace::enabled("jank");
+        let frame_start = (jank || render_metrics::enabled()).then(std::time::Instant::now);
+
+        let settle_start = jank.then(std::time::Instant::now);
+        let view_changed = self.settle_frame()?;
+        let settle_nanos = settle_start.map(|start| start.elapsed().as_nanos() as i64);
+
+        let frame_status = self.activity_runtime.finish_driven_frame_status()?;
+        let wants_more_frames = frame_status.wants_more_frames;
+        let main_thread_idle = frame_status.main_thread_idle;
+        let next_wake_delay_millis = frame_status.next_wake_delay_millis;
+
+        let surface_start = jank.then(std::time::Instant::now);
+        let surface = if view_changed {
+            Some(self.build_surface()?)
+        } else {
+            None
+        };
+        let surface_nanos = surface_start.map(|start| start.elapsed().as_nanos() as i64);
+
+        if let Some(frame_start) = frame_start {
+            let total = frame_start.elapsed().as_nanos() as i64;
+            let frame_janked =
+                (view_changed && total > FRAME_BUDGET_NANOS) || skipped_intervals > 0;
+            render_metrics::record_frame(
+                Some(frame_start),
+                skipped_intervals,
+                view_changed,
+                frame_janked,
+            );
+            if frame_janked {
+                let over = total as f64 / FRAME_BUDGET_NANOS as f64;
+                if jank {
+                    trace::event(
+                        "jank",
+                        format!(
+                            "frame {:.2}ms ({over:.1}x budget) settle={:.2}ms surface={:.2}ms \
+                         dropped_before={skipped_intervals}",
+                            total as f64 / 1_000_000.0,
+                            settle_nanos.unwrap_or(0) as f64 / 1_000_000.0,
+                            surface_nanos.unwrap_or(0) as f64 / 1_000_000.0,
+                        ),
+                    );
+                }
+            }
+        }
+
+        Ok(host_window::FrameDriveOutcome {
+            surface,
+            wants_more_frames,
+            main_thread_idle,
+            next_wake_delay_millis,
+        })
+    }
 }
 
-pub(super) unsafe fn click_activity_preference(
-    context: *const c_void,
-    preference_key: &str,
-) -> Result<i32> {
-    let activity_runtime = activity_runtime_from_context(context);
-    let handled = activity_runtime.click_preference(preference_key)?;
-    run_pending_activity_host_actions(activity_runtime)?;
+impl ActivityHostContext {
+    fn settle_frame(&self) -> Result<bool> {
+        let _span = trace::span("ui", "refresh runtime view frames");
+        let view_changed =
+            settle_runtime_view_frames_extended(&self.activity_runtime, self.width, self.height)?;
+        self.activity_runtime.dispatch_view_tree_draw_listeners()?;
+        Ok(view_changed)
+    }
 
-    Ok(handled)
-}
+    fn build_surface(&self) -> Result<host_window::ActivitySurfaceState> {
+        let render_metric_start = render_metrics::start_timing();
+        let _span = trace::span("render", "refresh activity surface");
+        let surface_snapshot = {
+            let _span = trace::span("runtime", "read refreshed activity snapshot");
+            self.activity_runtime.surface_snapshot()?
+        };
+        let (_activity_start, _layout_summary, surface) = project_activity_surface_inner(
+            &self.activity_runtime,
+            &self.apk,
+            &self.package_name,
+            self.width,
+            self.height,
+            surface_snapshot,
+            true,
+        )?;
+        render_metrics::record_surface_read_elapsed(render_metric_start);
 
-pub(super) unsafe fn click_activity_touch(context: *const c_void, x: u32, y: u32) -> Result<i32> {
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let handled = activity_runtime.click_touch(x, android_touch_coordinate_y(y))?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
-}
-
-pub(super) unsafe fn touch_activity_hold(
-    context: *const c_void,
-    x: u32,
-    y: u32,
-    hold_ms: u64,
-) -> Result<i32> {
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let handled = activity_runtime.touch_hold(x, android_touch_coordinate_y(y), hold_ms)?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
-}
-
-pub(super) unsafe fn touch_activity_swipe(
-    context: *const c_void,
-    start: (u32, u32),
-    end: (u32, u32),
-    duration_ms: u64,
-    steps: Option<u32>,
-) -> Result<i32> {
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let handled = activity_runtime.touch_swipe(
-        (start.0, android_touch_coordinate_y(start.1)),
-        (end.0, android_touch_coordinate_y(end.1)),
-        duration_ms,
-        steps,
-    )?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
-}
-
-fn android_touch_coordinate_y(y: u32) -> u32 {
-    y
-}
-
-pub(super) unsafe fn focus_activity_view(context: *const c_void, view_id: i32) -> Result<i32> {
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let handled = activity_runtime.focus_view(view_id)?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
-}
-
-pub(super) unsafe fn key_activity_input(
-    context: *const c_void,
-    characters: &str,
-    key: InputKey,
-) -> Result<i32> {
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let handled = activity_runtime.key_input(characters, key)?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
-}
-
-pub(super) unsafe fn click_activity_dialog_button(
-    context: *const c_void,
-    dialog_index: usize,
-    button_index: usize,
-) -> Result<i32> {
-    let activity_runtime = activity_runtime_from_context(context);
-    let handled = activity_runtime.click_dialog_button(dialog_index, button_index)?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
-}
-
-pub(super) unsafe fn click_activity_dialog_item(
-    context: *const c_void,
-    dialog_index: usize,
-    item_index: usize,
-) -> Result<i32> {
-    let activity_runtime = activity_runtime_from_context(context);
-    let handled = activity_runtime.click_dialog_item(dialog_index, item_index)?;
-    run_pending_activity_host_actions(activity_runtime)?;
-
-    Ok(handled)
+        Ok(surface)
+    }
 }
 
 pub(super) fn run_pending_activity_host_actions(
@@ -143,114 +200,45 @@ pub(super) fn run_pending_activity_host_actions(
     host_bridge::run_host_actions(&actions)
 }
 
-pub(super) unsafe fn read_activity_view_text(
-    context: *const c_void,
-    view_id: i32,
-) -> Result<Option<String>> {
-    let activity_runtime = activity_runtime_from_context(context);
-    activity_runtime.view_text(view_id)
-}
-
-pub(super) unsafe fn read_activity_surface(
-    context: *const c_void,
-) -> Result<host_window::ActivitySurfaceState> {
-    // cite: frameworks-base ViewRootImpl.java#scheduleTraversals, doTraversal
-    build_activity_surface(context)
-}
-
-pub(super) unsafe fn set_activity_frame_interval(
-    context: *const c_void,
-    frame_interval_nanos: i64,
-) -> Result<()> {
-    let activity_runtime = activity_runtime_from_context(context);
-    activity_runtime.set_frame_interval_nanos(frame_interval_nanos)
-}
-
 const FRAME_BUDGET_NANOS: i64 = 16_666_666;
 
-pub(super) unsafe fn drive_activity_frame(
-    context: *const c_void,
-    skipped_intervals: i64,
-) -> Result<host_window::FrameDriveOutcome> {
-    let activity_runtime = activity_runtime_from_context(context);
-    activity_runtime.advance_frame_clock(skipped_intervals)?;
-
-    let jank = trace::enabled("jank");
-    let frame_start = (jank || render_metrics::enabled()).then(std::time::Instant::now);
-
-    let settle_start = jank.then(std::time::Instant::now);
-    let view_changed = settle_activity_frame(context)?;
-    let settle_nanos = settle_start.map(|start| start.elapsed().as_nanos() as i64);
-
-    let frame_status = activity_runtime.finish_driven_frame_status()?;
-    let wants_more_frames = frame_status.wants_more_frames;
-    let main_thread_idle = frame_status.main_thread_idle;
-    let next_wake_delay_millis = frame_status.next_wake_delay_millis;
-
-    let surface_start = jank.then(std::time::Instant::now);
-    let surface = if view_changed {
-        Some(build_activity_surface(context)?)
-    } else {
-        None
-    };
-    let surface_nanos = surface_start.map(|start| start.elapsed().as_nanos() as i64);
-
-    if let Some(frame_start) = frame_start {
-        let total = frame_start.elapsed().as_nanos() as i64;
-        let frame_janked = (view_changed && total > FRAME_BUDGET_NANOS) || skipped_intervals > 0;
-        render_metrics::record_frame(
-            Some(frame_start),
-            skipped_intervals,
-            view_changed,
-            frame_janked,
-        );
-        if frame_janked {
-            let over = total as f64 / FRAME_BUDGET_NANOS as f64;
-            if jank {
-                trace::event(
-                    "jank",
-                    format!(
-                        "frame {:.2}ms ({over:.1}x budget) settle={:.2}ms surface={:.2}ms \
-                     dropped_before={skipped_intervals}",
-                        total as f64 / 1_000_000.0,
-                        settle_nanos.unwrap_or(0) as f64 / 1_000_000.0,
-                        surface_nanos.unwrap_or(0) as f64 / 1_000_000.0,
-                    ),
-                );
-            }
-        }
-    }
-
-    Ok(host_window::FrameDriveOutcome {
-        surface,
-        wants_more_frames,
-        main_thread_idle,
-        next_wake_delay_millis,
-    })
+pub(super) fn project_activity_surface(
+    activity_runtime: &ActivityRuntimeWorker,
+    apk: &CachedApk,
+    package_name: &str,
+    window_width: u32,
+    window_height: u32,
+    surface_snapshot: crate::activity_runtime::ActivitySurfaceSnapshot,
+) -> Result<(
+    dex_run::DexActivityStart,
+    layout_render::LayoutRenderSummary,
+    host_window::ActivitySurfaceState,
+)> {
+    project_activity_surface_inner(
+        activity_runtime,
+        apk,
+        package_name,
+        window_width,
+        window_height,
+        surface_snapshot,
+        false,
+    )
 }
 
-unsafe fn settle_activity_frame(context: *const c_void) -> Result<bool> {
-    let _span = trace::span("ui", "refresh runtime view frames");
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let view_changed =
-        settle_runtime_view_frames_extended(activity_runtime, context.width, context.height)?;
-    activity_runtime.dispatch_view_tree_draw_listeners()?;
-    Ok(view_changed)
-}
-
-unsafe fn build_activity_surface(
-    context: *const c_void,
-) -> Result<host_window::ActivitySurfaceState> {
-    let render_metric_start = render_metrics::start_timing();
-    let _span = trace::span("render", "refresh activity surface");
-    let context = &*(context as *const ActivityHostContext);
-    let activity_runtime = &context.activity_runtime;
-    let surface_snapshot = {
-        let _span = trace::span("runtime", "read refreshed activity snapshot");
-        activity_runtime.surface_snapshot()?
-    };
-    let activity_start = surface_snapshot.activity_start;
+fn project_activity_surface_inner(
+    activity_runtime: &ActivityRuntimeWorker,
+    apk: &CachedApk,
+    package_name: &str,
+    window_width: u32,
+    window_height: u32,
+    surface_snapshot: crate::activity_runtime::ActivitySurfaceSnapshot,
+    consume_canvas_frames: bool,
+) -> Result<(
+    dex_run::DexActivityStart,
+    layout_render::LayoutRenderSummary,
+    host_window::ActivitySurfaceState,
+)> {
+    let mut activity_start = surface_snapshot.activity_start;
     let dialog_content_layouts = surface_snapshot.dialog_content_layouts;
     let preference_snapshot = surface_snapshot.preference_snapshot;
     let dialog_overlays = &activity_start.view_snapshot.dialog_overlays;
@@ -259,37 +247,26 @@ unsafe fn build_activity_surface(
         dialog_overlays,
         &dialog_content_layouts,
     );
-    let floating_panel = floating_activity_panel(
-        &context.apk_path,
-        context.resources.as_deref(),
-        &activity_view_snapshot,
-        context.width,
-        context.height,
-    );
+    let floating_panel =
+        floating_activity_panel(apk, &activity_view_snapshot, window_width, window_height);
     let (layout_width, layout_height) = match floating_panel {
         Some(panel) => (panel.width, panel.height),
-        None => (context.width, context.height),
+        None => (window_width, window_height),
     };
 
     let layout_summary = {
         let _span = trace::span("render", "summarize refreshed activity layouts");
         layout_render::summarize_activity_layouts(
-            &context.apk_path,
+            apk,
             &activity_view_snapshot,
             layout_width,
             layout_height,
         )?
     };
-    register_declared_on_click_handlers(activity_runtime, &layout_summary)?;
     let mut text_elements = activity_text_elements(&layout_summary, layout_width, layout_height);
     refresh_activity_text_elements(activity_runtime, &mut text_elements)?;
-    apply_activity_image_resources(
-        &context.apk_path,
-        &activity_view_snapshot,
-        &mut text_elements,
-    )?;
+    apply_activity_image_resources(apk, &activity_view_snapshot, &mut text_elements)?;
     apply_activity_text_cursors(&activity_view_snapshot, &mut text_elements);
-    normalize_activity_text_projection(&mut text_elements, layout_width, layout_height);
     expand_scrollable_text_elements(
         &mut text_elements,
         &layout_summary.scrollable_view_ids,
@@ -299,7 +276,7 @@ unsafe fn build_activity_surface(
     append_preference_text_elements(
         &mut text_elements,
         &preference_snapshot,
-        &context.apk_path,
+        Some(apk),
         &activity_theme,
         layout_width,
         layout_height,
@@ -311,7 +288,7 @@ unsafe fn build_activity_surface(
         layout_height,
     );
     let dialogs = activity_dialog_overlays(
-        &context.apk_path,
+        apk,
         &activity_start.view_snapshot,
         dialog_overlays,
         layout_width,
@@ -321,14 +298,14 @@ unsafe fn build_activity_surface(
     let action_bar = if floating_panel.is_some() {
         None
     } else {
-        build_activity_action_bar(
-            &context.apk_path,
-            context.resources.as_deref(),
-            &activity_view_snapshot,
-        )?
+        build_activity_action_bar(apk, &activity_view_snapshot)?
     };
     if action_bar.as_ref().is_some_and(|bar| bar.is_decor) {
-        inset_elements_below_action_bar(&mut text_elements, host_window::ACTION_BAR_HEIGHT);
+        inset_elements_below_action_bar(
+            &mut text_elements,
+            host_window::ACTION_BAR_HEIGHT,
+            layout_height,
+        );
     }
 
     let mut overlays = activity_start
@@ -345,40 +322,40 @@ unsafe fn build_activity_surface(
     }
 
     if let Some(panel) = floating_panel {
-        offset_elements_into_panel(&mut text_elements, panel, context.height);
+        offset_elements_into_panel(&mut text_elements, panel);
         offset_overlays_into_panel(&mut overlays, panel);
     }
 
+    let window_background = activity_window_background_color(apk, &activity_view_snapshot);
+    drop(activity_view_snapshot);
+    let message = active_activity_message(package_name, &activity_start, &layout_summary);
+    let runtime_canvas_frames = if consume_canvas_frames {
+        take_activity_runtime_canvas_frames(&mut activity_start.view_snapshot)
+    } else {
+        activity_runtime_canvas_frames(&activity_start.view_snapshot)
+    };
     let surface = host_window::ActivitySurfaceState {
-        message: active_activity_message(&context.package_name, &activity_start, &layout_summary),
+        message,
         text_elements,
-        runtime_canvas_frames: activity_runtime_canvas_frames(&activity_start.view_snapshot),
+        runtime_canvas_frames,
         overlays,
         dialogs,
         action_bar,
         floating_panel,
-        window_background: activity_window_background_color(
-            &context.apk_path,
-            context.resources.as_deref(),
-            &activity_view_snapshot,
-        ),
-        resource_id_names: layout_render::cached_resource_id_names(&context.apk_path)?,
+        window_background,
+        resource_id_names: apk.resource_id_names()?,
     };
-    render_metrics::record_surface_read_elapsed(render_metric_start);
-    Ok(surface)
+
+    Ok((activity_start, layout_summary, surface))
 }
 
 fn floating_activity_panel(
-    apk_path: &Path,
-    resources: Option<&[u8]>,
+    apk: &CachedApk,
     snapshot: &dex_run::DexViewSnapshot,
     window_width: u32,
     window_height: u32,
 ) -> Option<host_window::ActivityRect> {
-    let is_floating = resources
-        .map(|resources| layout_render::activity_is_floating_from_resources(resources, snapshot))
-        .unwrap_or_else(|| layout_render::activity_is_floating(apk_path, snapshot));
-    if !is_floating {
+    if !layout_render::activity_is_floating(apk, snapshot) {
         return None;
     }
 
@@ -395,17 +372,14 @@ fn floating_activity_panel(
 fn offset_elements_into_panel(
     elements: &mut [host_window::ActivityTextElement],
     panel: host_window::ActivityRect,
-    window_height: u32,
 ) {
-    let offset_y = i64::from(window_height)
-        .saturating_sub(i64::from(panel.y))
-        .saturating_sub(i64::from(panel.height)) as i32;
+    let offset_y = i32::try_from(panel.y).unwrap_or(i32::MAX);
     for element in elements {
         element.x = element.x.saturating_add(panel.x);
         element.y = element.y.saturating_add(offset_y);
         if let Some(clip) = &mut element.clip {
             clip.x = clip.x.saturating_add(panel.x);
-            clip.y = (clip.y as i64 + i64::from(offset_y)).max(0) as u32;
+            clip.y = clip.y.saturating_add(panel.y);
         }
     }
 }
@@ -461,13 +435,6 @@ pub(super) fn activity_snapshot_without_dialog_layouts(
     filtered
 }
 
-pub(super) unsafe fn activity_runtime_from_context<'a>(
-    context: *const c_void,
-) -> &'a ActivityRuntimeWorker {
-    let context = &*(context as *const ActivityHostContext);
-    &context.activity_runtime
-}
-
 pub(super) fn activity_overlay(
     overlay: dex_run::DexActivityOverlay,
 ) -> host_window::ActivityOverlay {
@@ -486,7 +453,7 @@ pub(super) fn activity_overlay(
 }
 
 pub(super) fn activity_dialog_overlays(
-    apk_path: &Path,
+    apk: &CachedApk,
     activity_snapshot: &dex_run::DexViewSnapshot,
     dialogs: &[dex_run::DexDialogOverlay],
     window_width: u32,
@@ -526,13 +493,13 @@ pub(super) fn activity_dialog_overlays(
             options_menu: Vec::new(),
         };
         let summary = layout_render::summarize_activity_layouts(
-            apk_path,
+            apk,
             &dialog_snapshot,
             content_width,
             content_height,
         )?;
         let mut text_elements = activity_text_elements(&summary, content_width, content_height);
-        apply_activity_image_resources(apk_path, &dialog_snapshot, &mut text_elements)?;
+        apply_activity_image_resources(apk, &dialog_snapshot, &mut text_elements)?;
         apply_activity_text_cursors(&dialog_snapshot, &mut text_elements);
 
         overlays.push(host_window::ActivityDialogOverlay {
@@ -591,23 +558,16 @@ pub(super) fn expand_scrollable_text_elements(
             element.width,
             crate::skia_renderer::SCROLLABLE_TEXT_FONT_SIZE,
         );
-        let top = i64::from(window_height)
-            .saturating_sub(i64::from(element.y))
-            .saturating_sub(i64::from(element.height))
-            .max(0) as u32;
+        let top = u32::try_from(element.y.max(0)).unwrap_or(0);
         let viewport_height = window_height.saturating_sub(top);
         if content_height <= viewport_height {
             continue;
         }
 
         element.height = content_height;
-        element.y = i64::from(window_height)
-            .saturating_sub(i64::from(content_height))
-            .saturating_sub(i64::from(top))
-            .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32;
         element.clip = Some(host_window::ActivityRect {
             x: element.x,
-            y: 0,
+            y: top,
             width: element.width,
             height: viewport_height,
         });
@@ -618,29 +578,37 @@ pub(super) fn refresh_activity_text_elements(
     activity_runtime: &ActivityRuntimeWorker,
     elements: &mut [host_window::ActivityTextElement],
 ) -> Result<()> {
-    for element in elements {
-        let Some(view_id) = element.view_id else {
-            continue;
-        };
-        let Some(text) = activity_runtime.view_text(view_id)? else {
-            continue;
-        };
+    let mut element_indices = Vec::new();
+    let mut view_ids = Vec::new();
+    for (index, element) in elements.iter().enumerate() {
+        if let Some(view_id) = element.view_id {
+            element_indices.push(index);
+            view_ids.push(view_id);
+        }
+    }
+    if view_ids.is_empty() {
+        return Ok(());
+    }
 
-        element.text = text;
+    let texts = activity_runtime.view_texts(view_ids)?;
+    for (index, text) in element_indices.into_iter().zip(texts) {
+        if let Some(text) = text {
+            elements[index].text = text;
+        }
     }
 
     Ok(())
 }
 
 pub(super) fn apply_activity_image_resources(
-    apk_path: &Path,
+    apk: &CachedApk,
     snapshot: &dex_run::DexViewSnapshot,
     elements: &mut [host_window::ActivityTextElement],
 ) -> Result<()> {
     let theme = layout_render::layout_theme_from_snapshot(snapshot);
     for image in &snapshot.view_images {
         let drawable =
-            layout_render::load_drawable_resource(apk_path, image.drawable_resource_id, &theme)?;
+            layout_render::load_drawable_resource(apk, image.drawable_resource_id, &theme)?;
         let Some(element) = elements
             .iter_mut()
             .find(|element| element.view_id == Some(image.view_id))
@@ -675,129 +643,6 @@ pub(super) fn apply_activity_text_cursors(
     }
 }
 
-pub(super) fn normalize_activity_text_projection(
-    elements: &mut [host_window::ActivityTextElement],
-    window_width: u32,
-    window_height: u32,
-) {
-    normalize_navigation_toolbar(elements, window_width, window_height);
-    promote_compound_label_rows(elements, window_width);
-}
-
-pub(super) fn normalize_navigation_toolbar(
-    elements: &mut [host_window::ActivityTextElement],
-    window_width: u32,
-    window_height: u32,
-) {
-    let Some(title_index) = navigation_title_element_index(elements, window_height) else {
-        return;
-    };
-    let Some(up_index) = navigation_up_element_index(elements, title_index, window_height) else {
-        return;
-    };
-
-    let toolbar_height = 56;
-    let toolbar_y = host_y_from_top(window_height, 0, toolbar_height);
-    let title_width = window_width.saturating_sub(60);
-
-    let up_element = &mut elements[up_index];
-    up_element.kind = host_window::ActivityTextKind::Label;
-    up_element.x = 0;
-    up_element.y = toolbar_y;
-    up_element.width = 48;
-    up_element.height = toolbar_height;
-    up_element.alignment = host_window::ActivityTextAlignment::Center;
-
-    let title_element = &mut elements[title_index];
-    title_element.kind = host_window::ActivityTextKind::Label;
-    title_element.x = 52;
-    title_element.y = toolbar_y;
-    title_element.width = title_width;
-    title_element.height = toolbar_height;
-    title_element.alignment = host_window::ActivityTextAlignment::Start;
-}
-
-pub(super) fn navigation_title_element_index(
-    elements: &[host_window::ActivityTextElement],
-    window_height: u32,
-) -> Option<usize> {
-    elements
-        .iter()
-        .enumerate()
-        .filter(|(_, element)| {
-            element.kind == host_window::ActivityTextKind::Label
-                && element.image.is_none()
-                && !element.text.trim().is_empty()
-                && screen_top_from_host_y(window_height, element.y, element.height) < 140
-        })
-        .min_by_key(|(_, element)| screen_top_from_host_y(window_height, element.y, element.height))
-        .map(|(index, _)| index)
-}
-
-pub(super) fn navigation_up_element_index(
-    elements: &[host_window::ActivityTextElement],
-    title_index: usize,
-    window_height: u32,
-) -> Option<usize> {
-    let title = &elements[title_index];
-    let title_center_y = host_center_y(title);
-
-    elements
-        .iter()
-        .enumerate()
-        .filter(|(index, element)| {
-            *index != title_index
-                && element.kind == host_window::ActivityTextKind::Label
-                && element.image.is_some()
-                && element.text.trim().is_empty()
-                && element.width.saturating_mul(2) <= element.height.saturating_mul(3)
-                && element.x < title.x
-                && screen_top_from_host_y(window_height, element.y, element.height) < 160
-                && host_center_y(element).saturating_sub(title_center_y).abs() <= 72
-        })
-        .min_by_key(|(_, element)| element.x)
-        .map(|(index, _)| index)
-}
-
-pub(super) fn promote_compound_label_rows(
-    elements: &mut [host_window::ActivityTextElement],
-    window_width: u32,
-) {
-    let row_width = window_width.saturating_sub(48);
-    if row_width == 0 {
-        return;
-    }
-
-    for element in elements {
-        if !is_compound_label_row(element) {
-            continue;
-        }
-
-        let row_height = 48;
-        let center_y = host_center_y(element);
-
-        element.kind = host_window::ActivityTextKind::ListItem;
-        element.x = 24;
-        element.y = center_y.saturating_sub(i32::try_from(row_height / 2).unwrap_or(0));
-        element.width = row_width;
-        element.height = row_height;
-        element.alignment = host_window::ActivityTextAlignment::Start;
-    }
-}
-
-pub(super) fn is_compound_label_row(element: &host_window::ActivityTextElement) -> bool {
-    element.kind == host_window::ActivityTextKind::Label
-        && element.image.is_some()
-        && !element.text.trim().is_empty()
-        && element.preference_key.is_none()
-}
-
-pub(super) fn host_center_y(element: &host_window::ActivityTextElement) -> i32 {
-    element
-        .y
-        .saturating_add(i32::try_from(element.height / 2).unwrap_or(0))
-}
-
 pub(super) fn active_activity_message(
     package_name: &str,
     activity_start: &dex_run::DexActivityStart,
@@ -813,48 +658,26 @@ pub(super) fn active_activity_message(
     lines.join("\n")
 }
 
-pub(super) fn register_declared_on_click_handlers(
+pub(super) fn register_layout_state(
     activity_runtime: &ActivityRuntimeWorker,
     summary: &layout_render::LayoutRenderSummary,
 ) -> Result<()> {
+    let mut texts = Vec::new();
+    let mut on_click_handlers = Vec::new();
     for element in &summary.text_elements {
         let Some(view_id) = activity_view_id(element.view_id) else {
             continue;
         };
-        let Some(method_name) = &element.on_click else {
-            continue;
-        };
-
-        activity_runtime.register_declared_on_click_handler(view_id, method_name)?;
-    }
-
-    Ok(())
-}
-
-pub(super) fn register_layout_text_values(
-    activity_runtime: &ActivityRuntimeWorker,
-    summary: &layout_render::LayoutRenderSummary,
-) -> Result<()> {
-    for element in &summary.text_elements {
         // cite: frameworks-base TextView.java#getText
-        if element.text.is_empty() {
-            continue;
+        if !element.text.is_empty() {
+            texts.push((view_id, element.text.clone()));
         }
-
-        let Some(view_id) = activity_view_id(element.view_id) else {
-            continue;
-        };
-
-        activity_runtime.register_view_text(view_id, &element.text)?;
+        if let Some(method_name) = &element.on_click {
+            on_click_handlers.push((view_id, method_name.clone()));
+        }
     }
 
-    Ok(())
-}
-
-pub(super) fn register_layout_view_visibilities(
-    activity_runtime: &ActivityRuntimeWorker,
-    summary: &layout_render::LayoutRenderSummary,
-) -> Result<()> {
+    let mut visibilities = Vec::with_capacity(summary.view_visibilities.len());
     for visibility in &summary.view_visibilities {
         let view_id = i32::try_from(visibility.view_id).map_err(|error| {
             WinedroidError::with_source(
@@ -865,11 +688,14 @@ pub(super) fn register_layout_view_visibilities(
                 error,
             )
         })?;
-
-        activity_runtime.register_view_visibility(view_id, visibility.visibility)?;
+        visibilities.push((view_id, visibility.visibility));
     }
 
-    Ok(())
+    activity_runtime.register_layout_state(LayoutRegistrationBatch {
+        texts,
+        visibilities,
+        on_click_handlers,
+    })
 }
 
 pub(super) fn activity_text_elements(
@@ -878,16 +704,14 @@ pub(super) fn activity_text_elements(
     window_height: u32,
 ) -> Vec<host_window::ActivityTextElement> {
     let mut elements = Vec::new();
-    let row_height = 34;
-    let label_height = 26;
-    let top_margin = 44;
-    let side_margin = 24;
+    let row_height = 34u32;
+    let label_height = 26u32;
+    let top_margin = 44u32;
+    let side_margin = 24u32;
 
     for source in &summary.text_elements {
         if let Some(frame) = source.frame {
             if frame.width != 0 && frame.height != 0 {
-                let y = host_y_from_top(window_height, frame.y, frame.height);
-
                 elements.push(host_window::ActivityTextElement {
                     text: source.text.clone(),
                     kind: activity_text_kind(source.kind),
@@ -911,26 +735,24 @@ pub(super) fn activity_text_elements(
                     editable: source.editable,
                     cursor: None,
                     x: frame.x,
-                    y,
+                    y: i32::try_from(frame.y).unwrap_or(i32::MAX),
                     width: frame.width,
                     height: frame.height,
-                    clip: source
-                        .clip
-                        .map(|clip| layout_frame_to_host_clip(clip, window_height)),
+                    clip: source.clip.map(layout_frame_to_activity_rect),
                 });
                 continue;
             }
         }
 
         let row = elements.len() as u32;
-        let Some(bottom_y) = window_height
-            .checked_sub(top_margin)
-            .and_then(|value| value.checked_sub((row + 1) * row_height))
-        else {
-            break;
-        };
-
-        if bottom_y < side_margin {
+        let top_y = top_margin
+            .saturating_add(row.saturating_mul(row_height))
+            .saturating_add(row_height.saturating_sub(label_height));
+        if top_y
+            .saturating_add(label_height)
+            .saturating_add(side_margin)
+            > window_height
+        {
             break;
         }
 
@@ -964,7 +786,7 @@ pub(super) fn activity_text_elements(
             editable: source.editable,
             cursor: None,
             x,
-            y: i32::try_from(bottom_y).unwrap_or(i32::MAX),
+            y: i32::try_from(top_y).unwrap_or(i32::MAX),
             width,
             height: label_height,
             clip: None,
@@ -977,7 +799,7 @@ pub(super) fn activity_text_elements(
 pub(super) fn append_preference_text_elements(
     elements: &mut Vec<host_window::ActivityTextElement>,
     preferences: &[dex_run::DexPreferenceSnapshot],
-    apk_path: &Path,
+    apk: Option<&CachedApk>,
     theme: &layout_render::LayoutTheme,
     window_width: u32,
     window_height: u32,
@@ -987,9 +809,9 @@ pub(super) fn append_preference_text_elements(
     }
 
     let bottom_margin = 28;
-    let mut top_y = preference_row_start_top(elements, window_height);
+    let mut top_y = preference_row_start_top(elements);
     let viewport = preference_row_viewport(top_y, bottom_margin, window_width, window_height);
-    let colors = preference_row_colors(elements, window_width, window_height);
+    let colors = preference_row_colors(elements, window_width);
 
     for preference in preferences {
         if preference.title.trim().is_empty() {
@@ -999,7 +821,7 @@ pub(super) fn append_preference_text_elements(
         let row_height = if preference.summary.is_some() { 58 } else { 42 };
         let x = 0;
         let width = window_width;
-        let image = preference_row_image(apk_path, preference, theme, colors.text)?;
+        let image = preference_row_image(apk, preference, theme, colors.text)?;
 
         elements.push(host_window::ActivityTextElement {
             text: preference_row_text(preference),
@@ -1017,7 +839,7 @@ pub(super) fn append_preference_text_elements(
             editable: false,
             cursor: None,
             x,
-            y: host_y_from_top(window_height, top_y, row_height),
+            y: i32::try_from(top_y).unwrap_or(i32::MAX),
             width,
             height: row_height,
             clip: Some(viewport),
@@ -1042,11 +864,10 @@ struct PreferenceRowColors {
 fn preference_row_colors(
     elements: &[host_window::ActivityTextElement],
     window_width: u32,
-    window_height: u32,
 ) -> PreferenceRowColors {
     PreferenceRowColors {
         background: dominant_background_color(elements),
-        text: foreground_text_color(elements, window_width, window_height),
+        text: foreground_text_color(elements, window_width),
     }
 }
 
@@ -1074,14 +895,13 @@ fn is_projected_background_element(element: &host_window::ActivityTextElement) -
 fn foreground_text_color(
     elements: &[host_window::ActivityTextElement],
     window_width: u32,
-    window_height: u32,
 ) -> Option<u32> {
     elements
         .iter()
         .filter(|element| !element.text.trim().is_empty())
         .filter_map(|element| {
             let color = element.text_color?;
-            let top = screen_top_from_host_y(window_height, element.y, element.height);
+            let top = u32::try_from(element.y.max(0)).unwrap_or(0);
             let distance_from_left = element.x.min(window_width.saturating_sub(element.x));
             Some((top, distance_from_left, color))
         })
@@ -1141,494 +961,37 @@ pub(super) fn activity_runtime_canvas_frames(
             y: frame.y,
             width: frame.width,
             height: frame.height,
-            ops: frame.ops.iter().map(activity_runtime_canvas_op).collect(),
+            ops: frame.ops.clone(),
         })
         .collect()
 }
 
-pub(super) fn activity_runtime_canvas_op(
-    op: &dex_run::DexRuntimeCanvasOp,
-) -> host_window::ActivityRuntimeCanvasOp {
-    match op {
-        dex_run::DexRuntimeCanvasOp::Save => host_window::ActivityRuntimeCanvasOp::Save,
-        dex_run::DexRuntimeCanvasOp::Restore => host_window::ActivityRuntimeCanvasOp::Restore,
-        dex_run::DexRuntimeCanvasOp::Translate { dx, dy } => {
-            host_window::ActivityRuntimeCanvasOp::Translate { dx: *dx, dy: *dy }
-        }
-        dex_run::DexRuntimeCanvasOp::Scale { sx, sy } => {
-            host_window::ActivityRuntimeCanvasOp::Scale { sx: *sx, sy: *sy }
-        }
-        dex_run::DexRuntimeCanvasOp::Rotate { degrees } => {
-            host_window::ActivityRuntimeCanvasOp::Rotate { degrees: *degrees }
-        }
-        dex_run::DexRuntimeCanvasOp::ConcatMatrix { values } => {
-            host_window::ActivityRuntimeCanvasOp::ConcatMatrix { values: *values }
-        }
-        dex_run::DexRuntimeCanvasOp::ClipRect {
-            left,
-            top,
-            right,
-            bottom,
-            op,
-        } => host_window::ActivityRuntimeCanvasOp::ClipRect {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            op: activity_runtime_canvas_clip_op(op),
-        },
-        dex_run::DexRuntimeCanvasOp::ClipPath { ops, op } => {
-            host_window::ActivityRuntimeCanvasOp::ClipPath {
-                ops: ops.iter().map(activity_runtime_canvas_path_op).collect(),
-                op: activity_runtime_canvas_clip_op(op),
-            }
-        }
-        dex_run::DexRuntimeCanvasOp::Line {
-            x1,
-            y1,
-            x2,
-            y2,
-            color,
-            blend_mode,
-            stroke_width,
-            stroke_cap,
-        } => host_window::ActivityRuntimeCanvasOp::Line {
-            x1: *x1,
-            y1: *y1,
-            x2: *x2,
-            y2: *y2,
-            color: *color,
-            blend_mode: activity_runtime_canvas_blend_mode(blend_mode),
-            stroke_width: *stroke_width,
-            stroke_cap: activity_runtime_canvas_stroke_cap(stroke_cap),
-        },
-        dex_run::DexRuntimeCanvasOp::Rect {
-            left,
-            top,
-            right,
-            bottom,
-            color,
-            blend_mode,
-            paint_style,
-        } => host_window::ActivityRuntimeCanvasOp::Rect {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            color: *color,
-            blend_mode: activity_runtime_canvas_blend_mode(blend_mode),
-            paint_style: activity_runtime_canvas_paint_style(paint_style),
-        },
-        dex_run::DexRuntimeCanvasOp::Circle {
-            cx,
-            cy,
-            radius,
-            color,
-            blend_mode,
-            paint_style,
-            stroke_width,
-        } => host_window::ActivityRuntimeCanvasOp::Circle {
-            cx: *cx,
-            cy: *cy,
-            radius: *radius,
-            color: *color,
-            blend_mode: activity_runtime_canvas_blend_mode(blend_mode),
-            paint_style: activity_runtime_canvas_paint_style(paint_style),
-            stroke_width: *stroke_width,
-        },
-        dex_run::DexRuntimeCanvasOp::RoundRect {
-            left,
-            top,
-            right,
-            bottom,
-            rx,
-            ry,
-            color,
-            blend_mode,
-            paint_style,
-        } => host_window::ActivityRuntimeCanvasOp::RoundRect {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            rx: *rx,
-            ry: *ry,
-            color: *color,
-            blend_mode: activity_runtime_canvas_blend_mode(blend_mode),
-            paint_style: activity_runtime_canvas_paint_style(paint_style),
-        },
-        dex_run::DexRuntimeCanvasOp::Path {
-            ops,
-            color,
-            blend_mode,
-            paint_style,
-        } => host_window::ActivityRuntimeCanvasOp::Path {
-            ops: ops.iter().map(activity_runtime_canvas_path_op).collect(),
-            color: *color,
-            blend_mode: activity_runtime_canvas_blend_mode(blend_mode),
-            paint_style: activity_runtime_canvas_paint_style(paint_style),
-        },
-        dex_run::DexRuntimeCanvasOp::Text {
-            text,
-            x,
-            y,
-            color,
-            text_size,
-        } => host_window::ActivityRuntimeCanvasOp::Text {
-            text: text.clone(),
-            x: *x,
-            y: *y,
-            color: *color,
-            text_size: *text_size,
-        },
-        dex_run::DexRuntimeCanvasOp::Bitmap {
-            left,
-            top,
-            right,
-            bottom,
-            source_left,
-            source_top,
-            source_right,
-            source_bottom,
-            bitmap_width,
-            bitmap_height,
-            color,
-            blend_mode,
-            color_filter,
-            alpha_mask,
-            encoded_image,
-            ops,
-        } => host_window::ActivityRuntimeCanvasOp::Bitmap {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            source_left: *source_left,
-            source_top: *source_top,
-            source_right: *source_right,
-            source_bottom: *source_bottom,
-            bitmap_width: *bitmap_width,
-            bitmap_height: *bitmap_height,
-            color: *color,
-            blend_mode: activity_runtime_canvas_blend_mode(blend_mode),
-            color_filter: color_filter
-                .as_ref()
-                .map(activity_runtime_canvas_color_filter),
-            alpha_mask: *alpha_mask,
-            encoded_image: encoded_image.clone(),
-            ops: ops.iter().map(activity_runtime_canvas_op).collect(),
-        },
-        dex_run::DexRuntimeCanvasOp::RenderNode {
-            left,
-            top,
-            right,
-            bottom,
-            alpha,
-            scale_x,
-            scale_y,
-            clip_to_bounds,
-            ops,
-        } => host_window::ActivityRuntimeCanvasOp::RenderNode {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            alpha: *alpha,
-            scale_x: *scale_x,
-            scale_y: *scale_y,
-            clip_to_bounds: *clip_to_bounds,
-            ops: ops.iter().map(activity_runtime_canvas_op).collect(),
-        },
-    }
-}
-
-fn activity_runtime_canvas_clip_op(
-    op: &dex_run::DexRuntimeCanvasClipOp,
-) -> host_window::ActivityRuntimeCanvasClipOp {
-    match op {
-        dex_run::DexRuntimeCanvasClipOp::Intersect => {
-            host_window::ActivityRuntimeCanvasClipOp::Intersect
-        }
-        dex_run::DexRuntimeCanvasClipOp::Difference => {
-            host_window::ActivityRuntimeCanvasClipOp::Difference
-        }
-    }
-}
-
-fn activity_runtime_canvas_blend_mode(
-    blend_mode: &dex_run::DexRuntimeCanvasBlendMode,
-) -> host_window::ActivityRuntimeCanvasBlendMode {
-    match blend_mode {
-        dex_run::DexRuntimeCanvasBlendMode::Clear => {
-            host_window::ActivityRuntimeCanvasBlendMode::Clear
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Src => host_window::ActivityRuntimeCanvasBlendMode::Src,
-        dex_run::DexRuntimeCanvasBlendMode::Dst => host_window::ActivityRuntimeCanvasBlendMode::Dst,
-        dex_run::DexRuntimeCanvasBlendMode::SrcOver => {
-            host_window::ActivityRuntimeCanvasBlendMode::SrcOver
-        }
-        dex_run::DexRuntimeCanvasBlendMode::DstOver => {
-            host_window::ActivityRuntimeCanvasBlendMode::DstOver
-        }
-        dex_run::DexRuntimeCanvasBlendMode::SrcIn => {
-            host_window::ActivityRuntimeCanvasBlendMode::SrcIn
-        }
-        dex_run::DexRuntimeCanvasBlendMode::DstIn => {
-            host_window::ActivityRuntimeCanvasBlendMode::DstIn
-        }
-        dex_run::DexRuntimeCanvasBlendMode::SrcOut => {
-            host_window::ActivityRuntimeCanvasBlendMode::SrcOut
-        }
-        dex_run::DexRuntimeCanvasBlendMode::DstOut => {
-            host_window::ActivityRuntimeCanvasBlendMode::DstOut
-        }
-        dex_run::DexRuntimeCanvasBlendMode::SrcAtop => {
-            host_window::ActivityRuntimeCanvasBlendMode::SrcAtop
-        }
-        dex_run::DexRuntimeCanvasBlendMode::DstAtop => {
-            host_window::ActivityRuntimeCanvasBlendMode::DstAtop
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Xor => host_window::ActivityRuntimeCanvasBlendMode::Xor,
-        dex_run::DexRuntimeCanvasBlendMode::Plus => {
-            host_window::ActivityRuntimeCanvasBlendMode::Plus
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Modulate => {
-            host_window::ActivityRuntimeCanvasBlendMode::Modulate
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Screen => {
-            host_window::ActivityRuntimeCanvasBlendMode::Screen
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Overlay => {
-            host_window::ActivityRuntimeCanvasBlendMode::Overlay
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Darken => {
-            host_window::ActivityRuntimeCanvasBlendMode::Darken
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Lighten => {
-            host_window::ActivityRuntimeCanvasBlendMode::Lighten
-        }
-        dex_run::DexRuntimeCanvasBlendMode::ColorDodge => {
-            host_window::ActivityRuntimeCanvasBlendMode::ColorDodge
-        }
-        dex_run::DexRuntimeCanvasBlendMode::ColorBurn => {
-            host_window::ActivityRuntimeCanvasBlendMode::ColorBurn
-        }
-        dex_run::DexRuntimeCanvasBlendMode::HardLight => {
-            host_window::ActivityRuntimeCanvasBlendMode::HardLight
-        }
-        dex_run::DexRuntimeCanvasBlendMode::SoftLight => {
-            host_window::ActivityRuntimeCanvasBlendMode::SoftLight
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Difference => {
-            host_window::ActivityRuntimeCanvasBlendMode::Difference
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Exclusion => {
-            host_window::ActivityRuntimeCanvasBlendMode::Exclusion
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Multiply => {
-            host_window::ActivityRuntimeCanvasBlendMode::Multiply
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Hue => host_window::ActivityRuntimeCanvasBlendMode::Hue,
-        dex_run::DexRuntimeCanvasBlendMode::Saturation => {
-            host_window::ActivityRuntimeCanvasBlendMode::Saturation
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Color => {
-            host_window::ActivityRuntimeCanvasBlendMode::Color
-        }
-        dex_run::DexRuntimeCanvasBlendMode::Luminosity => {
-            host_window::ActivityRuntimeCanvasBlendMode::Luminosity
-        }
-    }
-}
-
-fn activity_runtime_canvas_color_filter(
-    color_filter: &dex_run::DexRuntimeCanvasColorFilter,
-) -> host_window::ActivityRuntimeCanvasColorFilter {
-    host_window::ActivityRuntimeCanvasColorFilter {
-        color: color_filter.color,
-        blend_mode: activity_runtime_canvas_blend_mode(&color_filter.blend_mode),
-    }
-}
-
-fn activity_runtime_canvas_paint_style(
-    paint_style: &dex_run::DexRuntimeCanvasPaintStyle,
-) -> host_window::ActivityRuntimeCanvasPaintStyle {
-    match paint_style {
-        dex_run::DexRuntimeCanvasPaintStyle::Fill => {
-            host_window::ActivityRuntimeCanvasPaintStyle::Fill
-        }
-        dex_run::DexRuntimeCanvasPaintStyle::Stroke => {
-            host_window::ActivityRuntimeCanvasPaintStyle::Stroke
-        }
-        dex_run::DexRuntimeCanvasPaintStyle::FillAndStroke => {
-            host_window::ActivityRuntimeCanvasPaintStyle::FillAndStroke
-        }
-    }
-}
-
-fn activity_runtime_canvas_stroke_cap(
-    stroke_cap: &dex_run::DexRuntimeCanvasStrokeCap,
-) -> host_window::ActivityRuntimeCanvasStrokeCap {
-    match stroke_cap {
-        dex_run::DexRuntimeCanvasStrokeCap::Butt => {
-            host_window::ActivityRuntimeCanvasStrokeCap::Butt
-        }
-        dex_run::DexRuntimeCanvasStrokeCap::Round => {
-            host_window::ActivityRuntimeCanvasStrokeCap::Round
-        }
-        dex_run::DexRuntimeCanvasStrokeCap::Square => {
-            host_window::ActivityRuntimeCanvasStrokeCap::Square
-        }
-    }
-}
-
-fn activity_runtime_canvas_path_op(
-    op: &dex_run::DexRuntimeCanvasPathOp,
-) -> host_window::ActivityRuntimeCanvasPathOp {
-    match op {
-        dex_run::DexRuntimeCanvasPathOp::MoveTo { x, y } => {
-            host_window::ActivityRuntimeCanvasPathOp::MoveTo { x: *x, y: *y }
-        }
-        dex_run::DexRuntimeCanvasPathOp::LineTo { x, y } => {
-            host_window::ActivityRuntimeCanvasPathOp::LineTo { x: *x, y: *y }
-        }
-        dex_run::DexRuntimeCanvasPathOp::RLineTo { dx, dy } => {
-            host_window::ActivityRuntimeCanvasPathOp::RLineTo { dx: *dx, dy: *dy }
-        }
-        dex_run::DexRuntimeCanvasPathOp::QuadTo { x1, y1, x2, y2 } => {
-            host_window::ActivityRuntimeCanvasPathOp::QuadTo {
-                x1: *x1,
-                y1: *y1,
-                x2: *x2,
-                y2: *y2,
-            }
-        }
-        dex_run::DexRuntimeCanvasPathOp::CubicTo {
-            x1,
-            y1,
-            x2,
-            y2,
-            x3,
-            y3,
-        } => host_window::ActivityRuntimeCanvasPathOp::CubicTo {
-            x1: *x1,
-            y1: *y1,
-            x2: *x2,
-            y2: *y2,
-            x3: *x3,
-            y3: *y3,
-        },
-        dex_run::DexRuntimeCanvasPathOp::RCubicTo {
-            dx1,
-            dy1,
-            dx2,
-            dy2,
-            dx3,
-            dy3,
-        } => host_window::ActivityRuntimeCanvasPathOp::RCubicTo {
-            dx1: *dx1,
-            dy1: *dy1,
-            dx2: *dx2,
-            dy2: *dy2,
-            dx3: *dx3,
-            dy3: *dy3,
-        },
-        dex_run::DexRuntimeCanvasPathOp::BooleanOp { left, right, op } => {
-            host_window::ActivityRuntimeCanvasPathOp::BooleanOp {
-                left: left.iter().map(activity_runtime_canvas_path_op).collect(),
-                right: right.iter().map(activity_runtime_canvas_path_op).collect(),
-                op: activity_runtime_canvas_path_boolean_op(op),
-            }
-        }
-        dex_run::DexRuntimeCanvasPathOp::Rect {
-            left,
-            top,
-            right,
-            bottom,
-            clockwise,
-        } => host_window::ActivityRuntimeCanvasPathOp::Rect {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            clockwise: *clockwise,
-        },
-        dex_run::DexRuntimeCanvasPathOp::RoundRect {
-            left,
-            top,
-            right,
-            bottom,
-            radii,
-            clockwise,
-        } => host_window::ActivityRuntimeCanvasPathOp::RoundRect {
-            left: *left,
-            top: *top,
-            right: *right,
-            bottom: *bottom,
-            radii: radii.clone(),
-            clockwise: *clockwise,
-        },
-        dex_run::DexRuntimeCanvasPathOp::Close => host_window::ActivityRuntimeCanvasPathOp::Close,
-    }
-}
-
-fn activity_runtime_canvas_path_boolean_op(
-    op: &dex_run::DexRuntimeCanvasPathBooleanOp,
-) -> host_window::ActivityRuntimeCanvasPathBooleanOp {
-    match op {
-        dex_run::DexRuntimeCanvasPathBooleanOp::Difference => {
-            host_window::ActivityRuntimeCanvasPathBooleanOp::Difference
-        }
-        dex_run::DexRuntimeCanvasPathBooleanOp::Intersect => {
-            host_window::ActivityRuntimeCanvasPathBooleanOp::Intersect
-        }
-        dex_run::DexRuntimeCanvasPathBooleanOp::Union => {
-            host_window::ActivityRuntimeCanvasPathBooleanOp::Union
-        }
-        dex_run::DexRuntimeCanvasPathBooleanOp::Xor => {
-            host_window::ActivityRuntimeCanvasPathBooleanOp::Xor
-        }
-        dex_run::DexRuntimeCanvasPathBooleanOp::ReverseDifference => {
-            host_window::ActivityRuntimeCanvasPathBooleanOp::ReverseDifference
-        }
-    }
+fn take_activity_runtime_canvas_frames(
+    snapshot: &mut dex_run::DexViewSnapshot,
+) -> Vec<host_window::ActivityRuntimeCanvasFrame> {
+    std::mem::take(&mut snapshot.runtime_canvas_frames)
+        .into_iter()
+        .map(|frame| host_window::ActivityRuntimeCanvasFrame {
+            x: frame.x,
+            y: frame.y,
+            width: frame.width,
+            height: frame.height,
+            ops: frame.ops,
+        })
+        .collect()
 }
 
 pub(super) fn runtime_view_root_text(root: &dex_run::DexRuntimeViewRoot) -> String {
     format!("Runtime View root\n{}", root.class_descriptor)
 }
 
-fn layout_frame_to_host_clip(
-    clip: layout_render::LayoutFrame,
-    window_height: u32,
-) -> host_window::ActivityRect {
+fn layout_frame_to_activity_rect(clip: layout_render::LayoutFrame) -> host_window::ActivityRect {
     host_window::ActivityRect {
         x: clip.x,
-        y: window_height
-            .saturating_sub(clip.y)
-            .saturating_sub(clip.height),
+        y: clip.y,
         width: clip.width,
         height: clip.height,
     }
-}
-
-pub(super) fn host_y_from_top(window_height: u32, top_y: u32, height: u32) -> i32 {
-    i64::from(window_height)
-        .saturating_sub(i64::from(top_y))
-        .saturating_sub(i64::from(height))
-        .clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
-}
-
-pub(super) fn screen_top_from_host_y(window_height: u32, y: i32, height: u32) -> u32 {
-    let top = i64::from(window_height)
-        .saturating_sub(i64::from(y))
-        .saturating_sub(i64::from(height));
-
-    if top <= 0 {
-        return 0;
-    }
-
-    u32::try_from(top).unwrap_or(u32::MAX)
 }
 
 pub(super) fn preference_row_viewport(
@@ -1639,7 +1002,7 @@ pub(super) fn preference_row_viewport(
 ) -> host_window::ActivityRect {
     host_window::ActivityRect {
         x: 0,
-        y: bottom_margin,
+        y: top_y,
         width: window_width,
         height: window_height
             .saturating_sub(top_y)
@@ -1647,10 +1010,7 @@ pub(super) fn preference_row_viewport(
     }
 }
 
-pub(super) fn preference_row_start_top(
-    elements: &[host_window::ActivityTextElement],
-    window_height: u32,
-) -> u32 {
+pub(super) fn preference_row_start_top(elements: &[host_window::ActivityTextElement]) -> u32 {
     let mut bottom = 0;
 
     for element in elements {
@@ -1658,7 +1018,7 @@ pub(super) fn preference_row_start_top(
             continue;
         }
 
-        let top = screen_top_from_host_y(window_height, element.y, element.height);
+        let top = u32::try_from(element.y.max(0)).unwrap_or(0);
         bottom = bottom.max(top.saturating_add(element.height));
     }
 
@@ -1733,7 +1093,7 @@ pub(super) fn preference_row_click_key(
 }
 
 pub(super) fn preference_row_image(
-    apk_path: &Path,
+    apk: Option<&CachedApk>,
     preference: &dex_run::DexPreferenceSnapshot,
     theme: &layout_render::LayoutTheme,
     tint_color: Option<u32>,
@@ -1742,7 +1102,7 @@ pub(super) fn preference_row_image(
         return Ok(None);
     };
 
-    let mut image = load_activity_image_resource(apk_path, resource_id, theme)?;
+    let mut image = load_activity_image_resource(apk, resource_id, theme)?;
     if tint_color.is_some() {
         image.tint_color = tint_color;
     }
@@ -1751,15 +1111,10 @@ pub(super) fn preference_row_image(
 }
 
 pub(super) fn build_activity_action_bar(
-    apk_path: &Path,
-    resources: Option<&[u8]>,
+    apk: &CachedApk,
     snapshot: &dex_run::DexViewSnapshot,
 ) -> Result<Option<host_window::ActivityActionBar>> {
-    let is_decor = resources
-        .map(|resources| {
-            layout_render::activity_has_decor_action_bar_from_resources(resources, snapshot)
-        })
-        .unwrap_or_else(|| layout_render::activity_has_decor_action_bar(apk_path, snapshot));
+    let is_decor = layout_render::activity_has_decor_action_bar(apk, snapshot);
     if !is_decor && snapshot.options_menu.is_empty() {
         return Ok(None);
     }
@@ -1774,7 +1129,11 @@ pub(super) fn build_activity_action_bar(
         let image = if !shows_as_action {
             None
         } else if let Some(resource_id) = icon_resource_id {
-            Some(load_activity_image_resource(apk_path, resource_id, &theme)?)
+            Some(load_activity_image_resource(
+                Some(apk),
+                resource_id,
+                &theme,
+            )?)
         } else {
             None
         };
@@ -1791,10 +1150,10 @@ pub(super) fn build_activity_action_bar(
     // cite: androidx ToolbarWidgetWrapper.java#setWindowTitle
     let title = snapshot.action_bar_title.clone().unwrap_or_default();
     let background_color =
-        layout_render::resolve_theme_color_attribute(apk_path, snapshot, "colorPrimary")?;
+        layout_render::resolve_theme_color_attribute(apk, snapshot, "colorPrimary")?;
     let navigation_icon = snapshot
         .action_bar_nav_icon
-        .map(|resource_id| load_activity_image_resource(apk_path, resource_id, &theme))
+        .map(|resource_id| load_activity_image_resource(Some(apk), resource_id, &theme))
         .transpose()?;
     let navigation_is_up = snapshot.action_bar_home_as_up && navigation_icon.is_none();
     Ok(Some(host_window::ActivityActionBar {
@@ -1808,15 +1167,10 @@ pub(super) fn build_activity_action_bar(
 }
 
 fn activity_window_background_color(
-    apk_path: &Path,
-    resources: Option<&[u8]>,
+    apk: &CachedApk,
     snapshot: &dex_run::DexViewSnapshot,
 ) -> Option<u32> {
-    resources
-        .and_then(|resources| {
-            layout_render::activity_window_background_color_from_resources(resources, snapshot)
-        })
-        .or_else(|| layout_render::activity_window_background_color(apk_path, snapshot))
+    layout_render::activity_window_background_color(apk, snapshot)
 }
 
 pub(super) fn action_bar_overflow_overlay(
@@ -1850,13 +1204,14 @@ pub(super) fn action_bar_overflow_overlay(
 pub(super) fn inset_elements_below_action_bar(
     elements: &mut [host_window::ActivityTextElement],
     inset: u32,
+    window_height: u32,
 ) {
     for element in elements {
-        element.y -= inset as i32;
+        element.y = element.y.saturating_add(inset as i32);
         if let Some(clip) = &mut element.clip {
-            let shift = inset.min(clip.y);
-            clip.y -= shift;
-            clip.height = clip.height.saturating_sub(inset - shift);
+            clip.y = clip.y.saturating_add(inset);
+            let max_height = window_height.saturating_sub(clip.y);
+            clip.height = clip.height.min(max_height);
         }
     }
 }
@@ -1867,21 +1222,19 @@ pub(super) fn activity_image(
 ) -> host_window::ActivityImage {
     host_window::ActivityImage {
         source: drawable.path.clone(),
-        data: drawable.data.clone(),
-        resources: drawable.resources.clone(),
-        theme: drawable.theme.clone(),
+        content: drawable.content.clone(),
         tint_color: drawable.tint_color,
         padding_after,
     }
 }
 
 fn load_activity_image_resource(
-    apk_path: &Path,
+    apk: Option<&CachedApk>,
     resource_id: u32,
     theme: &layout_render::LayoutTheme,
 ) -> Result<host_window::ActivityImage> {
     load_activity_image_resource_with_strict(
-        apk_path,
+        apk,
         resource_id,
         theme,
         crate::missing::strict_enabled(),
@@ -1889,7 +1242,7 @@ fn load_activity_image_resource(
 }
 
 fn load_activity_image_resource_with_strict(
-    apk_path: &Path,
+    apk: Option<&CachedApk>,
     resource_id: u32,
     theme: &layout_render::LayoutTheme,
     strict: bool,
@@ -1901,26 +1254,26 @@ fn load_activity_image_resource_with_strict(
                 "framework drawable resource 0x{resource_id:08x} is not bundled with the app\nnext missing primitive: framework drawable resource loading"
             )));
         }
-        return Ok(missing_framework_drawable_image(resource_id, theme));
+        return Ok(missing_framework_drawable_image(resource_id));
     }
 
-    let drawable = layout_render::load_drawable_resource(apk_path, resource_id, theme)?;
+    let apk = apk.ok_or_else(|| {
+        WinedroidError::new(format!(
+            "drawable resource 0x{resource_id:08x} cannot be loaded without an opened APK"
+        ))
+    })?;
+    let drawable = layout_render::load_drawable_resource(apk, resource_id, theme)?;
     Ok(activity_image(&drawable, 0))
 }
 
-fn missing_framework_drawable_image(
-    resource_id: u32,
-    theme: &layout_render::LayoutTheme,
-) -> host_window::ActivityImage {
+fn missing_framework_drawable_image(resource_id: u32) -> host_window::ActivityImage {
     crate::missing::record_from_error_message(&format!(
         "framework drawable resource 0x{resource_id:08x} is not bundled with the app\nnext missing primitive: framework drawable 0x{resource_id:08x}"
     ));
 
     host_window::ActivityImage {
         source: host_window::MISSING_FRAMEWORK_DRAWABLE_SOURCE.to_owned(),
-        data: Vec::new(),
-        resources: Vec::new(),
-        theme: theme.clone(),
+        content: crate::ui::ActivityImageContent::MissingFrameworkDrawable,
         tint_color: None,
         padding_after: 0,
     }
@@ -1951,38 +1304,28 @@ pub(super) fn activity_view_id(view_id: Option<u32>) -> Option<i32> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::Path;
-
-    use super::{
-        activity_image, android_touch_coordinate_y, load_activity_image_resource_with_strict,
-        preference_row_image,
-    };
+    use super::{activity_image, load_activity_image_resource_with_strict, preference_row_image};
 
     // cite: frameworks-base ResourcesImpl.java#loadDrawable, loadDrawableForCookie
     // cite: frameworks-base Resources.java#resolveAttribute
     #[test]
-    fn resources_impl_selected_drawable_config_and_applied_theme_reach_activity_image() {
-        let resource_config =
-            crate::resource_table::ResourceResolutionConfig::android_with_display(35, 0, 1000, 600);
-        let theme = crate::layout_render::LayoutTheme {
-            styles: vec![crate::layout_render::LayoutThemeStyle {
-                resource_id: 0x7f02_0000,
-                force: true,
-            }],
-            config: resource_config,
-        };
+    fn resources_impl_resolved_drawable_content_reaches_activity_image() {
+        let content = crate::ui::ActivityImageContent::Shape(crate::ui::ResolvedShapeDrawable {
+            solid_color: 0xff12_3456,
+        });
         let drawable = crate::layout_render::LayoutDrawable {
             resource_id: 0x7f01_0000,
             path: "res/drawable-land/icon.xml".to_owned(),
-            data: Vec::new(),
-            resources: Vec::new(),
-            theme: theme.clone(),
-            tint_color: None,
+            content: content.clone(),
+            tint_color: Some(0xffef_efef),
         };
 
-        let image = activity_image(&drawable, 0);
+        let image = activity_image(&drawable, 4);
 
-        assert_eq!(image.theme, theme);
+        assert_eq!(image.source, "res/drawable-land/icon.xml");
+        assert_eq!(image.content, content);
+        assert_eq!(image.tint_color, Some(0xffef_efef));
+        assert_eq!(image.padding_after, 4);
     }
 
     // cite: frameworks-base ResourcesImpl.java#loadDrawableForCookie
@@ -2000,7 +1343,7 @@ mod tests {
         };
 
         let error = preference_row_image(
-            Path::new("/winedroid-test-missing-preference-icon.apk"),
+            None,
             &preference,
             &crate::layout_render::LayoutTheme {
                 styles: Vec::new(),
@@ -2010,14 +1353,14 @@ mod tests {
         )
         .expect_err("selected preference icon failure should propagate");
 
-        assert!(error.to_string().contains("failed to open APK"));
+        assert!(error.to_string().contains("without an opened APK"));
     }
 
     // cite: frameworks-base ResourcesImpl.java#loadDrawable, loadDrawableForCookie
     #[test]
     fn resources_impl_unavailable_framework_drawable_is_an_explicit_error() {
         let error = load_activity_image_resource_with_strict(
-            Path::new("/unused.apk"),
+            None,
             0x0108_0000,
             &crate::layout_render::LayoutTheme {
                 styles: Vec::new(),
@@ -2030,11 +1373,5 @@ mod tests {
         assert!(error
             .to_string()
             .contains("next missing primitive: framework drawable resource loading"));
-    }
-
-    #[test]
-    fn rendered_point_y_is_already_an_android_touch_coordinate() {
-        assert_eq!(android_touch_coordinate_y(0), 0);
-        assert_eq!(android_touch_coordinate_y(725), 725);
     }
 }

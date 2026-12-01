@@ -143,7 +143,7 @@ fn set_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_view_adapter(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -153,7 +153,7 @@ fn get_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_adapter_view_adapter(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -163,7 +163,7 @@ fn set_on_item_click_listener(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_view_item_click_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -173,7 +173,7 @@ fn get_on_item_click_listener(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_adapter_view_item_click_listener(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -185,8 +185,8 @@ fn set_on_item_long_click_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_view_listener_field(
+        .vm()
+        .write_view_listener_field(
             invocation,
             "Landroid/widget/AdapterView;",
             "Landroid/widget/AdapterView$OnItemLongClickListener;",
@@ -202,7 +202,7 @@ fn set_on_item_selected_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_view_item_selected_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -214,7 +214,7 @@ fn get_on_item_selected_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_adapter_view_item_selected_listener(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -224,7 +224,7 @@ fn set_selection(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_view_selected_position(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -234,7 +234,7 @@ fn get_selected_item_position(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_adapter_view_selected_position(invocation)
         .map(DexExecutionResult::Int))
 }

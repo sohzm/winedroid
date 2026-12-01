@@ -274,6 +274,7 @@ pub enum WirOp {
     StaticPut {
         src: u16,
         field_index: u32,
+        wide: bool,
     },
     HandlerFieldGet {
         dst: u16,
@@ -322,6 +323,7 @@ pub enum WirOp {
     },
     FilledNewArray {
         type_index: u32,
+        args: Vec<u16>,
     },
     FillArrayData {
         array: u16,
@@ -531,9 +533,14 @@ impl WirOp {
                 field_index: *field_index,
                 ty: *ty,
             },
-            WirOp::StaticPut { src, field_index } => WirOp::StaticPut {
+            WirOp::StaticPut {
+                src,
+                field_index,
+                wide,
+            } => WirOp::StaticPut {
                 src: f(*src),
                 field_index: *field_index,
+                wide: *wide,
             },
             WirOp::HandlerFieldGet {
                 dst,
@@ -603,8 +610,9 @@ impl WirOp {
                 type_index: *type_index,
                 component: *component,
             },
-            WirOp::FilledNewArray { type_index } => WirOp::FilledNewArray {
+            WirOp::FilledNewArray { type_index, args } => WirOp::FilledNewArray {
                 type_index: *type_index,
+                args: args.iter().copied().map(f).collect(),
             },
             WirOp::FillArrayData { array } => WirOp::FillArrayData { array: f(*array) },
             WirOp::Switch {
@@ -684,8 +692,7 @@ impl WirOp {
             | WirOp::NewInstance { .. }
             | WirOp::StaticGet { .. }
             | WirOp::MoveException { .. }
-            | WirOp::MoveResult { .. }
-            | WirOp::FilledNewArray { .. } => Vec::new(),
+            | WirOp::MoveResult { .. } => Vec::new(),
             WirOp::IntBinOp { a, b, .. }
             | WirOp::IfCmp { a, b, .. }
             | WirOp::LongBinOp { a, b, .. }
@@ -714,7 +721,7 @@ impl WirOp {
             WirOp::FieldSet { obj, src, .. } | WirOp::HandlerFieldSet { obj, src, .. } => {
                 vec![*obj, *src]
             }
-            WirOp::Invoke { args, .. } => args.clone(),
+            WirOp::Invoke { args, .. } | WirOp::FilledNewArray { args, .. } => args.clone(),
             WirOp::LongShift { src, amount, .. } => vec![*src, *amount],
             WirOp::ArrayLength { array, .. } | WirOp::FillArrayData { array, .. } => vec![*array],
             WirOp::ArrayGet { array, index, .. } => vec![*array, *index],
@@ -1207,9 +1214,26 @@ pub fn lower_method(
                     },
                 ));
             }
-            0x24 | 0x25 => {
+            0x24 => {
                 let type_index = *instructions.get(pc + 1)? as u32;
-                lowered.push((pc, WirOp::FilledNewArray { type_index }));
+                let count = ((insn >> 12) & 0x0f) as usize;
+                let regs = *instructions.get(pc + 2)?;
+                let candidates = [
+                    regs & 0x0f,
+                    (regs >> 4) & 0x0f,
+                    (regs >> 8) & 0x0f,
+                    (regs >> 12) & 0x0f,
+                    (insn >> 8) & 0x0f,
+                ];
+                let args = candidates.into_iter().take(count).collect();
+                lowered.push((pc, WirOp::FilledNewArray { type_index, args }));
+            }
+            0x25 => {
+                let type_index = *instructions.get(pc + 1)? as u32;
+                let count = ((insn >> 8) & 0xff) as u16;
+                let first = *instructions.get(pc + 2)?;
+                let args = (0..count).map(|offset| first + offset).collect();
+                lowered.push((pc, WirOp::FilledNewArray { type_index, args }));
             }
             0x26 => lowered.push((pc, WirOp::FillArrayData { array: a8 })),
             0x2b | 0x2c => {
@@ -1462,6 +1486,7 @@ pub fn lower_method(
                     WirOp::StaticPut {
                         src: a8,
                         field_index,
+                        wide: opcode == 0x68,
                     },
                 ));
             }

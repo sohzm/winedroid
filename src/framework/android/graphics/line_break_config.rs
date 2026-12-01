@@ -56,8 +56,8 @@ fn builder_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_initialize_line_break_config_builder(invocation)
+        .vm()
+        .initialize_line_break_config_builder(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -68,8 +68,8 @@ fn builder_set_line_break_style(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_line_break_config_builder_set_int(invocation, "lineBreakStyle")
+        .vm()
+        .line_break_config_builder_set_int(invocation, "lineBreakStyle")
         .map(DexExecutionResult::Value))
 }
 
@@ -80,8 +80,8 @@ fn builder_set_line_break_word_style(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_line_break_config_builder_set_int(invocation, "lineBreakWordStyle")
+        .vm()
+        .line_break_config_builder_set_int(invocation, "lineBreakWordStyle")
         .map(DexExecutionResult::Value))
 }
 
@@ -90,7 +90,7 @@ fn builder_build(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_line_break_config_builder_build(invocation)
+        .vm()
+        .line_break_config_builder_build(invocation)
         .map(DexExecutionResult::Value))
 }

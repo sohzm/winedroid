@@ -133,8 +133,8 @@ fn prefs_contains(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_contains(invocation)
+        .vm()
+        .shared_preferences_contains(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -143,8 +143,8 @@ fn prefs_get_boolean(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_get_boolean(invocation)
+        .vm()
+        .shared_preferences_get_boolean(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -153,8 +153,8 @@ fn prefs_get_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_get_string(invocation)
+        .vm()
+        .shared_preferences_get_string(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -163,8 +163,8 @@ fn prefs_get_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_get_int(invocation)
+        .vm()
+        .shared_preferences_get_int(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -173,8 +173,8 @@ fn prefs_get_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_get_long(invocation)
+        .vm()
+        .shared_preferences_get_long(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
 
@@ -183,8 +183,8 @@ fn prefs_edit(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_edit(invocation)
+        .vm()
+        .shared_preferences_edit(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -193,8 +193,8 @@ fn editor_put_boolean(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_put_boolean(invocation)
+        .vm()
+        .shared_preferences_editor_put_boolean(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -203,8 +203,8 @@ fn editor_put_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_put_string(invocation)
+        .vm()
+        .shared_preferences_editor_put_string(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -213,8 +213,8 @@ fn editor_put_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_put_int(invocation)
+        .vm()
+        .shared_preferences_editor_put_int(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -223,8 +223,8 @@ fn editor_put_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_put_long(invocation)
+        .vm()
+        .shared_preferences_editor_put_long(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -233,8 +233,8 @@ fn editor_remove(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_remove(invocation)
+        .vm()
+        .shared_preferences_editor_remove(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -243,8 +243,8 @@ fn editor_clear(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_clear(invocation)
+        .vm()
+        .shared_preferences_editor_clear(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -253,8 +253,8 @@ fn editor_apply(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_apply(invocation)
+        .vm()
+        .shared_preferences_editor_apply(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -263,7 +263,7 @@ fn editor_commit(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_shared_preferences_editor_commit(invocation)
+        .vm()
+        .shared_preferences_editor_commit(invocation)
         .map(DexExecutionResult::Int))
 }

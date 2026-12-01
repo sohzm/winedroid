@@ -146,7 +146,7 @@ fn are_all_primitives_supported(
     if args.len() != 2 || !call.value_is_object_like(&args[0]) {
         return Ok(None);
     }
-    let Some(length) = call.program().array_length(&args[1]) else {
+    let Some(length) = call.vm().array_length(&args[1]) else {
         return Ok(None);
     };
     Ok(Some(DexExecutionResult::Int(i32::from(length == 0))))

@@ -205,7 +205,7 @@ fn init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program().input_connection_wrapper_init(invocation);
+    call.vm().input_connection_wrapper_init(invocation);
     Ok(Some(DexExecutionResult::Void))
 }
 
@@ -213,8 +213,7 @@ fn set_target(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program()
-        .input_connection_wrapper_set_target(invocation);
+    call.vm().input_connection_wrapper_set_target(invocation);
     Ok(Some(DexExecutionResult::Void))
 }
 

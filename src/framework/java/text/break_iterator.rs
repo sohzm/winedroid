@@ -68,7 +68,7 @@ fn break_iterator_get_line_instance(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .break_iterator_get_line_instance(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -78,7 +78,7 @@ fn break_iterator_set_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .break_iterator_set_character_iterator_text(invocation)
         .is_none()
     {
@@ -92,7 +92,7 @@ fn break_iterator_next(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .break_iterator_next(invocation)
         .map(DexExecutionResult::Int))
 }

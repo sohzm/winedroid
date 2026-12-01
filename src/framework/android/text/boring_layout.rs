@@ -51,8 +51,8 @@ fn is_boring(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_boring_layout_is_boring(invocation)
+        .vm()
+        .boring_layout_is_boring(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -61,8 +61,8 @@ fn init_boring_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_initialize_boring_layout(invocation)
+        .vm()
+        .initialize_boring_layout(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 

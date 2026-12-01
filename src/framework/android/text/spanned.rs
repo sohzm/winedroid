@@ -1,6 +1,6 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::runtime::SpannableSpanState;
 use crate::error::Result;
+use crate::framework::state::SpannableSpanState;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_INTERFACE, ACC_PUBLIC,
 };

@@ -1,6 +1,6 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::{java_core, java_primitives};
 use crate::error::Result;
+use crate::framework::java::lang::{core_impl as java_core, primitives_impl as java_primitives};
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_INTERFACE, ACC_PUBLIC,
 };
@@ -138,7 +138,7 @@ fn thread_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
     if let Some(invocation) = call.invocation() {
         let descriptor = call.method().proto.descriptor();
         if call
-            .program()
+            .vm()
             .initialize_thread(invocation, &descriptor)
             .is_none()
         {
@@ -151,7 +151,7 @@ fn thread_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
 fn thread_current_thread(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     // cite: libcore Thread.java#currentThread
     Ok(Some(DexExecutionResult::Value(
-        call.program().current_guest_thread(),
+        call.vm().current_guest_thread(),
     )))
 }
 
@@ -181,7 +181,7 @@ fn thread_start(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().thread_start(invocation).is_none() {
+    if call.vm().thread_start(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -191,7 +191,7 @@ fn thread_set_daemon(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().thread_set_daemon(invocation).is_none() {
+    if call.vm().thread_set_daemon(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -204,7 +204,7 @@ fn thread_set_context_class_loader(
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .thread_set_context_class_loader(invocation)
         .is_none()
     {
@@ -217,7 +217,7 @@ fn thread_set_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().thread_set_name(invocation).is_none() {
+    if call.vm().thread_set_name(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))

@@ -403,9 +403,9 @@ fn builtin_text_view_set_typeface_returns_void() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_text_watchers
             .get(&map_identity_key(&watched_view)),
         Some(&vec![watcher])
@@ -1197,9 +1197,9 @@ fn builtin_spannable_string_constructor_stores_char_sequence_text() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .text
+            .borrow()
             .string_values
             .get(&map_identity_key(&spannable)),
         Some(&"timer".to_owned())
@@ -1220,9 +1220,9 @@ fn builtin_spannable_string_constructor_stores_char_sequence_text() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .text
+            .borrow()
             .spannable_spans
             .get(&map_identity_key(&spannable))
             .cloned(),
@@ -1607,8 +1607,8 @@ fn builtin_layout_alignment_values_returns_android_enum_order() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&array)),
         Some(vec![
@@ -2985,9 +2985,9 @@ fn builtin_boring_layout_constructor_stores_layout_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .canvas_draw_ops
             .get(&map_identity_key(&canvas))
             .cloned(),
@@ -2999,9 +2999,9 @@ fn builtin_boring_layout_constructor_stores_layout_state() {
     );
     program
         .runtime
-        .borrow_mut()
         .framework
         .graphics
+        .borrow_mut()
         .active_canvas_key = Some(map_identity_key(&canvas));
     assert_eq!(
         program.invoke_builtin_method(
@@ -3013,9 +3013,9 @@ fn builtin_boring_layout_constructor_stores_layout_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .canvas_draw_ops
             .get(&map_identity_key(&canvas))
             .cloned(),
@@ -3034,9 +3034,9 @@ fn builtin_boring_layout_constructor_stores_layout_state() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .graphics
+        .borrow()
         .canvas_draw_ops
         .contains_key(&map_identity_key(&text_canvas)));
     assert_eq!(
@@ -3271,15 +3271,15 @@ fn builtin_text_view_stores_and_reads_text() {
         Some(DexExecutionResult::Int(0))
     );
     assert_eq!(
-        program.view_snapshot().view_texts,
+        program.fw().view_snapshot().view_texts,
         vec![DexViewText {
             view_id: 2131296745,
             text: "7".to_owned(),
         }]
     );
-    program.set_focused_view(Some(text_view));
+    program.fw().set_focused_view(Some(text_view));
     assert_eq!(
-        program.view_snapshot().view_text_cursors,
+        program.fw().view_snapshot().view_text_cursors,
         vec![DexViewTextCursor {
             view_id: 2131296745,
             selection_start: 0,
@@ -3306,12 +3306,16 @@ fn activity_runtime_registers_layout_view_text() {
     let program = DexProgram::new(Vec::new());
 
     program
+        .fw()
         .write_view_text(2131296745, "7")
         .expect("view text should store");
 
-    assert_eq!(program.view_text(2131296745).unwrap(), Some("7".to_owned()));
     assert_eq!(
-        program.view_snapshot().view_texts,
+        program.fw().view_text(2131296745).unwrap(),
+        Some("7".to_owned())
+    );
+    assert_eq!(
+        program.fw().view_snapshot().view_texts,
         vec![DexViewText {
             view_id: 2131296745,
             text: "7".to_owned(),
@@ -3346,7 +3350,7 @@ fn view_snapshot_prefers_typed_reference_for_duplicate_id_in_any_write_order() {
         }
 
         assert_eq!(
-            program.view_snapshot().view_texts,
+            program.fw().view_snapshot().view_texts,
             vec![DexViewText {
                 view_id,
                 text: "typed".to_owned(),
@@ -3525,7 +3529,7 @@ fn builtin_image_view_set_visibility_returns_void() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.view_snapshot().view_images,
+        program.fw().view_snapshot().view_images,
         vec![DexViewImage {
             view_id: 2131296685,
             drawable_resource_id: 2131230872,

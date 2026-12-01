@@ -97,7 +97,7 @@ fn set_divider_height(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_list_view_divider_height(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -107,7 +107,7 @@ fn get_divider_height(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_list_view_divider_height(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -117,7 +117,7 @@ fn set_divider(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_list_view_divider(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -127,7 +127,7 @@ fn get_divider(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_list_view_divider(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -137,7 +137,7 @@ fn set_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_view_adapter(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -147,7 +147,7 @@ fn get_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_adapter_view_adapter(invocation)
         .map(DexExecutionResult::Value))
 }

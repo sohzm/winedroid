@@ -1,3 +1,6 @@
+use std::rc::Rc;
+
+use crate::dex::DexFieldId;
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::error::Result;
 use crate::framework::{
@@ -164,21 +167,93 @@ fn notify_view_entered(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
 }
 
 fn for_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .autofill_value_for_text(invocation)
-        .map(DexExecutionResult::Value))
+    if args.len() != 1 {
+        return Ok(None);
+    }
+
+    let text = match &args[0] {
+        DexValue::Null => DexValue::Null,
+        DexValue::String(value) => {
+            DexValue::String(Rc::from(android_trim_no_copy_spans_text(value).to_owned()))
+        }
+        DexValue::Object(_) | DexValue::Reference(_) => args[0].clone(),
+        DexValue::Uninitialized | DexValue::Int(_) | DexValue::Long(_) | DexValue::Float(_) => {
+            return Ok(None);
+        }
+    };
+
+    Ok(Some(DexExecutionResult::Value(
+        autofill_value_with_payload(call, 1, text),
+    )))
 }
 
 fn for_toggle(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .autofill_value_for_toggle(invocation)
-        .map(DexExecutionResult::Value))
+    if args.len() != 1 {
+        return Ok(None);
+    }
+    let DexValue::Int(raw) = args[0] else {
+        return Ok(None);
+    };
+    let boxed = if raw == 0 {
+        DexValue::Reference(Rc::from("Ljava/lang/Boolean;:false"))
+    } else {
+        DexValue::Reference(Rc::from("Ljava/lang/Boolean;:true"))
+    };
+
+    Ok(Some(DexExecutionResult::Value(
+        autofill_value_with_payload(call, 2, boxed),
+    )))
+}
+
+fn autofill_value_with_payload(
+    call: &FrameworkCall<'_>,
+    value_type: i32,
+    payload: DexValue,
+) -> DexValue {
+    let value = call.alloc_object("Landroid/view/autofill/AutofillValue;");
+    call.write_field(
+        &value,
+        &autofill_value_type_field(),
+        DexValue::Int(value_type),
+    );
+    call.write_field(&value, &autofill_value_value_field(), payload);
+    value
+}
+
+fn autofill_value_type_field() -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Landroid/view/autofill/AutofillValue;".to_owned(),
+        type_descriptor: "I".to_owned(),
+        name: "mType".to_owned(),
+    }
+}
+
+fn autofill_value_value_field() -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Landroid/view/autofill/AutofillValue;".to_owned(),
+        type_descriptor: "Ljava/lang/Object;".to_owned(),
+        name: "mValue".to_owned(),
+    }
+}
+
+fn android_trim_no_copy_spans_text(value: &str) -> &str {
+    let Some((start, _)) = value.char_indices().find(|(_, ch)| u32::from(*ch) > 0x20) else {
+        return "";
+    };
+    let Some((end_start, end_char)) = value
+        .char_indices()
+        .rev()
+        .find(|(_, ch)| u32::from(*ch) > 0x20)
+    else {
+        return "";
+    };
+    let end = end_start + end_char.len_utf8();
+
+    &value[start..end]
 }

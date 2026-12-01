@@ -71,6 +71,16 @@ pub fn run_inliner(
                 {
                     continue;
                 }
+                let consumed = match block.instructions.get(index + 1) {
+                    Some(GraphInstr {
+                        op: WirOp::MoveResult { .. },
+                        ..
+                    }) => 2,
+                    _ => 1,
+                };
+                if index + consumed >= block.instructions.len() && block.successors.len() != 1 {
+                    continue;
+                }
                 target = Some((block.id, index, callee));
                 break 'scan;
             }
@@ -126,25 +136,33 @@ pub fn inline_call(
         }) => (Some((*dst, *ty)), 2),
         _ => (None, 1),
     };
-    if instr_index + consumed >= block.instructions.len() {
+    let tail_at_block_end = instr_index + consumed >= block.instructions.len();
+    if tail_at_block_end && block.successors.len() != 1 {
         return None;
     }
 
     let reg_base = caller.register_count;
 
     let before: Vec<GraphInstr> = block.instructions[..instr_index].to_vec();
-    let after: Vec<GraphInstr> = block.instructions[instr_index + consumed..].to_vec();
+    let after: Vec<GraphInstr> = if tail_at_block_end {
+        Vec::new()
+    } else {
+        block.instructions[instr_index + consumed..].to_vec()
+    };
     let orig_successors = block.successors.clone();
 
-    let cont_id = caller.blocks.len();
-    let callee_base = cont_id + 1;
-
-    caller.blocks.push(BasicBlock {
-        id: cont_id,
-        predecessors: Vec::new(),
-        successors: orig_successors,
-        instructions: after,
-    });
+    let (return_target, callee_base) = if tail_at_block_end {
+        (orig_successors[0], caller.blocks.len())
+    } else {
+        let cont_id = caller.blocks.len();
+        caller.blocks.push(BasicBlock {
+            id: cont_id,
+            predecessors: Vec::new(),
+            successors: orig_successors,
+            instructions: after,
+        });
+        (cont_id, cont_id + 1)
+    };
 
     let mut head = before;
     for ((param, arg), ty) in callee_param_regs.iter().zip(&args).zip(callee_param_types) {
@@ -201,7 +219,7 @@ pub fn inline_call(
                         op: WirOp::Goto { target: 0 },
                         env,
                     });
-                    successors = vec![cont_id];
+                    successors = vec![return_target];
                 }
                 WirOp::ReturnVoid => {
                     instructions.push(GraphInstr {
@@ -209,7 +227,7 @@ pub fn inline_call(
                         op: WirOp::Goto { target: 0 },
                         env,
                     });
-                    successors = vec![cont_id];
+                    successors = vec![return_target];
                 }
                 other => instructions.push(GraphInstr {
                     pc: 0,
@@ -755,5 +773,93 @@ mod tests {
                 ExecOutcome::Return(int(expected))
             );
         }
+    }
+
+    // cite: art inliner.cc#TryBuildAndInlineHelper
+    #[test]
+    fn inlines_end_of_block_tail_invoke_and_cold_throw_callee() {
+        let callee_wir = vec![
+            (
+                0,
+                WirOp::IfZero {
+                    a: 0,
+                    cmp: crate::dex3oat::wir::IfCmp::Ge,
+                    target: 2,
+                },
+            ),
+            (1, WirOp::Throw { reg: 0 }),
+            (
+                2,
+                WirOp::IntBinLit {
+                    dst: 0,
+                    src: 0,
+                    literal: 5,
+                    kind: crate::dex3oat::wir::IntBinKind::Add,
+                },
+            ),
+            (
+                3,
+                WirOp::Return {
+                    src: 0,
+                    ty: RegType::Int32,
+                },
+            ),
+        ];
+        let callee = build(&callee_wir, 1).expect("callee graph");
+
+        let caller_wir = vec![
+            (
+                0,
+                WirOp::IfZero {
+                    a: 0,
+                    cmp: crate::dex3oat::wir::IfCmp::Lt,
+                    target: 3,
+                },
+            ),
+            (
+                1,
+                WirOp::Invoke {
+                    kind: CallKind::AppDirect,
+                    dex_kind: crate::dex3oat::wir::InvokeKind::Static,
+                    method_index: 9,
+                    args: vec![0],
+                },
+            ),
+            (
+                2,
+                WirOp::MoveResult {
+                    dst: 0,
+                    ty: RegType::Int32,
+                },
+            ),
+            (
+                3,
+                WirOp::Return {
+                    src: 0,
+                    ty: RegType::Int32,
+                },
+            ),
+        ];
+        let mut caller = build(&caller_wir, 1).expect("caller graph");
+        annotate_environments(&mut caller, 1, declaring_class(1));
+        assert_eq!(caller.blocks[1].instructions.len(), 2);
+        inline_call(
+            &mut caller,
+            1,
+            0,
+            &callee,
+            9,
+            &declaring_class(9),
+            &[0],
+            &[RegType::Int32],
+        )
+        .expect("tail invoke inlines cleanly");
+
+        let mut frame = vec![int(0); caller.register_count as usize];
+        frame[0] = int(7);
+        assert_eq!(
+            execute(&caller, &mut frame, &mut Dex3oatHeap::default()),
+            ExecOutcome::Return(int(12))
+        );
     }
 }

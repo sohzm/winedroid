@@ -429,6 +429,15 @@ fn step_instruction(
                 successors: vec![branch_target(pc, offset)?],
             })
         }
+        // cite: art dex_instruction_list.h#GOTO_32
+        0x2a => {
+            let low = code_unit(instructions, pc + 1)? as u32;
+            let high = code_unit(instructions, pc + 2)? as u32;
+            let offset = (low | (high << 16)) as i32;
+            Some(Step {
+                successors: vec![branch_target(pc, offset)?],
+            })
+        }
         0x32..=0x37 => {
             if opcode <= 0x33 {
                 read_defined(line, a4)?;
@@ -866,5 +875,13 @@ mod tests {
     fn an_unmodeled_opcode_fails_verification() {
         let instructions = [0x003eu16];
         assert!(verify_method(&instructions, 1, &[RegType::Reference], &[], &StubTypes).is_none());
+    }
+
+    // cite: art dex_instruction_list.h#GOTO_32
+    #[test]
+    fn goto_32_verifies_target_register_state() {
+        let instructions = [0x5012u16, 0x002a, 0x0004, 0x0000, 0x0000, 0x000f];
+        let lines = verify_method(&instructions, 1, &[], &[], &StubTypes).expect("verify");
+        assert_eq!(line_at(&lines, 5)[0], RegType::Const32);
     }
 }

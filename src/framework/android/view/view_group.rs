@@ -330,7 +330,7 @@ fn on_descendant_invalidated(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_parent_on_descendant_invalidated(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -340,7 +340,7 @@ fn on_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_on_layout(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -349,7 +349,7 @@ fn generate_default_layout_params(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().generate_default_layout_params(),
+        call.vm().generate_default_layout_params(),
     )))
 }
 
@@ -358,7 +358,7 @@ fn check_layout_params(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_check_layout_params(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -368,7 +368,7 @@ fn request_focus(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .request_view_focus(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -378,7 +378,7 @@ fn clear_focus(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .clear_view_focus(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -402,18 +402,14 @@ fn set_on_hierarchy_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_hierarchy_change_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
 fn remove_all_views(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call
-            .program()
-            .view_group_remove_all_views(invocation)
-            .is_none()
-        {
+        if call.vm().view_group_remove_all_views(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -425,7 +421,7 @@ fn remove_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_remove_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -435,14 +431,14 @@ fn remove_view_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_remove_view_at(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
 fn add_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().view_group_add_view(invocation).is_none() {
+        if call.vm().view_group_add_view(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -454,7 +450,7 @@ fn add_view_with_layout_params(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_add_view_with_layout_params(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -464,7 +460,7 @@ fn add_view_at_index(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_add_view_at_index(invocation, false)
         .map(|()| DexExecutionResult::Void))
 }
@@ -476,7 +472,7 @@ fn add_view_at_index_with_params(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_add_view_at_index(invocation, true)
         .map(|()| DexExecutionResult::Void))
 }
@@ -486,7 +482,7 @@ fn add_view_in_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_add_view_in_layout(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -494,7 +490,7 @@ fn add_view_in_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
 fn get_child_count(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().view_group_child_count(inv))
+        .and_then(|inv| call.vm().view_group_child_count(inv))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -504,7 +500,7 @@ fn get_child_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_group_child_at(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -514,7 +510,7 @@ fn set_descendant_focusability(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &view_group_field("I", "descendantFocusability"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -524,7 +520,7 @@ fn get_descendant_focusability(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(
             invocation,
             &view_group_field("I", "descendantFocusability"),
@@ -538,7 +534,7 @@ fn set_clip_flag(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &clip_field(call.method().name.as_str()))
         .map(|()| DexExecutionResult::Void))
 }
@@ -548,18 +544,14 @@ fn get_clip_flag(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(invocation, &clip_field(call.method().name.as_str()), 1)
         .map(DexExecutionResult::Int))
 }
 
 fn request_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call
-            .program()
-            .write_view_layout_requested(invocation)
-            .is_none()
-        {
+        if call.vm().write_view_layout_requested(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -571,7 +563,7 @@ fn layout_params_init_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_group_layout_params_size(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -581,7 +573,7 @@ fn set_margins(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_group_margin_layout_params_margins(invocation)
         .map(|()| DexExecutionResult::Void))
 }

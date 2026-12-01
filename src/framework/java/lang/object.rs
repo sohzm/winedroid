@@ -1,6 +1,8 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::{java_core, java_primitives, reflection};
 use crate::error::Result;
+use crate::framework::java::lang::{
+    core_impl as java_core, primitives_impl as java_primitives, reflect_impl as reflection,
+};
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, FrameworkNewInstanceKind, MethodSpec, ACC_ABSTRACT,
     ACC_INTERFACE, ACC_PUBLIC,
@@ -225,7 +227,7 @@ fn object_clone(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .clone_array_object(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -252,7 +254,7 @@ fn object_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .object_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(std::rc::Rc::from(value)))))
 }
@@ -262,7 +264,7 @@ fn comparable_compare_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .comparable_compare_to(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -272,7 +274,7 @@ fn char_sequence_sub_sequence(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .char_sequence_sub_sequence(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -285,7 +287,7 @@ fn char_sequence_length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     let Some(receiver) = invocation.arguments.first() else {
         return Ok(None);
     };
-    let Some(text) = call.program().char_sequence_text(receiver) else {
+    let Some(text) = call.vm().char_sequence_text(receiver) else {
         return Ok(None);
     };
     Ok(i32::try_from(text.encode_utf16().count())
@@ -301,7 +303,7 @@ fn char_sequence_char_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
     let Some(receiver) = invocation.arguments.first() else {
         return Ok(None);
     };
-    let Some(text) = call.program().char_sequence_text(receiver) else {
+    let Some(text) = call.vm().char_sequence_text(receiver) else {
         return Ok(None);
     };
     let Some(DexValue::Int(index)) = invocation.arguments.get(1) else {
@@ -320,7 +322,7 @@ fn enum_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().initialize_enum(invocation).is_none() {
+    if call.vm().initialize_enum(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -330,7 +332,7 @@ fn enum_value_of(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().enum_value_of(invocation))
+    Ok(call.vm().enum_value_of(invocation))
 }
 
 fn enum_compare_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -338,7 +340,7 @@ fn enum_compare_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .enum_compare_to(&invocation.arguments)
         .map(DexExecutionResult::Int))
 }
@@ -348,7 +350,7 @@ fn enum_ordinal(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .enum_ordinal(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -358,7 +360,7 @@ fn enum_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .enum_name(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(std::rc::Rc::from(value)))))
 }

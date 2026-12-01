@@ -1,6 +1,9 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::{java_primitives, java_text, reflection};
 use crate::error::Result;
+use crate::framework::java::lang::{
+    primitives_impl as java_primitives, reflect_impl as reflection,
+};
+use crate::framework::java::text::impls as java_text;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, FrameworkFieldContext, MethodSpec, StaticFieldSpec,
     StaticFieldValue, ACC_FINAL, ACC_PUBLIC,
@@ -295,13 +298,13 @@ fn system_err(_ctx: &FrameworkFieldContext<'_>) -> Option<DexValue> {
 
 fn system_current_time_millis(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(DexValue::Long(
-        call.program().current_wall_clock_millis(),
+        call.vm().current_wall_clock_millis(),
     ))))
 }
 
 fn system_nano_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(DexValue::Long(
-        call.program().current_monotonic_time_nanos(),
+        call.vm().current_monotonic_time_nanos(),
     ))))
 }
 
@@ -316,7 +319,7 @@ fn system_arraycopy(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().system_arraycopy(invocation).is_none() {
+    if call.vm().system_arraycopy(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))

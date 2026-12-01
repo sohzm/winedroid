@@ -83,7 +83,7 @@ impl DexProgram {
             "()Landroidx/lifecycle/l;",
         ) {
             let invocation = invocation?;
-            return obfuscated_lifecycle_event_target_state(&invocation.arguments)
+            return legacy_r8_fields::lifecycle_event_target_state(&invocation.arguments)
                 .map(DexExecutionResult::Value);
         }
 
@@ -132,34 +132,40 @@ impl DexProgram {
 
         if method.class_descriptor == "Ls/e;" {
             if method.name == "iterator" && method.proto.descriptor_is("()Ljava/util/Iterator;") {
-                return Some(DexExecutionResult::Value(self.set_iterator(invocation)?));
+                return Some(DexExecutionResult::Value(
+                    self.fw().set_iterator(invocation)?,
+                ));
             }
             if method.name == "size" && method.proto.descriptor_is("()I") {
-                return Some(DexExecutionResult::Int(self.set_size(invocation)?));
+                return Some(DexExecutionResult::Int(self.fw().set_size(invocation)?));
             }
             if method.name == "isEmpty" && method.proto.descriptor_is("()Z") {
                 return Some(DexExecutionResult::Int(i32::from(
-                    self.set_size(invocation)? == 0,
+                    self.fw().set_size(invocation)? == 0,
                 )));
             }
             if method.name == "contains" && method.proto.descriptor_is("(Ljava/lang/Object;)Z") {
-                return Some(DexExecutionResult::Int(self.list_contains(invocation?)?));
+                return Some(DexExecutionResult::Int(
+                    self.fw().list_contains(invocation?)?,
+                ));
             }
             if method.name == "remove" && method.proto.descriptor_is("(Ljava/lang/Object;)Z") {
                 return Some(DexExecutionResult::Int(
-                    self.remove_collection_value(invocation?)?,
+                    self.fw().remove_collection_value(invocation?)?,
                 ));
             }
             if method.name == "clear" && method.proto.descriptor_is("()V") {
-                self.clear_list(invocation?)?;
+                self.fw().clear_list(invocation?)?;
                 return Some(DexExecutionResult::Void);
             }
             if method.name == "add" && method.proto.descriptor_is("(Ljava/lang/Object;)Z") {
-                return Some(DexExecutionResult::Int(self.add_set_value(invocation?)?));
+                return Some(DexExecutionResult::Int(
+                    self.fw().add_set_value(invocation?)?,
+                ));
             }
             if method.name == "addAll" && method.proto.descriptor_is("(Ljava/util/Collection;)Z") {
                 return Some(DexExecutionResult::Int(
-                    self.java_add_all_set_values(invocation?, 0).ok()?,
+                    self.fw().java_add_all_set_values(invocation?, 0).ok()?,
                 ));
             }
         }

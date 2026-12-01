@@ -1,4 +1,4 @@
-use crate::dex_interpreter::DexExecutionResult;
+use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::error::Result;
 use crate::framework::{FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_PUBLIC};
 
@@ -90,17 +90,28 @@ fn layout_params_init_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_group_layout_params_size(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
 fn add_rule(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    // cite: frameworks-base RelativeLayout.java#addRule
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .relative_layout_params_add_rule(invocation)
-        .map(|()| DexExecutionResult::Void))
+    if args.len() != 3 || !call.value_is_object_like(&args[0]) {
+        return Ok(None);
+    }
+    let DexValue::Int(verb) = args[1] else {
+        return Ok(None);
+    };
+    let DexValue::Int(subject) = args[2] else {
+        return Ok(None);
+    };
+    let key = call.value_identity_key(&args[0]);
+    call.view_mut()
+        .relative_layout_rules
+        .insert((key, verb), subject);
+    Ok(Some(DexExecutionResult::Void))
 }

@@ -1,17 +1,7 @@
 use std::rc::Rc;
 
 use crate::dex3oat::graph::{Environment, Graph};
-
-// cite: art stack_map.h#StackMap, InlineInfo
-// cite: art code_generator.cc#RecordPcInfo, EmitEnvironment
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ResumePoint {
-    pub method_index: u32,
-    pub declaring_class_descriptor: Option<Rc<str>>,
-    pub dex_pc: usize,
-    pub reg_base: u16,
-    pub reg_count: u16,
-}
+pub use crate::vm_abi::ResumePoint;
 
 impl From<&Environment> for ResumePoint {
     fn from(env: &Environment) -> Self {

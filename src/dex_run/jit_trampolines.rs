@@ -3,13 +3,16 @@ use super::*;
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
 pub(super) fn jit_dex3oat_graph_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("WINEDROID_DEX3OAT_GRAPH").is_some())
+    *ENABLED.get_or_init(|| std::env::var_os("WD_NO_JIT").is_none() && !jit_dex3oat_jit_enabled())
 }
 
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
 pub(super) fn jit_dex3oat_jit_enabled() -> bool {
     static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ENABLED.get_or_init(|| std::env::var_os("WINEDROID_DEX3OAT_JIT").is_some())
+    *ENABLED.get_or_init(|| {
+        std::env::var_os("WINEDROID_DEX3OAT_JIT").is_some()
+            && std::env::var_os("WINEDROID_DEX3OAT_GRAPH").is_none()
+    })
 }
 
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
@@ -44,11 +47,10 @@ pub(super) fn compute_dex_aot_checksum(dex_files: &[DexFile]) -> u64 {
 // cite: art oat_file_assistant.cc#OatFileAssistant
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
 pub(super) fn aot_cache_dir(
-    apk_path: Option<&Path>,
+    runtime_dir: Option<&Path>,
     app_data_dir: Option<&Path>,
 ) -> Option<PathBuf> {
-    if let Some(app_dir) = apk_path
-        .filter(|path| path.file_name().and_then(|name| name.to_str()) == Some("source.apk"))
+    if let Some(app_dir) = runtime_dir
         .and_then(Path::parent)
         .filter(|parent| !parent.as_os_str().is_empty())
     {
@@ -62,13 +64,11 @@ pub(super) fn aot_cache_dir(
 
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
 pub(super) struct JitInvokeCache {
-    pub(super) expected_layout: u32,
     pub(super) class_descriptor: Rc<str>,
     pub(super) resolved: Rc<ResolvedMethod>,
     pub(super) code: Rc<CachedCodeItem>,
-    pub(super) intrinsic: Option<MethodIntrinsic>,
-    pub(super) compiled: Option<crate::jit::CompiledObjectFn>,
-    pub(super) meta: Option<Rc<crate::jit::CompiledMeta>>,
+    pub(super) compiled: crate::jit::CompiledObjectFn,
+    pub(super) meta: Rc<crate::jit::CompiledMeta>,
     pub(super) register_count: u16,
     pub(super) first_param_reg: u16,
 }
@@ -94,6 +94,7 @@ pub(super) struct JitObjectEnv<'a, 'b> {
     pub(super) hard_error: Option<WinedroidError>,
     pub(super) direct_boxed_return: Option<DexInvocationResult>,
     pub(super) direct_stop_result: Option<(DexInvocationResult, u32)>,
+    pub(super) code: &'a DexCodeItem,
 }
 
 // cite: art quick_trampoline_entrypoints.cc#artQuickToInterpreterBridge
@@ -157,10 +158,7 @@ where
     };
     let program_ref: &DexProgram = unsafe { &*program };
     let cached = unsafe { &*(direct.callee_target as *const JitInvokeCache) };
-    let Some(meta) = cached.meta.as_deref() else {
-        direct.resume_pc = 0;
-        return 1;
-    };
+    let meta = &*cached.meta;
     let mut direct_frame = unsafe {
         DexFrame::from_direct_stack(
             direct.callee_tags,
@@ -194,6 +192,7 @@ where
         hard_error: None,
         direct_boxed_return: None,
         direct_stop_result: None,
+        code: &cached.code.code,
     };
     let status = f(&mut temp_env);
     let temp_invoked = temp_env.invoked;
@@ -252,13 +251,7 @@ pub(super) extern "C" fn jit_rt_direct_finish(
         return crate::jit::JIT_STATUS_DIRECT_ERROR;
     }
     let program_ref: &DexProgram = unsafe { &*program };
-    let Some(meta) = cached.meta.as_deref() else {
-        unsafe {
-            DexFrame::free_direct_boxed(direct.callee_boxed, cached.register_count);
-        }
-        direct.callee_boxed = std::ptr::null_mut();
-        return crate::jit::JIT_STATUS_DIRECT_ERROR;
-    };
+    let meta = &*cached.meta;
     let callee_frame = unsafe {
         let frame = DexFrame::from_direct_copy(
             direct.callee_tags,
@@ -522,8 +515,8 @@ pub(super) fn jit_seed_field_inline_cache(
     let mut cache = None;
     let _ = program
         .runtime
-        .borrow()
         .heap
+        .borrow()
         .instance_fields
         .object_field_cached(object_id, &signature, &mut cache);
     if cache.is_some() {
@@ -532,10 +525,28 @@ pub(super) fn jit_seed_field_inline_cache(
     cache
 }
 
+// cite: art profiling_info.h#InlineCache
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
 #[inline]
 pub(super) fn jit_update_field_cache(env: &JitObjectEnv, site: u32, layout: u32, slot: u16) {
-    jit_update_field_cache_u32(env, site, layout, u32::from(slot));
+    if let Some(cell) = env.field_caches.get(site as usize) {
+        let slot = u32::from(slot);
+        unsafe {
+            let entry = &mut *cell.get();
+            if entry.layout == layout || entry.layout == u32::MAX - 1 {
+                entry.layout = layout;
+                entry.slot = slot;
+            } else if entry.layout2 == layout || entry.layout2 == u32::MAX - 1 {
+                entry.layout2 = layout;
+                entry.slot2 = slot;
+            } else {
+                entry.layout2 = entry.layout;
+                entry.slot2 = entry.slot;
+                entry.layout = layout;
+                entry.slot = slot;
+            }
+        }
+    }
 }
 
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
@@ -543,7 +554,27 @@ pub(super) fn jit_update_field_cache(env: &JitObjectEnv, site: u32, layout: u32,
 pub(super) fn jit_update_field_cache_u32(env: &JitObjectEnv, site: u32, layout: u32, slot: u32) {
     if let Some(cell) = env.field_caches.get(site as usize) {
         unsafe {
-            *cell.get() = JitFieldCacheSlot { layout, slot };
+            *cell.get() = JitFieldCacheSlot {
+                layout,
+                slot,
+                layout2: u32::MAX - 1,
+                slot2: u32::MAX,
+            };
+        }
+    }
+}
+
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+#[inline]
+pub(super) fn jit_update_field_cache_u64(env: &JitObjectEnv, site: u32, tag: u32, value: u64) {
+    if let Some(cell) = env.field_caches.get(site as usize) {
+        unsafe {
+            *cell.get() = JitFieldCacheSlot {
+                layout: tag,
+                slot: value as u32,
+                layout2: u32::MAX - 1,
+                slot2: (value >> 32) as u32,
+            };
         }
     }
 }
@@ -564,9 +595,8 @@ pub(super) extern "C" fn jit_rt_iget_int(
             if let Some(object_id) = env.frame.read_object_id(obj_reg) {
                 if let Some((ic_layout, ic_slot)) = program.field_inline_cache(dex, field_index) {
                     let hit = {
-                        let runtime = program.runtime.borrow();
+                        let runtime = program.runtime.heap.borrow();
                         match runtime
-                            .heap
                             .instance_fields
                             .object_field_if_layout(object_id, ic_layout, ic_slot)
                         {
@@ -656,8 +686,8 @@ pub(super) extern "C" fn jit_rt_aget(
             env.frame.read_object_id(array as u16),
             usize::try_from(index_i32),
         ) {
-            let runtime = env.handler.program.runtime.borrow();
-            if let Some(entry) = runtime.heap.array_entries.get_by_id(array_id) {
+            let runtime = env.handler.program.runtime.heap.borrow();
+            if let Some(entry) = runtime.array_entries.get_by_id(array_id) {
                 match entry {
                     RuntimeArray::Int(values) => {
                         if let Some(&val) = values.get(idx) {
@@ -729,6 +759,19 @@ pub(super) extern "C" fn jit_rt_aget(
                                         }
                                     };
                                 }
+                                FIELD_TAG_STRING | FIELD_TAG_REFERENCE => {
+                                    drop(runtime);
+                                    return match env
+                                        .frame
+                                        .set_unboxed_tag_word(dst as u16, tag, word)
+                                    {
+                                        Ok(()) => 0,
+                                        Err(_) => {
+                                            env.resume_pc = Some(pc);
+                                            1
+                                        }
+                                    };
+                                }
                                 _ => {}
                             }
                         }
@@ -781,8 +824,8 @@ pub(super) extern "C" fn jit_rt_aget_wide(
                 .handler
                 .program
                 .runtime
-                .borrow()
                 .heap
+                .borrow()
                 .array_entries
                 .read_long_by_id(array_id, idx)
             {
@@ -866,24 +909,30 @@ pub(super) extern "C" fn jit_rt_iget_object(
             if let Some(object_id) = env.frame.read_object_id(obj_reg) {
                 if let Some((ic_layout, ic_slot)) = program.field_inline_cache(dex, field_index) {
                     let fast = {
-                        let runtime = program.runtime.borrow();
+                        let runtime = program.runtime.heap.borrow();
                         match runtime
-                            .heap
                             .instance_fields
                             .object_field_tag_word_if_layout(object_id, ic_layout, ic_slot)
                         {
-                            Some((FIELD_TAG_OBJECT, word)) => Some(Ok(Some(word))),
+                            Some((FIELD_TAG_OBJECT, word)) => {
+                                Some(Ok(Some((FIELD_TAG_OBJECT, word))))
+                            }
+                            Some((FIELD_TAG_STRING, word)) => {
+                                Some(Ok(Some((FIELD_TAG_STRING, word))))
+                            }
+                            Some((FIELD_TAG_REFERENCE, word)) => {
+                                Some(Ok(Some((FIELD_TAG_REFERENCE, word))))
+                            }
                             Some((FIELD_TAG_NULL, _)) => Some(Ok(None)),
                             _ => runtime
-                                .heap
                                 .instance_fields
                                 .object_field_if_layout(object_id, ic_layout, ic_slot)
                                 .map(Err),
                         }
                     };
                     match fast {
-                        Some(Ok(Some(word))) => {
-                            let _ = env.frame.set_object_id(dst_reg, word);
+                        Some(Ok(Some((tag, word)))) => {
+                            let _ = env.frame.set_unboxed_tag_word(dst_reg, tag, word);
                             jit_update_field_cache(env, site, ic_layout, ic_slot);
                             return 0;
                         }
@@ -967,8 +1016,8 @@ pub(super) extern "C" fn jit_rt_iput_field(
                     };
                     if program
                         .runtime
-                        .borrow_mut()
                         .heap
+                        .borrow_mut()
                         .instance_fields
                         .set_object_field_if_layout(object_id, ic_layout, ic_slot, value)
                     {
@@ -1049,8 +1098,8 @@ pub(super) fn jit_static_field_class_initialized(
     };
     program
         .runtime
-        .borrow()
         .vm
+        .borrow()
         .initialized_classes
         .contains(&field.class_descriptor)
 }
@@ -1081,6 +1130,26 @@ pub(super) fn jit_seed_static_final_cache(
         DexValue::Object(obj) if obj.id <= u64::from(u32::MAX) => {
             jit_update_field_cache_u32(env, site, u32::from(FIELD_TAG_OBJECT), obj.id as u32)
         }
+        DexValue::String(s) => {
+            let handle = dex_interpreter::intern_str(s);
+            if handle != 0 && handle <= u64::from(u32::MAX) {
+                jit_update_field_cache_u32(env, site, u32::from(FIELD_TAG_STRING), handle as u32);
+            }
+        }
+        DexValue::Reference(r) => {
+            let handle = dex_interpreter::intern_str(r);
+            if handle != 0 && handle <= u64::from(u32::MAX) {
+                jit_update_field_cache_u32(
+                    env,
+                    site,
+                    u32::from(FIELD_TAG_REFERENCE),
+                    handle as u32,
+                );
+            }
+        }
+        DexValue::Long(v) => {
+            jit_update_field_cache_u64(env, site, u32::from(FIELD_TAG_LONG), *v as u64)
+        }
         _ => {}
     }
 }
@@ -1099,8 +1168,7 @@ pub(super) extern "C" fn jit_rt_sget_int(
             env.handler.current_dex_file_index,
             field_index,
         ) {
-            env.resume_pc = Some(pc);
-            return 1;
+            env.invoked = 1;
         }
         let access = DexStaticFieldAccess {
             field_index,
@@ -1112,6 +1180,23 @@ pub(super) extern "C" fn jit_rt_sget_int(
             )) => {
                 jit_seed_static_final_cache(env, site, field_index, &value);
                 jit_store_value(env, dst, value, pc)
+            }
+            Ok(DexStaticFieldReadResult::Throw(exception)) => {
+                env.invoked = 1;
+                env.stop_result = Some(DexInvocationResult::Throw(exception));
+                env.stop_pc = pc;
+                3
+            }
+            Ok(DexStaticFieldReadResult::Parked(execution)) => {
+                env.invoked = 1;
+                env.stop_result = Some(DexInvocationResult::Parked(execution));
+                env.stop_pc = pc;
+                3
+            }
+            Err(error) => {
+                env.invoked = 1;
+                env.hard_error = Some(error);
+                3
             }
             _ => {
                 env.resume_pc = Some(pc);
@@ -1135,8 +1220,7 @@ pub(super) extern "C" fn jit_rt_sget_object(
             env.handler.current_dex_file_index,
             field_index,
         ) {
-            env.resume_pc = Some(pc);
-            return 1;
+            env.invoked = 1;
         }
         let access = DexStaticFieldAccess {
             field_index,
@@ -1147,11 +1231,22 @@ pub(super) extern "C" fn jit_rt_sget_object(
                 jit_seed_static_final_cache(env, site, field_index, &value);
                 jit_store_value(env, dst, value, pc)
             }
-            Ok(DexStaticFieldReadResult::Throw(_))
-            | Ok(DexStaticFieldReadResult::Parked(_))
-            | Err(_) => {
-                env.resume_pc = Some(pc);
-                1
+            Ok(DexStaticFieldReadResult::Throw(exception)) => {
+                env.invoked = 1;
+                env.stop_result = Some(DexInvocationResult::Throw(exception));
+                env.stop_pc = pc;
+                3
+            }
+            Ok(DexStaticFieldReadResult::Parked(execution)) => {
+                env.invoked = 1;
+                env.stop_result = Some(DexInvocationResult::Parked(execution));
+                env.stop_pc = pc;
+                3
+            }
+            Err(error) => {
+                env.invoked = 1;
+                env.hard_error = Some(error);
+                3
             }
         }
     })
@@ -1164,6 +1259,7 @@ pub(super) extern "C" fn jit_rt_sget_long(
     dst: u32,
     field_index: u32,
     pc: u32,
+    site: u32,
 ) -> i32 {
     with_jit_env(env, |env| {
         if !jit_static_field_class_initialized(
@@ -1171,16 +1267,16 @@ pub(super) extern "C" fn jit_rt_sget_long(
             env.handler.current_dex_file_index,
             field_index,
         ) {
-            env.resume_pc = Some(pc);
-            return 1;
+            env.invoked = 1;
         }
         let access = DexStaticFieldAccess {
             field_index,
             destination_register: dst as u16,
         };
         match env.handler.read_static_field(access) {
-            Ok(DexStaticFieldReadResult::Value(DexValue::Long(value))) => {
-                match env.frame.set_long_pair(dst as u16, value) {
+            Ok(DexStaticFieldReadResult::Value(value @ DexValue::Long(long_value))) => {
+                jit_seed_static_final_cache(env, site, field_index, &value);
+                match env.frame.set_long_pair(dst as u16, long_value) {
                     Ok(()) => 0,
                     Err(_) => {
                         env.resume_pc = Some(pc);
@@ -1188,7 +1284,183 @@ pub(super) extern "C" fn jit_rt_sget_long(
                     }
                 }
             }
+            Ok(DexStaticFieldReadResult::Throw(exception)) => {
+                env.invoked = 1;
+                env.stop_result = Some(DexInvocationResult::Throw(exception));
+                env.stop_pc = pc;
+                3
+            }
+            Ok(DexStaticFieldReadResult::Parked(execution)) => {
+                env.invoked = 1;
+                env.stop_result = Some(DexInvocationResult::Parked(execution));
+                env.stop_pc = pc;
+                3
+            }
+            Err(error) => {
+                env.invoked = 1;
+                env.hard_error = Some(error);
+                3
+            }
             _ => {
+                env.resume_pc = Some(pc);
+                1
+            }
+        }
+    })
+}
+
+// cite: art interpreter_switch_impl-inl.h#SPUT
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_sput_field(
+    env: *mut std::ffi::c_void,
+    val: u32,
+    field_index: u32,
+    pc: u32,
+) -> i32 {
+    with_jit_env(env, |env| {
+        let Some(value) = jit_frame_value(env, val, pc) else {
+            return 1;
+        };
+        env.invoked = 1;
+        let write = DexStaticFieldWrite {
+            field_index,
+            value_register: val as u16,
+            value,
+        };
+        match env.handler.write_static_field(write) {
+            Ok(DexStaticFieldWriteResult::Complete) => 0,
+            Ok(DexStaticFieldWriteResult::Throw(exception)) => {
+                env.stop_result = Some(DexInvocationResult::Throw(exception));
+                env.stop_pc = pc;
+                3
+            }
+            Ok(DexStaticFieldWriteResult::Parked(execution)) => {
+                env.stop_result = Some(DexInvocationResult::Parked(execution));
+                env.stop_pc = pc;
+                3
+            }
+            Err(error) => {
+                env.hard_error = Some(error);
+                3
+            }
+        }
+    })
+}
+
+// cite: art interpreter_switch_impl-inl.h#REM_FLOAT
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_frem(a: f32, b: f32) -> f32 {
+    a % b
+}
+
+// cite: art interpreter_switch_impl-inl.h#REM_DOUBLE
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_drem(a: f64, b: f64) -> f64 {
+    a % b
+}
+
+// cite: art interpreter_switch_impl-inl.h#FILLED_NEW_ARRAY, FILLED_NEW_ARRAY_RANGE
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_filled_new_array(
+    env: *mut std::ffi::c_void,
+    pc: u32,
+    packed_result: u32,
+) -> i32 {
+    with_jit_env(env, |env| {
+        let Ok(array) =
+            dex_interpreter::read_filled_new_array_at_pc(env.code, env.frame, pc as usize)
+        else {
+            env.resume_pc = Some(pc);
+            return 1;
+        };
+        env.invoked = 1;
+        let outcome = env
+            .handler
+            .allocate_filled_array(array)
+            .map(DexInvocationResult::Value);
+        jit_apply_invoke_result(env, packed_result, pc, outcome)
+    })
+}
+
+// cite: libcore Enum.java#ordinal
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_enum_ordinal(env: *mut std::ffi::c_void, obj: u32, pc: u32) -> i64 {
+    i64::from(with_jit_env(env, |env| {
+        let Ok(value) = env.frame.read_value(obj as u16) else {
+            env.resume_pc = Some(pc);
+            return -1;
+        };
+        match env.handler.program.enum_ordinal_value(&value) {
+            Some(ord) if ord >= 0 => ord,
+            _ => {
+                env.resume_pc = Some(pc);
+                -1
+            }
+        }
+    }))
+}
+
+// cite: libcore Enum.java#compareTo
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_enum_compare_to(
+    env: *mut std::ffi::c_void,
+    dst: u32,
+    a: u32,
+    b: u32,
+    pc: u32,
+) -> i32 {
+    with_jit_env(env, |env| {
+        let (Ok(va), Ok(vb)) = (
+            env.frame.read_value(a as u16),
+            env.frame.read_value(b as u16),
+        ) else {
+            env.resume_pc = Some(pc);
+            return 1;
+        };
+        let args = [va, vb];
+        match env.handler.program.enum_compare_to(&args) {
+            Some(diff) => jit_store_value(env, dst, DexValue::Int(diff), pc),
+            None => {
+                env.resume_pc = Some(pc);
+                1
+            }
+        }
+    })
+}
+
+// cite: art interpreter_switch_impl-inl.h#IF_EQ, IF_NE
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_values_eq(
+    env: *mut std::ffi::c_void,
+    a: u32,
+    b: u32,
+    pc: u32,
+) -> i32 {
+    with_jit_env(env, |env| {
+        let (Ok(va), Ok(vb)) = (
+            env.frame.read_value(a as u16),
+            env.frame.read_value(b as u16),
+        ) else {
+            env.resume_pc = Some(pc);
+            return -1;
+        };
+        i32::from(va == vb)
+    })
+}
+
+// cite: art interpreter_switch_impl-inl.h#FILL_ARRAY_DATA
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) extern "C" fn jit_rt_fill_array_data(
+    env: *mut std::ffi::c_void,
+    _array: u32,
+    pc: u32,
+) -> i32 {
+    with_jit_env(env, |env| {
+        env.invoked = 1;
+        match dex_interpreter::fill_array_data_at_pc(env.code, env.frame, pc as usize, env.handler)
+        {
+            Ok(()) => 0,
+            Err(_) => {
                 env.resume_pc = Some(pc);
                 1
             }
@@ -1212,14 +1484,14 @@ pub(super) extern "C" fn jit_rt_instance_of(
                 let dex = env.handler.current_dex_file_index;
                 let program = env.handler.program;
                 if let Ok(target_desc) = program.type_descriptor_value(dex, type_index) {
-                    if reference_descriptor(&target_desc) == Some(target_desc.as_str()) {
+                    if reference_descriptor(&target_desc) == Some(target_desc.as_ref()) {
                         let matched =
                             i32::from(program.descriptor_matches_type(src_desc, &target_desc));
                         if let Some(object_id) = env.frame.read_object_id(src_reg) {
                             if let Some(layout) = program
                                 .runtime
-                                .borrow()
                                 .heap
+                                .borrow()
                                 .instance_fields
                                 .object_layout(object_id)
                             {
@@ -1254,8 +1526,8 @@ pub(super) extern "C" fn jit_rt_instance_of(
                             .handler
                             .program
                             .runtime
-                            .borrow()
                             .heap
+                            .borrow()
                             .instance_fields
                             .object_layout(object_id)
                         {
@@ -1303,9 +1575,8 @@ pub(super) extern "C" fn jit_rt_iget_long(
             if let Some(object_id) = env.frame.read_object_id(obj_reg) {
                 if let Some((ic_layout, ic_slot)) = program.field_inline_cache(dex, field_index) {
                     let hit = {
-                        let runtime = program.runtime.borrow();
+                        let runtime = program.runtime.heap.borrow();
                         match runtime
-                            .heap
                             .instance_fields
                             .object_field_if_layout(object_id, ic_layout, ic_slot)
                         {
@@ -1385,8 +1656,8 @@ pub(super) extern "C" fn jit_rt_array_length(
                 .handler
                 .program
                 .runtime
-                .borrow()
                 .heap
+                .borrow()
                 .array_entries
                 .len_by_id(array_id)
                 .and_then(|len| i32::try_from(len).ok())
@@ -1446,8 +1717,8 @@ pub(super) extern "C" fn jit_rt_aput(
                     .handler
                     .program
                     .runtime
-                    .borrow_mut()
                     .heap
+                    .borrow_mut()
                     .array_entries
                     .set_int_by_id(array_id, idx, int_val)
                 {
@@ -1459,8 +1730,8 @@ pub(super) extern "C" fn jit_rt_aput(
                     .handler
                     .program
                     .runtime
-                    .borrow_mut()
                     .heap
+                    .borrow_mut()
                     .array_entries
                     .set_long_by_id(array_id, idx, long_val)
                 {
@@ -1472,8 +1743,8 @@ pub(super) extern "C" fn jit_rt_aput(
                     .handler
                     .program
                     .runtime
-                    .borrow_mut()
                     .heap
+                    .borrow_mut()
                     .array_entries
                     .set_object_id_by_id(array_id, idx, obj_id)
                 {
@@ -1485,8 +1756,8 @@ pub(super) extern "C" fn jit_rt_aput(
                     .handler
                     .program
                     .runtime
-                    .borrow_mut()
                     .heap
+                    .borrow_mut()
                     .array_entries
                     .set_null_by_id(array_id, idx)
                 {
@@ -1498,8 +1769,8 @@ pub(super) extern "C" fn jit_rt_aput(
                     .handler
                     .program
                     .runtime
-                    .borrow_mut()
                     .heap
+                    .borrow_mut()
                     .array_entries
                     .set_value_by_id(array_id, idx, value)
                 {
@@ -1552,14 +1823,14 @@ pub(super) extern "C" fn jit_rt_check_cast(
                 let dex = env.handler.current_dex_file_index;
                 let program = env.handler.program;
                 if let Ok(target_desc) = program.type_descriptor_value(dex, type_index) {
-                    if reference_descriptor(&target_desc) == Some(target_desc.as_str())
+                    if reference_descriptor(&target_desc) == Some(target_desc.as_ref())
                         && program.descriptor_matches_type(src_desc, &target_desc)
                     {
                         if let Some(object_id) = env.frame.read_object_id(register) {
                             if let Some(layout) = program
                                 .runtime
-                                .borrow()
                                 .heap
+                                .borrow()
                                 .instance_fields
                                 .object_layout(object_id)
                             {
@@ -1587,8 +1858,8 @@ pub(super) extern "C" fn jit_rt_check_cast(
                             .handler
                             .program
                             .runtime
-                            .borrow()
                             .heap
+                            .borrow()
                             .instance_fields
                             .object_layout(object_id)
                         {
@@ -1713,6 +1984,119 @@ pub(super) fn jit_apply_invoke_result(
     }
 }
 
+// cite: art profiling_info.cc#GetInlineCache
+// cite: art inliner.cc#TryInlineMonomorphicCall
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
+pub(super) fn pre_seed_invoke_caches_from_profile(
+    program: &DexProgram,
+    dex_file_index: usize,
+    meta: &crate::jit::CompiledMeta,
+) {
+    let slots = &meta.invoke_caches;
+    let targets = &meta.invoke_targets;
+    for (site_idx, invoke) in meta.invokes.iter().enumerate() {
+        if !matches!(
+            invoke.kind,
+            DexInvokeKind::Virtual | DexInvokeKind::Interface
+        ) {
+            continue;
+        }
+        let Some(slot_cell) = slots.get(site_idx) else {
+            continue;
+        };
+        let Some(target_cell) = targets.get(site_idx) else {
+            continue;
+        };
+        if unsafe { (*slot_cell.get()).entries[0].expected_layout != INVOKE_CACHE_EMPTY } {
+            continue;
+        }
+        let method_key = method_cache_key(dex_file_index, invoke.method_index);
+        let (receiver, resolved) = {
+            let caches = program.caches.borrow();
+            let Some(receiver) =
+                caches
+                    .profile
+                    .monomorphic((dex_file_index, invoke.method_index, 0))
+            else {
+                continue;
+            };
+            let Some(resolved) = caches
+                .virtual_resolved_methods
+                .get(&method_key)
+                .and_then(|by_recv| by_recv.get(receiver))
+                .cloned()
+            else {
+                continue;
+            };
+            (receiver.to_owned(), resolved)
+        };
+        if resolved.encoded_method.code_offset == 0 || resolved.has_host_observer {
+            continue;
+        }
+        let Ok(code) = program.code_item(&resolved) else {
+            continue;
+        };
+        if code.jit_state.get() != JIT_STATE_COMPILED_OBJ
+            || code.ins_size as usize != invoke.argument_registers.len()
+        {
+            continue;
+        }
+        let Some(first_param_reg) = code.registers_size.checked_sub(code.ins_size) else {
+            continue;
+        };
+        let Some((compiled, callee_meta)) = code
+            .jit_obj
+            .borrow()
+            .as_ref()
+            .map(|(compiled, meta)| (*compiled, Rc::clone(meta)))
+        else {
+            continue;
+        };
+        let register_count = callee_meta.register_count.max(code.registers_size);
+        let direct_safe = if register_count <= crate::jit::DIRECT_CALL_MAX_REGS
+            && invoke.argument_registers.len() <= DIRECT_INVOKE_MAX_ARGS
+        {
+            callee_meta.direct_safe
+        } else {
+            0
+        };
+        let layout = program
+            .runtime
+            .heap
+            .borrow_mut()
+            .instance_fields
+            .layout_index_for_class(&receiver);
+        let callee_field_caches = callee_meta.field_caches_ptr();
+        let callee_invoke_caches = callee_meta.invoke_caches_ptr();
+        let entry = compiled.entry_ptr();
+        let class_descriptor: Rc<str> = Rc::from(resolved.class_descriptor.as_str());
+        let boxed = Box::new(JitInvokeCache {
+            class_descriptor,
+            resolved,
+            code,
+            compiled,
+            meta: callee_meta,
+            register_count,
+            first_param_reg,
+        });
+        let target_ptr = (&*boxed as *const JitInvokeCache) as *const std::ffi::c_void;
+        unsafe {
+            (*target_cell.get())[0] = Some(boxed);
+            (*slot_cell.get()).entries[0] = JitInvokeCacheTarget {
+                expected_layout: layout,
+                register_count,
+                first_param_reg,
+                direct_safe,
+                _pad: [0; 7],
+                entry,
+                callee_field_caches,
+                callee_invoke_caches,
+                target: target_ptr,
+            };
+        }
+    }
+}
+
 #[cfg(all(feature = "jit", not(target_family = "wasm")))]
 pub(super) fn jit_seed_invoke_cache(
     env: &JitObjectEnv,
@@ -1731,10 +2115,16 @@ pub(super) fn jit_seed_invoke_cache(
     let dex = env.handler.current_dex_file_index;
     let method_key = method_cache_key(dex, invoke.method_index);
     let current_slot = unsafe { *slot_cell.get() };
+    let primary_layout = current_slot.entries[0].expected_layout;
     if matches!(
-        current_slot.expected_layout,
-        INVOKE_CACHE_NOOP_VOID | INVOKE_CACHE_NULL_ASSERT | INVOKE_CACHE_FAST_BUILTIN
+        primary_layout,
+        INVOKE_CACHE_NOOP_VOID | INVOKE_CACHE_NULL_ASSERT
     ) {
+        return;
+    }
+    if primary_layout == INVOKE_CACHE_FAST_BUILTIN
+        && matches!(invoke.kind, DexInvokeKind::Static | DexInvokeKind::Direct)
+    {
         return;
     }
 
@@ -1745,19 +2135,15 @@ pub(super) fn jit_seed_invoke_cache(
             }
             let caches = program.caches.borrow();
             if let Some(Some(arg_index)) = caches.null_assert_args.get(&method_key).copied() {
-                if let Ok(arg_index) = u16::try_from(arg_index) {
-                    unsafe {
-                        *slot_cell.get() = JitInvokeCacheSlot {
-                            expected_layout: INVOKE_CACHE_NULL_ASSERT,
-                            register_count: 0,
-                            first_param_reg: arg_index,
-                            direct_safe: 0,
-                            entry: std::ptr::null(),
-                            callee_field_caches: std::ptr::null(),
-                            callee_invoke_caches: std::ptr::null(),
-                            target: std::ptr::null(),
-                            ..current_slot
-                        };
+                if arg_index < DIRECT_INVOKE_MAX_ARGS {
+                    if let Ok(arg_index) = u16::try_from(arg_index) {
+                        unsafe {
+                            (*slot_cell.get()).entries[0] = JitInvokeCacheTarget {
+                                expected_layout: INVOKE_CACHE_NULL_ASSERT,
+                                first_param_reg: arg_index,
+                                ..JitInvokeCacheTarget::empty()
+                            };
+                        }
                     }
                 }
                 return;
@@ -1769,31 +2155,24 @@ pub(super) fn jit_seed_invoke_cache(
         }
         DexInvokeKind::Virtual | DexInvokeKind::Interface => {
             let (Some(receiver), Some(layout)) = (receiver_descriptor, receiver_layout) else {
-                if unsafe { (*target_cell.get())[0].is_none() } {
+                if primary_layout == INVOKE_CACHE_EMPTY
+                    && unsafe { (*target_cell.get())[0].is_none() }
+                {
                     if let Ok(cached_fast) =
                         program.fast_builtin_for_method(dex, invoke.method_index)
                     {
                         match cached_fast {
                             fast_builtins::CachedFastBuiltin::NoopVoid => unsafe {
-                                *slot_cell.get() = JitInvokeCacheSlot {
+                                (*slot_cell.get()).entries[0] = JitInvokeCacheTarget {
                                     expected_layout: INVOKE_CACHE_NOOP_VOID,
-                                    direct_safe: 0,
-                                    entry: std::ptr::null(),
-                                    callee_field_caches: std::ptr::null(),
-                                    callee_invoke_caches: std::ptr::null(),
-                                    target: std::ptr::null(),
-                                    ..current_slot
+                                    ..JitInvokeCacheTarget::empty()
                                 };
                             },
                             fast_builtins::CachedFastBuiltin::Func(func) => unsafe {
-                                *slot_cell.get() = JitInvokeCacheSlot {
+                                (*slot_cell.get()).entries[0] = JitInvokeCacheTarget {
                                     expected_layout: INVOKE_CACHE_FAST_BUILTIN,
-                                    direct_safe: 0,
-                                    entry: std::ptr::null(),
-                                    callee_field_caches: std::ptr::null(),
-                                    callee_invoke_caches: std::ptr::null(),
                                     target: func as *const std::ffi::c_void,
-                                    ..current_slot
+                                    ..JitInvokeCacheTarget::empty()
                                 };
                             },
                             fast_builtins::CachedFastBuiltin::None => {}
@@ -1806,7 +2185,7 @@ pub(super) fn jit_seed_invoke_cache(
             if targets[0].is_some() && targets[1].is_some() {
                 return;
             }
-            if current_slot.expected_layout == layout {
+            if primary_layout == layout || current_slot.entries[1].expected_layout == layout {
                 return;
             }
             (
@@ -1820,32 +2199,36 @@ pub(super) fn jit_seed_invoke_cache(
                 layout,
             )
         }
-        DexInvokeKind::Super => (None, INVOKE_CACHE_EMPTY),
+        DexInvokeKind::Super => {
+            if unsafe { (*target_cell.get())[0].is_some() } {
+                return;
+            }
+            (
+                program
+                    .caches
+                    .borrow()
+                    .super_resolved_methods
+                    .get(&method_key)
+                    .cloned(),
+                INVOKE_CACHE_DIRECT,
+            )
+        }
     };
     let Some(resolved) = resolved else {
-        if unsafe { (*target_cell.get())[0].is_none() } {
+        if primary_layout == INVOKE_CACHE_EMPTY && unsafe { (*target_cell.get())[0].is_none() } {
             if let Ok(cached_fast) = program.fast_builtin_for_method(dex, invoke.method_index) {
                 match cached_fast {
                     fast_builtins::CachedFastBuiltin::NoopVoid => unsafe {
-                        *slot_cell.get() = JitInvokeCacheSlot {
+                        (*slot_cell.get()).entries[0] = JitInvokeCacheTarget {
                             expected_layout: INVOKE_CACHE_NOOP_VOID,
-                            direct_safe: 0,
-                            entry: std::ptr::null(),
-                            callee_field_caches: std::ptr::null(),
-                            callee_invoke_caches: std::ptr::null(),
-                            target: std::ptr::null(),
-                            ..current_slot
+                            ..JitInvokeCacheTarget::empty()
                         };
                     },
                     fast_builtins::CachedFastBuiltin::Func(func) => unsafe {
-                        *slot_cell.get() = JitInvokeCacheSlot {
+                        (*slot_cell.get()).entries[0] = JitInvokeCacheTarget {
                             expected_layout: INVOKE_CACHE_FAST_BUILTIN,
-                            direct_safe: 0,
-                            entry: std::ptr::null(),
-                            callee_field_caches: std::ptr::null(),
-                            callee_invoke_caches: std::ptr::null(),
                             target: func as *const std::ffi::c_void,
-                            ..current_slot
+                            ..JitInvokeCacheTarget::empty()
                         };
                     },
                     fast_builtins::CachedFastBuiltin::None => {}
@@ -1854,108 +2237,70 @@ pub(super) fn jit_seed_invoke_cache(
         }
         return;
     };
-    if resolved.encoded_method.code_offset == 0
-        || is_menu_inflater_inflate_method(&resolved.method)
-        || records_content_view_method(&resolved.method)
-    {
+    if resolved.encoded_method.code_offset == 0 || resolved.has_host_observer {
         return;
     }
-    let intrinsic = match program.method_intrinsic(&resolved) {
-        Ok(intrinsic) => intrinsic,
-        Err(_) => return,
-    };
     let Ok(code) = program.code_item(&resolved) else {
         return;
     };
-    let (
-        compiled,
-        meta,
-        entry,
-        callee_field_caches,
-        callee_invoke_caches,
-        register_count,
-        first_param_reg,
-        direct_safe,
-    ) = if intrinsic.is_some() {
-        (
-            None,
-            None,
-            std::ptr::null(),
-            std::ptr::null(),
-            std::ptr::null(),
-            0u16,
-            0u16,
-            0u8,
-        )
-    } else {
-        if code.jit_state.get() != JIT_STATE_COMPILED_OBJ {
-            return;
-        }
-        let Some((compiled, meta)) = code
-            .jit_obj
-            .borrow()
-            .as_ref()
-            .map(|(compiled, meta)| (*compiled, Rc::clone(meta)))
-        else {
-            return;
-        };
-        if code.ins_size as usize != invoke.argument_registers.len() {
-            return;
-        }
-        let Some(first_param_reg) = code.registers_size.checked_sub(code.ins_size) else {
-            return;
-        };
-        let register_count = meta.register_count.max(code.registers_size);
-        let callee_field_caches = meta.field_caches_ptr();
-        let callee_invoke_caches = meta.invoke_caches_ptr();
-        let direct_safe = if register_count <= crate::jit::DIRECT_CALL_MAX_REGS
-            && invoke.argument_registers.len() <= DIRECT_INVOKE_MAX_ARGS
-        {
-            meta.direct_safe
-        } else {
-            0
-        };
-        (
-            Some(compiled),
-            Some(meta),
-            compiled.entry_ptr(),
-            callee_field_caches,
-            callee_invoke_caches,
-            register_count,
-            first_param_reg,
-            direct_safe,
-        )
+    if code.jit_state.get() != JIT_STATE_COMPILED_OBJ {
+        return;
+    }
+    let Some((compiled, meta)) = code
+        .jit_obj
+        .borrow()
+        .as_ref()
+        .map(|(compiled, meta)| (*compiled, Rc::clone(meta)))
+    else {
+        return;
     };
+    if code.ins_size as usize != invoke.argument_registers.len() {
+        return;
+    }
+    let Some(first_param_reg) = code.registers_size.checked_sub(code.ins_size) else {
+        return;
+    };
+    let register_count = meta.register_count.max(code.registers_size);
+    let callee_field_caches = meta.field_caches_ptr();
+    let callee_invoke_caches = meta.invoke_caches_ptr();
+    let direct_safe = if register_count <= crate::jit::DIRECT_CALL_MAX_REGS
+        && invoke.argument_registers.len() <= DIRECT_INVOKE_MAX_ARGS
+    {
+        meta.direct_safe
+    } else {
+        0
+    };
+    let entry = compiled.entry_ptr();
     let class_descriptor: Rc<str> = Rc::from(resolved.class_descriptor.as_str());
     let boxed = Box::new(JitInvokeCache {
-        expected_layout,
         class_descriptor,
         resolved,
         code,
-        intrinsic,
         compiled,
         meta,
         register_count,
         first_param_reg,
     });
     let target_ptr = (&*boxed as *const JitInvokeCache) as *const std::ffi::c_void;
+    let cache_entry = JitInvokeCacheTarget {
+        expected_layout,
+        register_count,
+        first_param_reg,
+        direct_safe,
+        _pad: [0; 7],
+        entry,
+        callee_field_caches,
+        callee_invoke_caches,
+        target: target_ptr,
+    };
     unsafe {
         let targets = &mut *target_cell.get();
         if targets[0].is_none() {
             targets[0] = Some(boxed);
-            *slot_cell.get() = JitInvokeCacheSlot {
-                expected_layout,
-                register_count,
-                first_param_reg,
-                direct_safe,
-                entry,
-                callee_field_caches,
-                callee_invoke_caches,
-                target: target_ptr,
-                ..current_slot
-            };
+            (*slot_cell.get()).entries[0] = cache_entry;
         } else if targets[1].is_none() && expected_layout != INVOKE_CACHE_DIRECT {
             targets[1] = Some(boxed);
+            (*slot_cell.get()).entries[1] = cache_entry;
         }
     }
 }
@@ -1991,7 +2336,8 @@ pub(super) extern "C" fn jit_rt_invoke(
             let program = env.handler.program;
             if let Some(cell) = env.invoke_caches.get(site_idx) {
                 let slot = unsafe { *cell.get() };
-                match slot.expected_layout {
+                let primary = slot.entries[0];
+                match primary.expected_layout {
                     INVOKE_CACHE_NOOP_VOID => {
                         env.last_result = None;
                         return 0;
@@ -1999,7 +2345,7 @@ pub(super) extern "C" fn jit_rt_invoke(
                     INVOKE_CACHE_NULL_ASSERT => {
                         if let Some(&arg_reg) = invoke
                             .argument_registers
-                            .get(usize::from(slot.first_param_reg))
+                            .get(usize::from(primary.first_param_reg))
                         {
                             if env.frame.is_non_null_reference(arg_reg) {
                                 env.last_result = None;
@@ -2008,9 +2354,9 @@ pub(super) extern "C" fn jit_rt_invoke(
                         }
                     }
                     INVOKE_CACHE_FAST_BUILTIN => {
-                        if !slot.target.is_null() {
+                        if !primary.target.is_null() {
                             let func: fast_builtins::FastFrameBuiltinFn =
-                                unsafe { std::mem::transmute(slot.target) };
+                                unsafe { std::mem::transmute(primary.target) };
                             match func(
                                 env.handler,
                                 env.frame,
@@ -2039,10 +2385,10 @@ pub(super) extern "C" fn jit_rt_invoke(
                     }
                     INVOKE_CACHE_EMPTY => {}
                     _ => {
-                        let cached_hit = if slot.target.is_null() {
+                        let cached_hit = if primary.target.is_null() {
                             None
-                        } else if slot.expected_layout == INVOKE_CACHE_DIRECT {
-                            Some(unsafe { &*(slot.target as *const JitInvokeCache) })
+                        } else if primary.expected_layout == INVOKE_CACHE_DIRECT {
+                            Some(unsafe { &*(primary.target as *const JitInvokeCache) })
                         } else {
                             invoke.argument_registers.first().and_then(|&arg0| {
                                 let obj_id = env.frame.read_registered_object_id(arg0)? as usize;
@@ -2052,51 +2398,25 @@ pub(super) extern "C" fn jit_rt_invoke(
                                 }
                                 let actual_layout =
                                     unsafe { (*view.objects_ptr.add(obj_id)).layout };
-                                if actual_layout == slot.expected_layout {
+                                if actual_layout == primary.expected_layout {
                                     return Some(unsafe {
-                                        &*(slot.target as *const JitInvokeCache)
+                                        &*(primary.target as *const JitInvokeCache)
                                     });
                                 }
-                                let target_cell = env.invoke_targets.get(site_idx)?;
-                                let second = unsafe { (*target_cell.get())[1].as_ref()? };
-                                let second = second.downcast_ref::<JitInvokeCache>()?;
-                                (second.expected_layout == actual_layout).then_some(second)
+                                let secondary = slot.entries[1];
+                                if actual_layout == secondary.expected_layout
+                                    && !secondary.target.is_null()
+                                {
+                                    return Some(unsafe {
+                                        &*(secondary.target as *const JitInvokeCache)
+                                    });
+                                }
+                                None
                             })
                         };
                         if let Some(cached) = cached_hit {
-                            if let Some(intrinsic) = cached.intrinsic {
-                                let frame_invocation = DexInvocationFrame::new(
-                                    invoke.kind,
-                                    invoke.range,
-                                    invoke.method_index,
-                                    invoke.argument_registers.clone(),
-                                    env.frame,
-                                );
-                                match env.handler.invoke_resolved_intrinsic_from_frame(
-                                    &cached.resolved,
-                                    intrinsic,
-                                    &frame_invocation,
-                                ) {
-                                    Ok(Some(res)) => {
-                                        return jit_apply_invoke_result(
-                                            env,
-                                            packed_result,
-                                            pc,
-                                            Ok(res),
-                                        );
-                                    }
-                                    Ok(None) => {}
-                                    Err(err) => {
-                                        return jit_apply_invoke_result(
-                                            env,
-                                            packed_result,
-                                            pc,
-                                            Err(err),
-                                        );
-                                    }
-                                }
-                            } else if let (Some(compiled), Some(meta)) =
-                                (cached.compiled, cached.meta.as_ref())
+                            let compiled = cached.compiled;
+                            let meta = &cached.meta;
                             {
                                 if let Ok(mut callee_frame) = DexFrame::new_zeroed_from_registers(
                                     cached.first_param_reg,
@@ -2135,6 +2455,7 @@ pub(super) extern "C" fn jit_rt_invoke(
                                         hard_error: None,
                                         direct_boxed_return: None,
                                         direct_stop_result: None,
+                                        code: &cached.code.code,
                                     };
                                     let status = unsafe {
                                         compiled.call_direct(
@@ -2272,8 +2593,8 @@ pub(super) extern "C" fn jit_rt_invoke(
                 env.handler
                     .program
                     .runtime
-                    .borrow()
                     .heap
+                    .borrow()
                     .instance_fields
                     .object_layout(obj_id)
             });
@@ -2447,13 +2768,21 @@ pub(super) extern "C" fn jit_rt_new_instance(
 ) -> i32 {
     with_jit_env(env, |env| {
         env.invoked = 1;
-        match env
-            .handler
-            .allocate_object(dex_interpreter::DexNewInstance {
-                type_index,
-                destination_register: dst as u16,
-            }) {
-            Ok(value) => jit_store_or_bail(env, dst, value, pc),
+        let dex = env.handler.current_dex_file_index;
+        let Ok(dst_reg) = u16::try_from(dst) else {
+            env.resume_pc = Some(pc);
+            return 1;
+        };
+        match env.handler.program.type_layout_index(dex, type_index) {
+            Ok(layout) => {
+                let id = env.handler.program.allocate_object_id_by_layout(layout);
+                if env.frame.set_object_id(dst_reg, id).is_ok() {
+                    0
+                } else {
+                    env.resume_pc = Some(pc);
+                    1
+                }
+            }
             Err(_) => {
                 env.resume_pc = Some(pc);
                 1

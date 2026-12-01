@@ -123,6 +123,7 @@ fn runtime_object_equals_compares_managed_map_entries() {
 
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left.clone(), right.clone()]), 0)
             .expect("map equality should run"),
         1
@@ -142,6 +143,7 @@ fn runtime_object_equals_compares_managed_map_entries() {
     );
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left, right]), 0)
             .expect("map equality should run"),
         0

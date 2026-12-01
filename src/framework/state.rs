@@ -1,4 +1,49 @@
-pub(crate) use crate::dex_run::runtime::{
-    AppState, CollectionState, GraphicsState, InputStreamState, IoNetState, NumberFormatState,
-    ResourcesState, StorageState, TextState, ViewState,
-};
+mod app;
+mod collections;
+mod graphics;
+mod io_net;
+mod object_map;
+mod resources;
+mod storage;
+mod text;
+mod view;
+
+use std::cell::RefCell;
+
+pub(crate) use app::*;
+pub(crate) use collections::*;
+pub(crate) use graphics::*;
+pub(crate) use io_net::*;
+pub(crate) use object_map::*;
+pub(crate) use resources::*;
+pub(crate) use storage::*;
+pub(crate) use text::*;
+pub(crate) use view::*;
+
+pub(crate) struct FrameworkState {
+    pub(crate) text: RefCell<TextState>,
+    pub(crate) collections: RefCell<CollectionState>,
+    pub(crate) graphics: RefCell<GraphicsState>,
+    pub(crate) view: RefCell<ViewState>,
+    pub(crate) app: RefCell<AppState>,
+    pub(crate) resources: RefCell<ResourcesState>,
+    pub(crate) storage: RefCell<StorageState>,
+    pub(crate) sqlite_sessions: SqliteSessionPool,
+    pub(crate) io_net: RefCell<IoNetState>,
+}
+
+impl FrameworkState {
+    pub(crate) fn new() -> Self {
+        Self {
+            text: RefCell::new(TextState::new()),
+            collections: RefCell::new(CollectionState::new()),
+            graphics: RefCell::new(GraphicsState::new()),
+            view: RefCell::new(ViewState::new()),
+            app: RefCell::new(AppState::new()),
+            resources: RefCell::new(ResourcesState::new()),
+            storage: RefCell::new(StorageState::new()),
+            sqlite_sessions: SqliteSessionPool::new(),
+            io_net: RefCell::new(IoNetState::new()),
+        }
+    }
+}

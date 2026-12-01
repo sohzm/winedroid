@@ -1,42 +1,686 @@
 {
-  "opennotes_wall_ms": {
-    "median_ms": 3056,
-    "samples_ms": [
-      3050,
-      3062,
-      3059,
-      3056,
-      3043
-    ]
-  },
-  "opennotes_editor_open_ms": {
-    "median_ms": 597,
-    "samples_ms": [
-      597,
-      586,
-      648,
-      579,
-      604
-    ]
-  },
-  "opennotes_keystroke_ms": {
-    "median_ms": 169,
-    "samples_ms": [
-      169,
-      175,
-      159,
-      164,
-      182
-    ]
-  },
-  "medtimer_wall_ms": {
-    "median_ms": 3050,
-    "samples_ms": [
-      3034,
-      3050,
-      3062,
-      3041,
-      3064
-    ]
+  "schema": 2,
+  "runs": 5,
+  "apps": {
+    "weather": {
+      "wall_ms": {
+        "median": 1366.31,
+        "samples": [
+          1423.12,
+          1366.31,
+          1358.76,
+          1346.92,
+          1366.69
+        ]
+      },
+      "launch_ms": {
+        "median": 824.69,
+        "samples": [
+          882.12,
+          820.31,
+          824.76,
+          806.92,
+          824.69
+        ]
+      },
+      "interaction_ms": {
+        "median": 73.0,
+        "samples": [
+          73.0,
+          71.0,
+          72.0,
+          75.0,
+          73.0
+        ]
+      },
+      "surface_read_ms": {
+        "median": 0.37,
+        "samples": [
+          0.39,
+          0.38,
+          0.35,
+          0.37,
+          0.37
+        ]
+      },
+      "surface_present_ms": {
+        "median": 14.58,
+        "samples": [
+          14.52,
+          14.58,
+          14.73,
+          14.57,
+          14.68
+        ]
+      },
+      "draw_ms": {
+        "median": 0.0,
+        "samples": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "frame_max_ms": {
+        "median": 0.09,
+        "samples": [
+          0.11,
+          0.09,
+          0.09,
+          0.09,
+          0.13
+        ]
+      },
+      "cpu_user_ms": {
+        "median": 43.12,
+        "samples": [
+          43.32,
+          42.84,
+          43.12,
+          43.55,
+          43.07
+        ]
+      },
+      "cpu_sys_ms": {
+        "median": 3.16,
+        "samples": [
+          3.22,
+          3.11,
+          3.06,
+          3.28,
+          3.16
+        ]
+      },
+      "instructions": {
+        "median": 822680207,
+        "samples": [
+          822776256,
+          822212758,
+          822547921,
+          822680207,
+          824496839
+        ]
+      },
+      "peak_rss_mb": {
+        "median": 61.98,
+        "samples": [
+          61.91,
+          61.92,
+          61.98,
+          62.08,
+          62.25
+        ]
+      },
+      "cold_wall_ms": {
+        "median": 1403.43,
+        "samples": [
+          1403.43
+        ]
+      },
+      "cold_cpu_user_ms": {
+        "median": 42.32,
+        "samples": [
+          42.32
+        ]
+      },
+      "cold_instructions": {
+        "median": 824267661,
+        "samples": [
+          824267661
+        ]
+      },
+      "cold_frame_max_ms": {
+        "median": 0.1,
+        "samples": [
+          0.1
+        ]
+      }
+    },
+    "opencalc": {
+      "wall_ms": {
+        "median": 1318.28,
+        "samples": [
+          1313.23,
+          1324.83,
+          1312.04,
+          1319.97,
+          1318.28
+        ]
+      },
+      "launch_ms": {
+        "median": 115.23,
+        "samples": [
+          115.23,
+          116.83,
+          105.04,
+          118.97,
+          100.28
+        ]
+      },
+      "interaction_ms": {
+        "median": 171.0,
+        "samples": [
+          164.0,
+          171.0,
+          176.0,
+          172.0,
+          171.0
+        ]
+      },
+      "surface_read_ms": {
+        "median": 28.29,
+        "samples": [
+          27.82,
+          28.47,
+          29.95,
+          28.29,
+          27.54
+        ]
+      },
+      "surface_present_ms": {
+        "median": 32.53,
+        "samples": [
+          31.13,
+          32.51,
+          32.73,
+          32.53,
+          34.37
+        ]
+      },
+      "draw_ms": {
+        "median": 0.0,
+        "samples": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "frame_max_ms": {
+        "median": 3.18,
+        "samples": [
+          2.64,
+          3.18,
+          3.13,
+          3.23,
+          3.39
+        ]
+      },
+      "cpu_user_ms": {
+        "median": 144.55,
+        "samples": [
+          137.32,
+          144.55,
+          147.96,
+          145.08,
+          144.2
+        ]
+      },
+      "cpu_sys_ms": {
+        "median": 4.45,
+        "samples": [
+          4.25,
+          4.36,
+          4.98,
+          4.5,
+          4.45
+        ]
+      },
+      "instructions": {
+        "median": 1894486411,
+        "samples": [
+          1894486411,
+          1888447422,
+          1894763872,
+          1894888288,
+          1889554253
+        ]
+      },
+      "peak_rss_mb": {
+        "median": 49.08,
+        "samples": [
+          49.16,
+          49.08,
+          48.98,
+          49.16,
+          48.98
+        ]
+      },
+      "cold_wall_ms": {
+        "median": 1314.22,
+        "samples": [
+          1314.22
+        ]
+      },
+      "cold_cpu_user_ms": {
+        "median": 143.18,
+        "samples": [
+          143.18
+        ]
+      },
+      "cold_instructions": {
+        "median": 1944430273,
+        "samples": [
+          1944430273
+        ]
+      },
+      "cold_frame_max_ms": {
+        "median": 3.44,
+        "samples": [
+          3.44
+        ]
+      }
+    },
+    "candle": {
+      "wall_ms": {
+        "median": 504.73,
+        "samples": [
+          451.82,
+          499.99,
+          505.27,
+          504.73,
+          515.89
+        ]
+      },
+      "launch_ms": {
+        "median": 126.27,
+        "samples": [
+          90.82,
+          118.99,
+          126.27,
+          135.73,
+          145.89
+        ]
+      },
+      "interaction_ms": {
+        "median": 23.0,
+        "samples": [
+          23.0,
+          23.0,
+          23.0,
+          22.0,
+          22.0
+        ]
+      },
+      "surface_read_ms": {
+        "median": 3.84,
+        "samples": [
+          2.71,
+          4.11,
+          3.96,
+          3.84,
+          3.76
+        ]
+      },
+      "surface_present_ms": {
+        "median": 24.95,
+        "samples": [
+          22.25,
+          25.18,
+          25.01,
+          24.77,
+          24.95
+        ]
+      },
+      "draw_ms": {
+        "median": 12.57,
+        "samples": [
+          8.32,
+          12.07,
+          12.82,
+          13.29,
+          12.57
+        ]
+      },
+      "frame_max_ms": {
+        "median": 8.77,
+        "samples": [
+          4.1,
+          8.88,
+          8.88,
+          8.77,
+          8.45
+        ]
+      },
+      "cpu_user_ms": {
+        "median": 63.37,
+        "samples": [
+          43.89,
+          63.37,
+          65.67,
+          64.46,
+          61.32
+        ]
+      },
+      "cpu_sys_ms": {
+        "median": 2.92,
+        "samples": [
+          2.77,
+          2.92,
+          3.19,
+          2.92,
+          3.02
+        ]
+      },
+      "instructions": {
+        "median": 533773229,
+        "samples": [
+          533904650,
+          533570300,
+          533773229,
+          533066570,
+          534093430
+        ]
+      },
+      "peak_rss_mb": {
+        "median": 75.89,
+        "samples": [
+          75.91,
+          75.81,
+          75.78,
+          75.91,
+          75.89
+        ]
+      },
+      "cold_wall_ms": {
+        "median": 507.32,
+        "samples": [
+          507.32
+        ]
+      },
+      "cold_cpu_user_ms": {
+        "median": 312.87,
+        "samples": [
+          312.87
+        ]
+      },
+      "cold_instructions": {
+        "median": 5665532639,
+        "samples": [
+          5665532639
+        ]
+      },
+      "cold_frame_max_ms": {
+        "median": 5.53,
+        "samples": [
+          5.53
+        ]
+      }
+    },
+    "medtimer": {
+      "wall_ms": {
+        "median": 949.02,
+        "samples": [
+          937.66,
+          949.16,
+          951.88,
+          942.08,
+          949.02
+        ]
+      },
+      "launch_ms": {
+        "median": 353.88,
+        "samples": [
+          341.66,
+          358.16,
+          353.88,
+          351.08,
+          359.02
+        ]
+      },
+      "interaction_ms": {
+        "median": 96.0,
+        "samples": [
+          96.0,
+          97.0,
+          97.0,
+          96.0,
+          96.0
+        ]
+      },
+      "surface_read_ms": {
+        "median": 6.19,
+        "samples": [
+          6.14,
+          6.44,
+          6.59,
+          6.19,
+          6.08
+        ]
+      },
+      "surface_present_ms": {
+        "median": 14.68,
+        "samples": [
+          14.47,
+          14.68,
+          15.03,
+          14.67,
+          14.68
+        ]
+      },
+      "draw_ms": {
+        "median": 39.98,
+        "samples": [
+          39.62,
+          39.98,
+          39.98,
+          39.72,
+          40.03
+        ]
+      },
+      "frame_max_ms": {
+        "median": 60.0,
+        "samples": [
+          59.63,
+          63.81,
+          59.95,
+          60.0,
+          62.35
+        ]
+      },
+      "cpu_user_ms": {
+        "median": 212.8,
+        "samples": [
+          210.21,
+          215.48,
+          212.8,
+          211.26,
+          212.96
+        ]
+      },
+      "cpu_sys_ms": {
+        "median": 4.76,
+        "samples": [
+          4.77,
+          4.74,
+          4.75,
+          4.76,
+          4.8
+        ]
+      },
+      "instructions": {
+        "median": 2444971993,
+        "samples": [
+          2444765033,
+          2444971993,
+          2446042343,
+          2445414944,
+          2444021251
+        ]
+      },
+      "peak_rss_mb": {
+        "median": 135.91,
+        "samples": [
+          134.98,
+          135.91,
+          136.22,
+          136.28,
+          134.98
+        ]
+      },
+      "cold_wall_ms": {
+        "median": 1041.77,
+        "samples": [
+          1041.77
+        ]
+      },
+      "cold_cpu_user_ms": {
+        "median": 654.64,
+        "samples": [
+          654.64
+        ]
+      },
+      "cold_instructions": {
+        "median": 11229512121,
+        "samples": [
+          11229512121
+        ]
+      },
+      "cold_frame_max_ms": {
+        "median": 52.24,
+        "samples": [
+          52.24
+        ]
+      }
+    },
+    "currency": {
+      "wall_ms": {
+        "median": 560.35,
+        "samples": [
+          559.34,
+          560.35,
+          569.37,
+          556.19,
+          565.54
+        ]
+      },
+      "launch_ms": {
+        "median": 55.34,
+        "samples": [
+          55.34,
+          58.35,
+          60.37,
+          48.19,
+          52.54
+        ]
+      },
+      "interaction_ms": {
+        "median": 38.0,
+        "samples": [
+          39.0,
+          38.0,
+          37.0,
+          36.0,
+          41.0
+        ]
+      },
+      "surface_read_ms": {
+        "median": 2.53,
+        "samples": [
+          2.53,
+          2.46,
+          2.51,
+          2.58,
+          2.56
+        ]
+      },
+      "surface_present_ms": {
+        "median": 16.56,
+        "samples": [
+          16.5,
+          16.65,
+          16.56,
+          16.7,
+          16.54
+        ]
+      },
+      "draw_ms": {
+        "median": 0.0,
+        "samples": [
+          0.0,
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "frame_max_ms": {
+        "median": 0.09,
+        "samples": [
+          0.09,
+          0.09,
+          0.09,
+          0.1,
+          0.09
+        ]
+      },
+      "cpu_user_ms": {
+        "median": 14.38,
+        "samples": [
+          14.53,
+          14.36,
+          14.38,
+          14.84,
+          14.38
+        ]
+      },
+      "cpu_sys_ms": {
+        "median": 3.04,
+        "samples": [
+          3.03,
+          2.93,
+          3.04,
+          3.13,
+          3.04
+        ]
+      },
+      "instructions": {
+        "median": 265784349,
+        "samples": [
+          265671715,
+          265778725,
+          265876098,
+          266871990,
+          265784349
+        ]
+      },
+      "peak_rss_mb": {
+        "median": 30.86,
+        "samples": [
+          30.73,
+          30.86,
+          30.78,
+          30.88,
+          30.88
+        ]
+      },
+      "cold_wall_ms": {
+        "median": 555.68,
+        "samples": [
+          555.68
+        ]
+      },
+      "cold_cpu_user_ms": {
+        "median": 14.57,
+        "samples": [
+          14.57
+        ]
+      },
+      "cold_instructions": {
+        "median": 266719509,
+        "samples": [
+          266719509
+        ]
+      },
+      "cold_frame_max_ms": {
+        "median": 0.11,
+        "samples": [
+          0.11
+        ]
+      }
+    }
   }
 }

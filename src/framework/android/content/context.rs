@@ -329,21 +329,21 @@ fn set_theme(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_set_theme(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
 fn get_theme(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(call
-        .program()
+        .vm()
         .context_get_theme(call.invocation())
         .map(DexExecutionResult::Value))
 }
 
 fn get_application_context(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().application_value(),
+        call.vm().application_value(),
     )))
 }
 
@@ -368,7 +368,7 @@ fn get_cache_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_private_directory_file(invocation, "cache")
         .map(DexExecutionResult::Value))
 }
@@ -378,7 +378,7 @@ fn get_files_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_private_directory_file(invocation, "files")
         .map(DexExecutionResult::Value))
 }
@@ -388,7 +388,7 @@ fn get_no_backup_files_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_private_directory_file(invocation, "no_backup")
         .map(DexExecutionResult::Value))
 }
@@ -398,7 +398,7 @@ fn get_code_cache_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_private_directory_file(invocation, "code_cache")
         .map(DexExecutionResult::Value))
 }
@@ -408,7 +408,7 @@ fn get_external_files_dirs(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_external_files_dirs(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -418,7 +418,7 @@ fn get_data_dir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_data_dir_file(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -427,9 +427,7 @@ fn get_shared_preferences_path(call: &mut FrameworkCall<'_>) -> Result<Option<De
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .context_shared_preferences_path_file(invocation))
+    Ok(call.vm().context_shared_preferences_path_file(invocation))
 }
 
 fn context_receiver<'a>(call: &FrameworkCall<'a>) -> Option<&'a DexValue> {
@@ -448,7 +446,7 @@ fn create_device_protected_storage_context(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .create_private_storage_context(context, PrivateStorageKind::DeviceProtected)
         .map(DexExecutionResult::Value))
 }
@@ -460,7 +458,7 @@ fn create_credential_protected_storage_context(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .create_private_storage_context(context, PrivateStorageKind::CredentialProtected)
         .map(DexExecutionResult::Value))
 }
@@ -470,7 +468,7 @@ fn is_device_protected_storage(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_is_private_storage(context, PrivateStorageKind::DeviceProtected)
         .map(DexExecutionResult::Int))
 }
@@ -482,7 +480,7 @@ fn is_credential_protected_storage(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_is_private_storage(context, PrivateStorageKind::CredentialProtected)
         .map(DexExecutionResult::Int))
 }
@@ -491,31 +489,63 @@ fn get_database_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().context_database_path_file(invocation))
+    Ok(call.vm().context_database_path_file(invocation))
 }
 
 fn register_component_callbacks(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .register_component_callback(invocation)
-        .map(|()| DexExecutionResult::Void))
+    if args.len() != 2
+        || !call.value_is_object_like(&args[0])
+        || !call.value_is_object_like(&args[1])
+    {
+        return Ok(None);
+    }
+
+    let context_key = call.value_identity_key(&args[0]);
+    let callback = args[1].clone();
+    let callback_key = call.value_identity_key(&callback);
+    let mut app = call.app_mut();
+    let callbacks = app.component_callbacks.entry(context_key).or_default();
+
+    if !callbacks
+        .iter()
+        .any(|registered| call.value_identity_key(registered) == callback_key)
+    {
+        callbacks.push(callback);
+    }
+
+    Ok(Some(DexExecutionResult::Void))
 }
 
 fn unregister_component_callbacks(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .unregister_component_callback(invocation)
-        .map(|()| DexExecutionResult::Void))
+    if args.len() != 2
+        || !call.value_is_object_like(&args[0])
+        || !call.value_is_object_like(&args[1])
+    {
+        return Ok(None);
+    }
+
+    let context_key = call.value_identity_key(&args[0]);
+    let callback_key = call.value_identity_key(&args[1]);
+    let mut app = call.app_mut();
+    let Some(callbacks) = app.component_callbacks.get_mut(&context_key) else {
+        return Ok(Some(DexExecutionResult::Void));
+    };
+    callbacks.retain(|callback| call.value_identity_key(callback) != callback_key);
+    if callbacks.is_empty() {
+        app.component_callbacks.remove(&context_key);
+    }
+
+    Ok(Some(DexExecutionResult::Void))
 }
 
 // cite: frameworks-base ContextImpl.java#getSharedPreferencesPath, makeFilename
@@ -532,7 +562,7 @@ fn get_shared_preferences(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         )));
     }
     Ok(call
-        .program()
+        .vm()
         .shared_preferences_reference(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -541,14 +571,14 @@ fn get_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().context_string_resource(invocation) {
+    match call.vm().context_string_resource(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Value(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "string"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -557,14 +587,14 @@ fn get_formatted_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().context_formatted_string_resource(invocation) {
+    match call.vm().context_formatted_string_resource(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Value(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "string"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -573,14 +603,13 @@ fn get_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().context_string_resource(invocation) {
+    match call.vm().context_string_resource(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Value(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
-                .resource_not_found_for_request(invocation, "text"),
+            call.vm().resource_not_found_for_request(invocation, "text"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -596,7 +625,7 @@ fn get_drawable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(Some(DexExecutionResult::Value(
-        call.program().drawable_resource_value(resource_id as u32),
+        call.vm().drawable_resource_value(resource_id as u32),
     )))
 }
 
@@ -604,11 +633,11 @@ fn get_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().resources_get_color(invocation) {
+    match call.vm().resources_get_color(invocation) {
         Ok(Some(result)) => Ok(Some(result)),
         Ok(None) => Ok(None),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -644,7 +673,7 @@ fn get_system_service(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_system_service_for_name(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -654,7 +683,7 @@ fn get_system_service_by_class(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_system_service_for_class(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -664,7 +693,7 @@ fn obtain_styled_attributes(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_obtain_styled_attributes(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -676,7 +705,7 @@ fn obtain_styled_attributes_for_style(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_obtain_styled_attributes_for_style(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -725,7 +754,7 @@ pub(crate) fn obtain_attribute_set_styled_attributes(
 
 fn get_package_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(DexValue::String(Rc::from(
-        call.program().bootstrap_process_name(),
+        call.vm().bootstrap_process_name(),
     )))))
 }
 
@@ -734,7 +763,7 @@ fn check_permission(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_check_permission(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -772,7 +801,7 @@ fn get_base_context(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_wrapper_base_context(invocation)
         .map(DexExecutionResult::Value))
 }

@@ -50,7 +50,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
 
 fn new_pull_parser(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().xml_new_pull_parser(),
+        call.vm().xml_new_pull_parser(),
     )))
 }
 
@@ -73,6 +73,6 @@ fn parse(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program().sax_parse(invocation, call.depth())?;
+    call.vm().sax_parse(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Void))
 }

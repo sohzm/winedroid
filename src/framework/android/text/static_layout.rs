@@ -120,8 +120,8 @@ fn is_fallback_line_spacing_enabled(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_is_fallback_line_spacing_enabled(invocation)
+        .vm()
+        .text_layout_is_fallback_line_spacing_enabled(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -130,8 +130,8 @@ fn builder_obtain(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_obtain(invocation)
+        .vm()
+        .static_layout_builder_obtain(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -140,8 +140,8 @@ fn builder_set_text_direction(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_object(
+        .vm()
+        .static_layout_builder_set_object(
             invocation,
             "textDirection",
             "Landroid/text/TextDirectionHeuristic;",
@@ -154,8 +154,8 @@ fn builder_set_alignment(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_object(
+        .vm()
+        .static_layout_builder_set_object(
             invocation,
             "alignment",
             "Landroid/text/Layout$Alignment;",
@@ -168,8 +168,8 @@ fn builder_set_max_lines(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_int(invocation, "maxLines")
+        .vm()
+        .static_layout_builder_set_int(invocation, "maxLines")
         .map(DexExecutionResult::Value))
 }
 
@@ -178,8 +178,8 @@ fn builder_set_ellipsize(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_nullable_object(
+        .vm()
+        .static_layout_builder_set_nullable_object(
             invocation,
             "ellipsize",
             "Landroid/text/TextUtils$TruncateAt;",
@@ -194,8 +194,8 @@ fn builder_set_ellipsized_width(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_int(invocation, "ellipsizedWidth")
+        .vm()
+        .static_layout_builder_set_int(invocation, "ellipsizedWidth")
         .map(DexExecutionResult::Value))
 }
 
@@ -204,8 +204,8 @@ fn builder_set_line_spacing(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_line_spacing(invocation)
+        .vm()
+        .static_layout_builder_set_line_spacing(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -214,8 +214,8 @@ fn builder_set_include_pad(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_bool(invocation, "includePad")
+        .vm()
+        .static_layout_builder_set_bool(invocation, "includePad")
         .map(DexExecutionResult::Value))
 }
 
@@ -224,8 +224,8 @@ fn builder_set_break_strategy(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_int(invocation, "breakStrategy")
+        .vm()
+        .static_layout_builder_set_int(invocation, "breakStrategy")
         .map(DexExecutionResult::Value))
 }
 
@@ -236,8 +236,8 @@ fn builder_set_hyphenation_frequency(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_int(invocation, "hyphenationFrequency")
+        .vm()
+        .static_layout_builder_set_int(invocation, "hyphenationFrequency")
         .map(DexExecutionResult::Value))
 }
 
@@ -246,8 +246,8 @@ fn builder_set_indents(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_indents(invocation)
+        .vm()
+        .static_layout_builder_set_indents(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -258,8 +258,8 @@ fn builder_set_justification_mode(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_int(invocation, "justificationMode")
+        .vm()
+        .static_layout_builder_set_int(invocation, "justificationMode")
         .map(DexExecutionResult::Value))
 }
 
@@ -270,8 +270,8 @@ fn builder_set_use_line_spacing_from_fallbacks(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_bool(invocation, "useLineSpacingFromFallbacks")
+        .vm()
+        .static_layout_builder_set_bool(invocation, "useLineSpacingFromFallbacks")
         .map(DexExecutionResult::Value))
 }
 
@@ -282,8 +282,8 @@ fn builder_set_line_break_config(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_object(
+        .vm()
+        .static_layout_builder_set_object(
             invocation,
             "lineBreakConfig",
             "Landroid/graphics/text/LineBreakConfig;",
@@ -298,8 +298,8 @@ fn builder_set_use_bounds_for_width(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_set_bool(invocation, "useBoundsForWidth")
+        .vm()
+        .static_layout_builder_set_bool(invocation, "useBoundsForWidth")
         .map(DexExecutionResult::Value))
 }
 
@@ -308,7 +308,7 @@ fn builder_build(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_static_layout_builder_build(invocation)
+        .vm()
+        .static_layout_builder_build(invocation)
         .map(DexExecutionResult::Value))
 }

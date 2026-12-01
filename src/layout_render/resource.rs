@@ -6,60 +6,17 @@ use crate::trace;
 const MAX_THEME_ATTRIBUTE_REFERENCE_COUNT: usize = 20;
 const MAX_RESOURCE_REFERENCE_COUNT: usize = 20;
 
-thread_local! {
-    static ARSC_CACHE: std::cell::RefCell<std::collections::HashMap<std::path::PathBuf, std::rc::Rc<Vec<u8>>>> =
-        std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-fn cached_arsc(apk_path: &Path, apk: &mut ApkArchive) -> Result<std::rc::Rc<Vec<u8>>> {
-    if let Some(bytes) = ARSC_CACHE.with(|c| c.borrow().get(apk_path).cloned()) {
-        return Ok(bytes);
-    }
-    let bytes = std::rc::Rc::new(apk.read_required_file("resources.arsc")?);
-    ARSC_CACHE.with(|c| c.borrow_mut().insert(apk_path.to_owned(), bytes.clone()));
-    Ok(bytes)
-}
-
-thread_local! {
-    static ID_NAME_CACHE: std::cell::RefCell<
-        std::collections::HashMap<
-            std::path::PathBuf,
-            std::sync::Arc<std::collections::BTreeMap<i32, String>>,
-        >,
-    > = std::cell::RefCell::new(std::collections::HashMap::new());
-}
-
-pub fn cached_resource_id_names(
-    apk_path: &Path,
-) -> Result<std::sync::Arc<std::collections::BTreeMap<i32, String>>> {
-    if let Some(names) = ID_NAME_CACHE.with(|c| c.borrow().get(apk_path).cloned()) {
-        return Ok(names);
-    }
-    let mut apk = ApkArchive::open(apk_path)?;
-    let resources = cached_arsc(apk_path, &mut apk)?;
-    let names = std::sync::Arc::new(
-        crate::resource_table::resource_id_name_index(&resources)?
-            .into_iter()
-            .map(|(resource_id, name)| (resource_id as i32, name))
-            .collect::<std::collections::BTreeMap<i32, String>>(),
-    );
-    ID_NAME_CACHE.with(|c| c.borrow_mut().insert(apk_path.to_owned(), names.clone()));
-    Ok(names)
-}
-
 pub fn load_drawable_resource(
-    apk_path: &Path,
+    apk: &CachedApk,
     resource_id: u32,
     theme: &LayoutTheme,
 ) -> Result<LayoutDrawable> {
-    let mut apk = ApkArchive::open(apk_path)?;
-    let resources = cached_arsc(apk_path, &mut apk)?;
-
-    load_drawable_resource_from_apk(&mut apk, &resources, resource_id, theme)
+    let resources = apk.required_resources()?;
+    load_drawable_resource_from_apk(apk, resources.bytes(), resource_id, theme)
 }
 
 pub fn summarize_activity_layouts(
-    apk_path: &Path,
+    apk: &CachedApk,
     snapshot: &DexViewSnapshot,
     window_width: u32,
     window_height: u32,
@@ -77,14 +34,8 @@ pub fn summarize_activity_layouts(
         });
     }
 
-    let mut apk = {
-        let _span = trace::span("render", "open APK for layout render");
-        ApkArchive::open(apk_path)?
-    };
-    let resources = {
-        let _span = trace::span("render", "read resources.arsc for layout render");
-        cached_arsc(apk_path, &mut apk)?
-    };
+    let table = apk.required_resources()?;
+    let resources = table.bytes();
     let mut lines = Vec::new();
     let mut text_elements = Vec::new();
     let mut visibility_by_id = BTreeMap::new();
@@ -92,7 +43,7 @@ pub fn summarize_activity_layouts(
     let runtime_visibility_by_id = runtime_visibility_by_id(snapshot);
     let runtime_texts_by_id = runtime_texts_by_id(snapshot);
 
-    let adapter_render = load_adapter_rows_render(&mut apk, &resources, &theme, snapshot)?;
+    let adapter_render = load_adapter_rows_render(apk, &table, &theme, snapshot)?;
     let adapter_ids: BTreeSet<u32> = adapter_render.keys().copied().collect();
     let adapter_item_layout_ids: BTreeSet<u32> = snapshot
         .adapter_rows
@@ -106,24 +57,27 @@ pub fn summarize_activity_layouts(
         .collect();
     let dynamic_children_ids: BTreeSet<u32> = dynamic_children_by_id.keys().copied().collect();
 
+    let mut cache = LayoutResolutionCache::with_table(std::sync::Arc::clone(&table));
+
     for layout_id in layout_ids {
         if adapter_item_layout_ids.contains(&layout_id) {
             continue;
         }
         let resource = {
             let _span = trace::stat_span("perf", "layout resolve layout resource");
-            resolve_layout_resource(&resources, layout_id, theme.config)?
+            resolve_layout_resource_from_table(&table, layout_id, theme.config)?
         };
         let events = {
             let _span = trace::stat_span("perf", "layout read and parse XML events");
-            read_layout_events(&mut apk, &resource)?
+            read_layout_events(apk, &resource)?
         };
         let mut tree = {
             let _span = trace::stat_span("perf", "layout load view tree");
-            load_layout_tree(
-                &mut apk,
-                &resources,
+            load_layout_tree_with_events(
+                apk,
+                resources,
                 &resource,
+                &events,
                 &theme,
                 0,
                 &mut BTreeSet::new(),
@@ -131,10 +85,7 @@ pub fn summarize_activity_layouts(
         };
         apply_runtime_visibility(&mut tree, &runtime_visibility_by_id);
         apply_runtime_texts(&mut tree, &runtime_texts_by_id);
-        {
-            let mut cache = LayoutResolutionCache::default();
-            apply_theme_attribute_dimensions(&mut tree, &resources, &theme, &mut cache);
-        }
+        apply_theme_attribute_dimensions(&mut tree, resources, &theme, &mut cache);
 
         lines.push(format_layout_summary(&resource, &events));
         lines.extend(render_view_tree_lines(
@@ -146,7 +97,7 @@ pub fn summarize_activity_layouts(
         collect_scrollable_view_ids(&tree, false, &mut scrollable_view_ids);
         {
             let _span = trace::stat_span("perf", "layout collect text elements");
-            collect_text_elements(
+            collect_text_elements_cached(
                 &tree,
                 0,
                 LayoutFrame {
@@ -155,8 +106,9 @@ pub fn summarize_activity_layouts(
                     width: window_width,
                     height: window_height,
                 },
-                Some(&resources),
+                Some(resources),
                 Some(&theme),
+                &mut cache,
                 &mut layout_text_elements,
             )?;
         }
@@ -174,12 +126,13 @@ pub fn summarize_activity_layouts(
                 let Some(adapter) = adapter_render.get(&view_id) else {
                     continue;
                 };
-                collect_adapter_rows_elements(
+                collect_adapter_rows_elements_cached(
                     adapter,
                     list_frame,
                     window_height,
-                    Some(&resources),
+                    Some(resources),
                     Some(&theme),
+                    &mut cache,
                     &mut layout_text_elements,
                 )?;
             }
@@ -203,25 +156,31 @@ pub fn summarize_activity_layouts(
                 let Some(container) = dynamic_children_by_id.get(&view_id) else {
                     continue;
                 };
-                collect_dynamic_children_elements(
+                collect_dynamic_children_elements_cached(
                     container,
                     list_frame,
                     window_height,
-                    Some(&resources),
+                    Some(resources),
                     Some(&theme),
+                    &mut cache,
                     &mut layout_text_elements,
                 )?;
             }
         }
         {
             let _span = trace::stat_span("perf", "layout attach drawables");
-            attach_drawables(&mut apk, &resources, &theme, &mut layout_text_elements)?;
+            attach_drawables_cached(
+                apk,
+                resources,
+                &theme,
+                &mut cache,
+                &mut layout_text_elements,
+            )?;
         }
         {
             // cite: frameworks-base styles_material.xml#TextAppearance.Material
-            let mut cache = LayoutResolutionCache::default();
             if let Some(default_color) =
-                resolve_theme_default_text_color(&mut apk, &resources, &theme, &mut cache)?
+                resolve_theme_default_text_color(apk, resources, &theme, &mut cache)?
             {
                 for element in &mut layout_text_elements {
                     if element.text_color.is_none() && !element.text.is_empty() {
@@ -266,11 +225,12 @@ fn is_vertical_scroll_container(node: &ViewNode) -> bool {
 }
 
 fn load_adapter_rows_render(
-    apk: &mut ApkArchive,
-    resources: &[u8],
+    apk: &CachedApk,
+    table: &std::sync::Arc<resource_table::ResourceTable>,
     theme: &LayoutTheme,
     snapshot: &DexViewSnapshot,
 ) -> Result<BTreeMap<u32, AdapterRowsRender>> {
+    let resources = table.bytes();
     let mut adapter_render = BTreeMap::new();
 
     for adapter in &snapshot.adapter_rows {
@@ -280,7 +240,8 @@ fn load_adapter_rows_render(
         let Some(item_layout_id) = positive_resource_id(adapter.item_layout_id) else {
             continue;
         };
-        let item_resource = resolve_layout_resource(resources, item_layout_id, theme.config)?;
+        let item_resource =
+            resolve_layout_resource_from_table(table, item_layout_id, theme.config)?;
         let mut item_tree = load_layout_tree(
             apk,
             resources,
@@ -290,7 +251,7 @@ fn load_adapter_rows_render(
             &mut BTreeSet::new(),
         )?;
         {
-            let mut cache = LayoutResolutionCache::default();
+            let mut cache = LayoutResolutionCache::with_table(std::sync::Arc::clone(table));
             apply_theme_attribute_dimensions(&mut item_tree, resources, theme, &mut cache);
         }
 
@@ -345,7 +306,7 @@ fn load_adapter_rows_render(
 }
 
 fn adapter_row_image_intrinsic_sizes(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     rows: &[AdapterRowRender],
@@ -366,21 +327,21 @@ fn adapter_row_image_intrinsic_sizes(
 }
 
 pub(crate) fn resolve_theme_color_attribute(
-    apk_path: &Path,
+    apk: &CachedApk,
     snapshot: &DexViewSnapshot,
     name: &str,
 ) -> Result<Option<u32>> {
-    let mut apk = ApkArchive::open(apk_path)?;
-    let resources = cached_arsc(apk_path, &mut apk)?;
+    let table = apk.required_resources()?;
+    let resources = table.bytes();
     let theme = layout_theme_from_snapshot(snapshot);
-    let mut cache = LayoutResolutionCache::default();
+    let mut cache = LayoutResolutionCache::with_table(std::sync::Arc::clone(&table));
 
-    let Some(attribute_id) = layout_attr_resource_id_cached(&resources, &mut cache, name)? else {
+    let Some(attribute_id) = layout_attr_resource_id_cached(resources, &mut cache, name)? else {
         return Ok(None);
     };
 
     Ok(resolve_layout_theme_color_attribute_cached(
-        &resources,
+        resources,
         Some(&theme),
         &mut cache,
         attribute_id,
@@ -392,7 +353,7 @@ pub(crate) fn resolve_theme_color_attribute(
 // cite: frameworks-base styles_material.xml#TextAppearance.Material
 // cite: frameworks-base public-final.xml#textColorPrimary
 pub(crate) fn resolve_theme_default_text_color(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     cache: &mut LayoutResolutionCache,
@@ -419,7 +380,7 @@ pub(crate) fn resolve_theme_default_text_color(
 }
 
 fn resolve_color_primitive_with_state_lists(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     cache: &mut LayoutResolutionCache,
@@ -438,7 +399,7 @@ fn resolve_color_primitive_with_state_lists(
 }
 
 fn resolve_color_primitive_with_state_lists_inner(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     cache: &mut LayoutResolutionCache,
@@ -453,8 +414,12 @@ fn resolve_color_primitive_with_state_lists_inner(
         // cite: frameworks-base ResourceTypes.cpp#ResTable::resolveReference
         resource_table::ResourcePrimitive::Reference(0) => Ok(None),
         resource_table::ResourcePrimitive::Reference(resource_id) => {
-            let primitive =
-                resolve_layout_color_resource_primitive(resources, resource_id, theme.config)?;
+            let primitive = resolve_layout_color_resource_primitive(
+                resources,
+                cache.table.as_deref(),
+                resource_id,
+                theme.config,
+            )?;
             resolve_color_primitive_with_state_lists_inner(
                 apk,
                 resources,
@@ -502,7 +467,7 @@ fn resolve_color_primitive_with_state_lists_inner(
 
 #[cfg(test)]
 pub(crate) fn test_resolve_color_primitive_with_state_lists(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     primitive: resource_table::ResourcePrimitive,
@@ -513,18 +478,17 @@ pub(crate) fn test_resolve_color_primitive_with_state_lists(
 
 // cite: frameworks-base ColorStateList.java#inflate, onColorsChanged
 fn color_state_list_default_color(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     cache: &mut LayoutResolutionCache,
     path: &str,
 ) -> Result<Option<u32>> {
-    let data = apk.read_required_file(path)?;
-    let events = crate::binary_xml::parse_binary_xml(&data)?;
+    let events = apk.read_xml_events(path)?;
 
     let mut in_selector = false;
     let mut items: Vec<(bool, XmlValue)> = Vec::new();
-    for event in &events {
+    for event in events.iter() {
         match event {
             XmlEvent::Start(element) if element.name == "selector" => {
                 in_selector = true;
@@ -560,79 +524,47 @@ fn color_state_list_default_color(
 // cite: androidx AppCompatDelegateImpl.java#createSubDecor
 // cite: frameworks-base PhoneWindow.java#generateLayout
 // cite: frameworks-base themes.xml#windowActionBar, windowNoTitle
-pub fn activity_has_decor_action_bar(apk_path: &Path, snapshot: &DexViewSnapshot) -> bool {
-    let Ok(mut apk) = ApkArchive::open(apk_path) else {
+pub fn activity_has_decor_action_bar(apk: &CachedApk, snapshot: &DexViewSnapshot) -> bool {
+    let Ok(table) = apk.required_resources() else {
         return false;
     };
-    let Ok(resources) = cached_arsc(apk_path, &mut apk) else {
-        return false;
-    };
-
-    activity_has_decor_action_bar_from_resources(&resources, snapshot)
-}
-
-pub fn activity_has_decor_action_bar_from_resources(
-    resources: &[u8],
-    snapshot: &DexViewSnapshot,
-) -> bool {
     let theme = layout_theme_from_snapshot(snapshot);
-    let mut cache = LayoutResolutionCache::default();
-
-    let framework_default = snapshot.theme_styles.iter().find_map(|style| {
-        theme_parent_chain(resources, &theme, &mut cache, style.resource_id)
-            .into_iter()
-            .find_map(crate::android_framework::framework_theme_has_decor_action_bar)
-    });
-
-    let window_action_bar = theme_bool_attribute(resources, &theme, &mut cache, "windowActionBar")
-        .or(framework_default)
-        .unwrap_or(false);
-    let window_no_title =
-        theme_bool_attribute(resources, &theme, &mut cache, "windowNoTitle").unwrap_or(false);
-
-    window_action_bar && !window_no_title
-}
-
-fn theme_bool_attribute(
-    resources: &[u8],
-    theme: &LayoutTheme,
-    cache: &mut LayoutResolutionCache,
-    name: &str,
-) -> Option<bool> {
-    let attribute_id = layout_attr_resource_id_cached(resources, cache, name).ok()??;
-    match resolve_layout_theme_attribute_cached(resources, theme, cache, attribute_id)? {
-        resource_table::ResourcePrimitive::Boolean(value) => Some(value),
-        resource_table::ResourcePrimitive::Integer(value) => Some(value != 0),
-        _ => None,
-    }
+    crate::theme::theme_has_decor_action_bar_from_table(&table, &theme)
 }
 
 // cite: frameworks-base PhoneWindow.java#Window_windowBackground
 // cite: androidx themes_base.xml#windowBackground
 pub fn activity_window_background_color(
-    apk_path: &Path,
+    apk: &CachedApk,
     snapshot: &DexViewSnapshot,
 ) -> Option<u32> {
-    let mut apk = ApkArchive::open(apk_path).ok()?;
-    let resources = cached_arsc(apk_path, &mut apk).ok()?;
-
-    activity_window_background_color_from_resources(&resources, snapshot)
+    let table = apk.required_resources().ok()?;
+    activity_window_background_color_from_table(&table, snapshot)
 }
 
-pub fn activity_window_background_color_from_resources(
-    resources: &[u8],
+pub fn activity_window_background_color_from_table(
+    table: &std::sync::Arc<resource_table::ResourceTable>,
     snapshot: &DexViewSnapshot,
 ) -> Option<u32> {
+    let resources = table.bytes();
     let theme = layout_theme_from_snapshot(snapshot);
-    let mut cache = LayoutResolutionCache::default();
+    let mut cache = LayoutResolutionCache::with_table(std::sync::Arc::clone(table));
+    activity_window_background_color_inner(resources, &theme, &mut cache)
+}
+
+fn activity_window_background_color_inner(
+    resources: &[u8],
+    theme: &LayoutTheme,
+    cache: &mut LayoutResolutionCache,
+) -> Option<u32> {
     let attribute_id = android_framework_attr_resource_id("windowBackground")?;
     if let Some(primitive) =
-        resolve_layout_theme_attribute_cached(resources, &theme, &mut cache, attribute_id)
+        resolve_layout_theme_attribute_cached(resources, theme, cache, attribute_id)
     {
         if let Ok(color) = resolve_layout_color_primitive_cached(
             resources,
-            &theme,
-            &mut cache,
+            theme,
+            cache,
             attribute_id,
             primitive,
             0,
@@ -642,29 +574,29 @@ pub fn activity_window_background_color_from_resources(
     }
 
     theme.styles.iter().find_map(|style| {
-        theme_parent_chain(resources, &theme, &mut cache, style.resource_id)
+        theme_parent_chain(resources, theme, cache, style.resource_id)
             .into_iter()
             .find_map(crate::android_framework::framework_theme_window_background)
     })
 }
 
-pub fn activity_is_floating(apk_path: &Path, snapshot: &DexViewSnapshot) -> bool {
-    let Ok(mut apk) = ApkArchive::open(apk_path) else {
-        return false;
-    };
-    let Ok(resources) = cached_arsc(apk_path, &mut apk) else {
+pub fn activity_is_floating(apk: &CachedApk, snapshot: &DexViewSnapshot) -> bool {
+    let Ok(table) = apk.required_resources() else {
         return false;
     };
 
-    activity_is_floating_from_resources(&resources, snapshot)
+    activity_is_floating_from_table(&table, snapshot)
 }
 
-pub fn activity_is_floating_from_resources(resources: &[u8], snapshot: &DexViewSnapshot) -> bool {
+pub fn activity_is_floating_from_table(
+    table: &std::sync::Arc<resource_table::ResourceTable>,
+    snapshot: &DexViewSnapshot,
+) -> bool {
     let theme = layout_theme_from_snapshot(snapshot);
-    let mut cache = LayoutResolutionCache::default();
+    let mut cache = LayoutResolutionCache::with_table(std::sync::Arc::clone(table));
 
     snapshot.theme_styles.iter().any(|style| {
-        theme_parent_chain(resources, &theme, &mut cache, style.resource_id)
+        theme_parent_chain(table.bytes(), &theme, &mut cache, style.resource_id)
             .into_iter()
             .any(crate::android_framework::is_floating_window_theme)
     })
@@ -772,6 +704,27 @@ pub(crate) fn positive_resource_id(value: i32) -> Option<u32> {
     Some(value as u32)
 }
 
+pub(crate) fn resolve_layout_resource_from_table(
+    table: &resource_table::ResourceTable,
+    layout_id: u32,
+    config: resource_table::ResourceResolutionConfig,
+) -> Result<ResourceFile> {
+    let Some(resource) = table.resolve_file_for_config(layout_id, config)? else {
+        return Err(WinedroidError::new(format!(
+            "layout resource 0x{layout_id:08x} was not found in resources.arsc"
+        )));
+    };
+
+    if resource.type_name != "layout" {
+        return Err(WinedroidError::new(format!(
+            "resource 0x{layout_id:08x} resolved to type `{}`, expected `layout`",
+            resource.type_name
+        )));
+    }
+
+    Ok(resource)
+}
+
 pub(crate) fn resolve_layout_resource(
     resources: &[u8],
     layout_id: u32,
@@ -796,12 +749,10 @@ pub(crate) fn resolve_layout_resource(
 }
 
 pub(crate) fn read_layout_events(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resource: &ResourceFile,
-) -> Result<Vec<XmlEvent>> {
-    let data = apk.read_required_file(&resource.path)?;
-
-    binary_xml::parse_binary_xml(&data).map_err(|error| {
+) -> Result<std::sync::Arc<[XmlEvent]>> {
+    apk.read_xml_events(&resource.path).map_err(|error| {
         WinedroidError::with_source(
             format!(
                 "failed to parse layout XML resource 0x{:08x} at `{}`",
@@ -812,10 +763,11 @@ pub(crate) fn read_layout_events(
     })
 }
 
-pub(crate) fn attach_drawables(
-    apk: &mut ApkArchive,
+fn attach_drawables_cached(
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
+    cache: &mut LayoutResolutionCache,
     elements: &mut [LayoutTextElement],
 ) -> Result<()> {
     for element in elements {
@@ -823,8 +775,12 @@ pub(crate) fn attach_drawables(
             continue;
         };
         let mut drawable = load_drawable_resource_from_apk(apk, resources, resource_id, theme)?;
-        drawable.tint_color =
-            resolve_layout_drawable_tint(resources, Some(theme), element.drawable_tint)?;
+        drawable.tint_color = resolve_layout_drawable_tint_cached(
+            resources,
+            Some(theme),
+            cache,
+            element.drawable_tint,
+        )?;
         element.drawable = Some(drawable);
     }
 
@@ -832,15 +788,28 @@ pub(crate) fn attach_drawables(
 }
 
 pub(crate) fn attach_image_intrinsic_sizes(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
+    theme: &LayoutTheme,
+    node: &mut ViewNode,
+) -> Result<()> {
+    let table = apk
+        .resources()?
+        .filter(|table| std::ptr::eq(table.bytes(), resources));
+    attach_image_intrinsic_sizes_with_table(apk, resources, table.as_deref(), theme, node)
+}
+
+fn attach_image_intrinsic_sizes_with_table(
+    apk: &CachedApk,
+    resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
     theme: &LayoutTheme,
     node: &mut ViewNode,
 ) -> Result<()> {
     if node.name.ends_with("ImageView") || node.name.ends_with("ImageButton") {
         if node_intrinsic_image_size(node).is_none() {
             if let Some(resource_id) =
-                image_drawable_resource_id(node, Some(resources), theme.config)?
+                image_drawable_resource_id_with_table(node, Some(resources), table, theme.config)?
             {
                 if let Some((width, height)) =
                     drawable_intrinsic_pixel_size(apk, resources, resource_id, theme)?
@@ -852,7 +821,7 @@ pub(crate) fn attach_image_intrinsic_sizes(
     }
 
     for child in &mut node.children {
-        attach_image_intrinsic_sizes(apk, resources, theme, child)?;
+        attach_image_intrinsic_sizes_with_table(apk, resources, table, theme, child)?;
     }
 
     Ok(())
@@ -873,13 +842,32 @@ fn push_intrinsic_size_attributes(node: &mut ViewNode, width: u32, height: u32) 
 }
 
 fn drawable_intrinsic_pixel_size(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     resource_id: u32,
     theme: &LayoutTheme,
 ) -> Result<Option<(u32, u32)>> {
-    let drawable = load_drawable_resource_from_apk(apk, resources, resource_id, theme)?;
-    Ok(png_pixel_size(&drawable.data))
+    let resource = match apk.resources()? {
+        Some(table) if std::ptr::eq(table.bytes(), resources) => {
+            table.resolve_file_for_config(resource_id, theme.config)?
+        }
+        _ => {
+            resource_table::resolve_resource_file_for_config(resources, resource_id, theme.config)?
+        }
+    };
+    let Some(resource) = resource else {
+        return Err(WinedroidError::new(format!(
+            "drawable resource 0x{resource_id:08x} was not found in resources.arsc"
+        )));
+    };
+    if resource.type_name != "drawable" && resource.type_name != "mipmap" {
+        return Err(WinedroidError::new(format!(
+            "resource 0x{resource_id:08x} resolved to type `{}`, expected `drawable` or `mipmap`",
+            resource.type_name
+        )));
+    }
+    let data = apk.read_required_file(&resource.path)?;
+    Ok(png_pixel_size(&data))
 }
 
 fn png_pixel_size(data: &[u8]) -> Option<(u32, u32)> {
@@ -893,14 +881,22 @@ fn png_pixel_size(data: &[u8]) -> Option<(u32, u32)> {
 }
 
 pub(crate) fn load_drawable_resource_from_apk(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     resource_id: u32,
     theme: &LayoutTheme,
 ) -> Result<LayoutDrawable> {
-    let Some(resource) =
-        resource_table::resolve_resource_file_for_config(resources, resource_id, theme.config)?
-    else {
+    let table = match apk.resources()? {
+        Some(table) if std::ptr::eq(table.bytes(), resources) => Some(table),
+        _ => None,
+    };
+    let resource = match &table {
+        Some(table) => table.resolve_file_for_config(resource_id, theme.config)?,
+        None => {
+            resource_table::resolve_resource_file_for_config(resources, resource_id, theme.config)?
+        }
+    };
+    let Some(resource) = resource else {
         return Err(WinedroidError::new(format!(
             "drawable resource 0x{resource_id:08x} was not found in resources.arsc"
         )));
@@ -912,20 +908,30 @@ pub(crate) fn load_drawable_resource_from_apk(
         )));
     }
 
-    let data = apk.read_required_file(&resource.path)?;
+    let content = if resource.path.ends_with(".xml") {
+        let events = apk.read_xml_events(&resource.path).map_err(|error| {
+            WinedroidError::with_source(
+                format!("failed to parse `{}` as Android binary XML", resource.path),
+                error,
+            )
+        })?;
+        drawable::resolve_xml_drawable(&resource.path, &events, resources, table.as_ref(), theme)?
+    } else {
+        crate::ui::ActivityImageContent::Raster(apk.read_required_file(&resource.path)?)
+    };
+
     Ok(LayoutDrawable {
         resource_id,
         path: resource.path,
-        data,
-        resources: resources.to_vec(),
-        theme: theme.clone(),
+        content,
         tint_color: None,
     })
 }
 
-pub(crate) fn resolve_layout_drawable_tint(
+fn resolve_layout_drawable_tint_cached(
     resources: &[u8],
     theme: Option<&LayoutTheme>,
+    cache: &mut LayoutResolutionCache,
     tint: Option<LayoutDrawableTint>,
 ) -> Result<Option<u32>> {
     let Some(tint) = tint else {
@@ -935,28 +941,30 @@ pub(crate) fn resolve_layout_drawable_tint(
     match tint {
         LayoutDrawableTint::Color(value) => Ok(Some(value)),
         LayoutDrawableTint::Resource(resource_id) => {
-            resolve_layout_color_resource(resources, theme, resource_id).map(Some)
+            resolve_layout_color_resource_cached(resources, theme, cache, resource_id).map(Some)
         }
         LayoutDrawableTint::Attribute(attribute_id) => {
-            resolve_layout_theme_color_attribute(resources, theme, attribute_id).map(Some)
+            resolve_layout_theme_color_attribute_cached(resources, theme, cache, attribute_id)
+                .map(Some)
         }
     }
 }
 
-pub(crate) fn resolve_layout_color_resource(
-    resources: &[u8],
-    theme: Option<&LayoutTheme>,
-    resource_id: u32,
-) -> Result<u32> {
-    let mut cache = LayoutResolutionCache::default();
-    resolve_layout_color_resource_cached(resources, theme, &mut cache, resource_id)
-}
-
 #[derive(Default)]
 pub(crate) struct LayoutResolutionCache {
+    pub(crate) table: Option<std::sync::Arc<resource_table::ResourceTable>>,
     attr_resource_ids: BTreeMap<String, Option<u32>>,
     resource_values: BTreeMap<u32, Option<resource_table::ResourceValue>>,
     style_attributes: BTreeMap<(u32, u32), Option<resource_table::ResourcePrimitive>>,
+}
+
+impl LayoutResolutionCache {
+    pub(crate) fn with_table(table: std::sync::Arc<resource_table::ResourceTable>) -> Self {
+        Self {
+            table: Some(table),
+            ..Self::default()
+        }
+    }
 }
 
 pub(crate) fn resolve_layout_color_resource_cached(
@@ -975,11 +983,14 @@ pub(crate) fn resolve_layout_dimension_resource_inner(
     resource_id: u32,
 ) -> Result<i32> {
     let config = theme.map(|theme| theme.config).unwrap_or_default();
-    let resource = resource_table::resolve_resource_value_references_for_config(
-        resources,
-        resource_id,
-        config,
-    )?
+    let resource = match cache.table.as_deref() {
+        Some(table) => table.resolve_value_references_for_config(resource_id, config)?,
+        None => resource_table::resolve_resource_value_references_for_config(
+            resources,
+            resource_id,
+            config,
+        )?,
+    }
     .ok_or_else(|| {
         WinedroidError::new(format!(
             "layout dimension resource 0x{resource_id:08x} was not found"
@@ -1103,7 +1114,12 @@ fn resolve_layout_color_resource_inner(
     resource_id: u32,
 ) -> Result<u32> {
     let config = theme.map(|theme| theme.config).unwrap_or_default();
-    match resolve_layout_color_resource_primitive(resources, resource_id, config)? {
+    match resolve_layout_color_resource_primitive(
+        resources,
+        cache.table.as_deref(),
+        resource_id,
+        config,
+    )? {
         resource_table::ResourcePrimitive::Color(value)
         | resource_table::ResourcePrimitive::Hex(value) => Ok(value),
         resource_table::ResourcePrimitive::Integer(value) => Ok(value as u32),
@@ -1142,12 +1158,18 @@ pub(crate) fn resolve_layout_resource_value_cached(
         return Ok(value.clone());
     }
 
-    let value = resolve_layout_resource_value(resources, theme, resource_id)?;
+    let value = if let Some(table) = cache.table.as_deref() {
+        let config = theme.map(|theme| theme.config).unwrap_or_default();
+        table.resolve_value_for_config(resource_id, config)?
+    } else {
+        resolve_layout_resource_value(resources, theme, resource_id)?
+    };
     cache.resource_values.insert(resource_id, value.clone());
 
     Ok(value)
 }
 
+#[cfg(test)]
 pub(crate) fn resolve_layout_theme_color_attribute(
     resources: &[u8],
     theme: Option<&LayoutTheme>,
@@ -1224,6 +1246,7 @@ pub(crate) fn resolve_layout_color_primitive_cached(
 
 fn resolve_layout_color_resource_primitive(
     resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
     resource_id: u32,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<resource_table::ResourcePrimitive> {
@@ -1242,9 +1265,13 @@ fn resolve_layout_color_resource_primitive(
         }
 
         // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource, ResTable::resolveReference
-        let Some(resource) =
-            resource_table::resolve_resource_value_for_config(resources, current_id, config)?
-        else {
+        let resource = match table {
+            Some(table) => table.resolve_value_for_config(current_id, config)?,
+            None => {
+                resource_table::resolve_resource_value_for_config(resources, current_id, config)?
+            }
+        };
+        let Some(resource) = resource else {
             if reference_count == 0 {
                 return Err(WinedroidError::new(format!(
                     "layout color resource 0x{resource_id:08x} was not found"
@@ -1541,7 +1568,11 @@ pub(crate) fn layout_attr_resource_id_cached(
         return Ok(*resource_id);
     }
 
-    let resource_id = resource_table::find_resource_id(resources, "attr", name)?;
+    let resource_id = if let Some(table) = cache.table.as_deref() {
+        table.find_resource_id("attr", name)?
+    } else {
+        resource_table::find_resource_id(resources, "attr", name)?
+    };
     cache.attr_resource_ids.insert(name.to_owned(), resource_id);
 
     Ok(resource_id)

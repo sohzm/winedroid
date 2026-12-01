@@ -109,8 +109,8 @@ fn builtin_paint_style_values_returns_android_enum_order() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&array)),
         Some(vec![
@@ -161,8 +161,8 @@ fn builtin_paint_cap_values_returns_android_enum_order() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&array)),
         Some(vec![
@@ -211,8 +211,8 @@ fn builtin_paint_join_values_returns_android_enum_order() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&array)),
         Some(vec![
@@ -745,7 +745,7 @@ fn builtin_canvas_draw_bitmap_at_records_full_bitmap_destination() {
         Some(DexExecutionResult::Void)
     );
 
-    let ops = program.runtime.borrow().framework.graphics.canvas_draw_ops
+    let ops = program.runtime.framework.graphics.borrow().canvas_draw_ops
         [&map_identity_key(&canvas)]
         .clone();
     assert_eq!(ops.len(), 1);
@@ -1360,9 +1360,9 @@ fn builtin_canvas_no_arg_constructor_is_noop() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .canvas_draw_ops
             .get(&map_identity_key(&canvas))
             .cloned(),
@@ -1458,7 +1458,7 @@ fn view_snapshot_replays_bitmap_backing_canvas_ops() {
     });
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.heap.borrow_mut();
         for (id, descriptor) in [
             (300, "Landroid/graphics/Canvas;"),
             (301, "Landroid/graphics/Canvas;"),
@@ -1466,10 +1466,7 @@ fn view_snapshot_replays_bitmap_backing_canvas_ops() {
             (303, "Landroid/graphics/Rect;"),
             (304, "Landroid/graphics/Paint;"),
         ] {
-            runtime
-                .heap
-                .instance_fields
-                .register_object_id(id, descriptor);
+            runtime.instance_fields.register_object_id(id, descriptor);
         }
     }
 
@@ -1484,6 +1481,7 @@ fn view_snapshot_replays_bitmap_backing_canvas_ops() {
         DexValue::Int(20),
     ));
     assert!(program
+        .fw()
         .canvas_init_with_bitmap(&test_invocation(vec![
             bitmap_canvas.clone(),
             bitmap.clone(),
@@ -1516,8 +1514,8 @@ fn view_snapshot_replays_bitmap_backing_canvas_ops() {
     ));
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&bitmap_canvas),
             vec![CanvasDrawOp::Rect {
                 left: 0.0,
@@ -1527,7 +1525,7 @@ fn view_snapshot_replays_bitmap_backing_canvas_ops() {
                 paint: paint.clone(),
             }],
         );
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&root_canvas),
             vec![CanvasDrawOp::Bitmap {
                 bitmap: bitmap.clone(),
@@ -1536,23 +1534,19 @@ fn view_snapshot_replays_bitmap_backing_canvas_ops() {
                 paint,
             }],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 100,
-                height: 80,
-                canvas_key: map_identity_key(&root_canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 100,
+            height: 80,
+            canvas_key: map_identity_key(&root_canvas),
+        });
     }
 
     // cite: frameworks-base BaseCanvas.java#drawBitmap
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::Bitmap {
@@ -1652,8 +1646,8 @@ fn view_snapshot_bitmap_op_carries_blend_mode_color_filter_and_alpha_mask() {
     assert!(program.write_stored_instance_field(&paint, &paint_color_filter_field(), color_filter,));
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&root_canvas),
             vec![CanvasDrawOp::Bitmap {
                 bitmap,
@@ -1662,22 +1656,18 @@ fn view_snapshot_bitmap_op_carries_blend_mode_color_filter_and_alpha_mask() {
                 paint,
             }],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 100,
-                height: 100,
-                canvas_key: map_identity_key(&root_canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 100,
+            height: 100,
+            canvas_key: map_identity_key(&root_canvas),
+        });
     }
 
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::Bitmap {
@@ -1739,8 +1729,8 @@ fn view_snapshot_bitmap_op_null_paint_uses_draw_bitmap_defaults() {
     }
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&root_canvas),
             vec![CanvasDrawOp::Bitmap {
                 bitmap,
@@ -1749,23 +1739,19 @@ fn view_snapshot_bitmap_op_null_paint_uses_draw_bitmap_defaults() {
                 paint: DexValue::Null,
             }],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 100,
-                height: 100,
-                canvas_key: map_identity_key(&root_canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 100,
+            height: 100,
+            canvas_key: map_identity_key(&root_canvas),
+        });
     }
 
     // cite: frameworks-base BaseCanvas.java#drawBitmap
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::Bitmap {
@@ -1825,13 +1811,11 @@ fn view_snapshot_bitmap_op_carries_bitmapfactory_decoded_resource_bytes() {
     }
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
         runtime
-            .framework
-            .graphics
             .bitmap_encoded_images
             .insert(map_identity_key(&bitmap), encoded.clone());
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&root_canvas),
             vec![CanvasDrawOp::Bitmap {
                 bitmap,
@@ -1840,23 +1824,19 @@ fn view_snapshot_bitmap_op_carries_bitmapfactory_decoded_resource_bytes() {
                 paint: DexValue::Null,
             }],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 20,
-                height: 20,
-                canvas_key: map_identity_key(&root_canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 20,
+            height: 20,
+            canvas_key: map_identity_key(&root_canvas),
+        });
     }
 
     // cite: frameworks-base BitmapFactory.java#decodeResource, decodeResourceStream
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::Bitmap {
@@ -1909,8 +1889,8 @@ fn view_snapshot_replays_line_with_paint_stroke_state() {
     ));
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&canvas),
             vec![CanvasDrawOp::Line {
                 x1: 1.0,
@@ -1920,22 +1900,18 @@ fn view_snapshot_replays_line_with_paint_stroke_state() {
                 paint,
             }],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 48,
-                height: 48,
-                canvas_key: map_identity_key(&canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 48,
+            height: 48,
+            canvas_key: map_identity_key(&canvas),
+        });
     }
 
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::Line {
@@ -2006,8 +1982,8 @@ fn aosp_render_node_snapshot_carries_position_alpha_scale_and_clip_properties() 
     ));
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.render_node_draw_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.render_node_draw_ops.insert(
             map_identity_key(&render_node),
             vec![CanvasDrawOp::Rect {
                 left: 1.0,
@@ -2017,28 +1993,24 @@ fn aosp_render_node_snapshot_carries_position_alpha_scale_and_clip_properties() 
                 paint,
             }],
         );
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&root_canvas),
             vec![CanvasDrawOp::RenderNode {
                 render_node: render_node.clone(),
             }],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 100,
-                height: 80,
-                canvas_key: map_identity_key(&root_canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 100,
+            height: 80,
+            canvas_key: map_identity_key(&root_canvas),
+        });
     }
 
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::RenderNode {
@@ -2116,9 +2088,9 @@ fn view_snapshot_freezes_mutable_paint_at_draw_time() {
     ));
     program
         .runtime
-        .borrow_mut()
         .framework
         .graphics
+        .borrow_mut()
         .runtime_canvas_frames
         .push(RuntimeCanvasFrame {
             x: 0,
@@ -2130,7 +2102,7 @@ fn view_snapshot_freezes_mutable_paint_at_draw_time() {
             canvas_key: map_identity_key(&canvas),
         });
 
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![DexRuntimeCanvasOp::Rect {
@@ -2204,8 +2176,8 @@ fn view_snapshot_replays_path_ops() {
     ];
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.canvas_draw_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.canvas_draw_ops.insert(
             map_identity_key(&root_canvas),
             vec![
                 CanvasDrawOp::ClipRect {
@@ -2225,22 +2197,18 @@ fn view_snapshot_replays_path_ops() {
                 },
             ],
         );
-        runtime
-            .framework
-            .graphics
-            .runtime_canvas_frames
-            .push(RuntimeCanvasFrame {
-                x: 0,
-                y: 0,
-                root_view_key: "object:root".to_owned(),
-                class_descriptor: "Landroid/view/View;".to_owned(),
-                width: 100,
-                height: 80,
-                canvas_key: map_identity_key(&root_canvas),
-            });
+        runtime.runtime_canvas_frames.push(RuntimeCanvasFrame {
+            x: 0,
+            y: 0,
+            root_view_key: "object:root".to_owned(),
+            class_descriptor: "Landroid/view/View;".to_owned(),
+            width: 100,
+            height: 80,
+            canvas_key: map_identity_key(&root_canvas),
+        });
     }
 
-    let snapshot = program.view_snapshot();
+    let snapshot = program.fw().view_snapshot();
     assert_eq!(
         snapshot.runtime_canvas_frames[0].ops,
         vec![
@@ -2761,9 +2729,9 @@ fn aosp_render_node_api29_layer_primitives_share_retained_display_list() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .canvas_draw_ops
             .get(&map_identity_key(&target_canvas)),
         Some(&vec![CanvasDrawOp::RenderNode {
@@ -2773,9 +2741,9 @@ fn aosp_render_node_api29_layer_primitives_share_retained_display_list() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_draw_ops
             .get(&map_identity_key(&render_node)),
         Some(&vec![CanvasDrawOp::Rect {
@@ -2904,9 +2872,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&first_key),
         Some(&1)
@@ -2914,9 +2882,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&second_key),
         Some(&1)
@@ -2942,9 +2910,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .canvas_draw_ops
             .get(&map_identity_key(&target_canvas)),
         Some(&vec![
@@ -2959,9 +2927,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&first_key),
         Some(&1)
@@ -2969,9 +2937,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&second_key),
         Some(&1)
@@ -2987,9 +2955,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&first_key),
         Some(&1)
@@ -3026,9 +2994,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&first_key),
         Some(&2)
@@ -3036,9 +3004,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_generations
             .get(&second_key),
         Some(&1)
@@ -3046,9 +3014,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_draw_ops
             .get(&first_key),
         Some(&vec![CanvasDrawOp::Rect {
@@ -3062,9 +3030,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_draw_ops
             .get(&second_key),
         Some(&vec![CanvasDrawOp::Rect {
@@ -3088,9 +3056,9 @@ fn androidx_graphics_layer_update_display_list_records_only_dirty_render_node() 
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .graphics
+        .borrow()
         .render_node_generations
         .contains_key(&second_key));
 }
@@ -3347,9 +3315,9 @@ fn builtin_render_node_constructor_stores_name() {
     }];
     program
         .runtime
-        .borrow_mut()
         .framework
         .graphics
+        .borrow_mut()
         .canvas_draw_ops
         .insert(map_identity_key(&recording_canvas), recorded_ops.clone());
     assert_eq!(
@@ -3362,9 +3330,9 @@ fn builtin_render_node_constructor_stores_name() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .render_node_draw_ops
             .get(&map_identity_key(&render_node))
             .cloned(),
@@ -3386,9 +3354,9 @@ fn builtin_render_node_constructor_stores_name() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .graphics
+        .borrow()
         .render_node_draw_ops
         .contains_key(&map_identity_key(&render_node)));
     assert_eq!(
@@ -3408,9 +3376,9 @@ fn builtin_render_node_constructor_stores_name() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&AndroidMatrixState::identity())
@@ -3873,6 +3841,7 @@ fn builtin_path_no_arg_constructor_is_noop() {
         .expect("radii array should allocate");
     for index in 0..8 {
         program
+            .fw()
             .write_array_value(&radii, index, DexValue::Float(index as f32 + 0.5))
             .expect("radii array write should succeed");
     }
@@ -3983,9 +3952,9 @@ fn builtin_path_no_arg_constructor_is_noop() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .path_ops
             .get(&map_identity_key(&path)),
         Some(&vec![
@@ -4022,9 +3991,9 @@ fn builtin_path_no_arg_constructor_is_noop() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .graphics
+        .borrow()
         .path_ops
         .contains_key(&map_identity_key(&path)));
     assert_eq!(
@@ -4066,12 +4035,12 @@ fn builtin_path_op_clones_source_ops_into_receiver() {
     let op = DexValue::Reference(std::rc::Rc::from("Landroid/graphics/Path$Op;.INTERSECT"));
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.graphics.path_ops.insert(
+        let mut runtime = program.runtime.framework.graphics.borrow_mut();
+        runtime.path_ops.insert(
             map_identity_key(&left),
             vec![PathOp::MoveTo { x: 1.0, y: 2.0 }],
         );
-        runtime.framework.graphics.path_ops.insert(
+        runtime.path_ops.insert(
             map_identity_key(&right),
             vec![PathOp::LineTo { x: 3.0, y: 4.0 }],
         );
@@ -4092,9 +4061,9 @@ fn builtin_path_op_clones_source_ops_into_receiver() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .graphics
+        .borrow_mut()
         .path_ops
         .get_mut(&map_identity_key(&left))
         .expect("left path ops should remain available")
@@ -4103,9 +4072,9 @@ fn builtin_path_op_clones_source_ops_into_receiver() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .path_ops
             .get(&map_identity_key(&receiver)),
         Some(&vec![PathOp::BooleanOp {
@@ -4213,9 +4182,9 @@ fn builtin_matrix_no_arg_constructor_stores_identity_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&AndroidMatrixState::identity())
@@ -4237,9 +4206,9 @@ fn builtin_matrix_no_arg_constructor_stores_identity_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&translated)
@@ -4260,9 +4229,9 @@ fn builtin_matrix_no_arg_constructor_stores_identity_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&translated)
@@ -4277,8 +4246,8 @@ fn builtin_matrix_no_arg_constructor_stores_identity_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&values)),
         Some(translated.values.map(DexValue::Float).to_vec())
@@ -4290,9 +4259,9 @@ fn builtin_matrix_no_arg_constructor_stores_identity_state() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&AndroidMatrixState::identity())
@@ -4343,9 +4312,9 @@ fn builtin_view_transform_matrix_translates_by_view_global_offset() {
     }
     program
         .runtime
-        .borrow_mut()
         .framework
         .view
+        .borrow_mut()
         .view_parents
         .insert(map_identity_key(&child), parent);
 
@@ -4362,9 +4331,9 @@ fn builtin_view_transform_matrix_translates_by_view_global_offset() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&translated)
@@ -4379,9 +4348,9 @@ fn builtin_view_transform_matrix_translates_by_view_global_offset() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .matrix_values
             .get(&map_identity_key(&matrix)),
         Some(&AndroidMatrixState::identity())
@@ -4603,9 +4572,9 @@ fn builtin_rect_set_stores_edges() {
     ]);
     program
         .runtime
-        .borrow_mut()
         .framework
         .text
+        .borrow_mut()
         .string_values
         .insert(map_identity_key(&spannable), "7".to_owned());
     let char_sequence_bounds_invocation = test_invocation(vec![
@@ -4807,11 +4776,15 @@ fn builtin_drawable_set_bounds_copies_rect_edges() {
         .allocate_array("[I".to_owned(), 2)
         .expect("state array should allocate");
     assert_eq!(
-        program.write_array_value(&state, 0, DexValue::Int(16842919)),
+        program
+            .fw()
+            .write_array_value(&state, 0, DexValue::Int(16842919)),
         Some(())
     );
     assert_eq!(
-        program.write_array_value(&state, 1, DexValue::Int(16842910)),
+        program
+            .fw()
+            .write_array_value(&state, 1, DexValue::Int(16842910)),
         Some(())
     );
 
@@ -4878,11 +4851,11 @@ fn builtin_drawable_set_bounds_copies_rect_edges() {
         Some(DexExecutionResult::Int(0))
     );
     assert_eq!(
-        program.write_array_value(&state, 0, DexValue::Int(0)),
+        program.fw().write_array_value(&state, 0, DexValue::Int(0)),
         Some(())
     );
     assert_eq!(
-        program.read_array_value(&stored_state, 0),
+        program.fw().read_array_value(&stored_state, 0),
         Some(DexValue::Int(16842919))
     );
 }
@@ -4982,4 +4955,14 @@ fn path_is_empty_and_compute_bounds_track_recorded_ops() {
         program.invoke_builtin_method(&is_empty, Some(&test_invocation(vec![path]))),
         Some(DexExecutionResult::Int(1))
     );
+}
+
+// cite: frameworks-base Canvas.java#Canvas, getWidth, getHeight, getClipBounds
+#[test]
+fn unbacked_canvas_has_empty_native_drawing_layer_for_non_default_display() {
+    let program =
+        DexProgram::with_config(Vec::new(), WinedroidConfig::with_display_size(1000, 600));
+    let canvas = program.allocate_object("Landroid/graphics/Canvas;".to_owned());
+
+    assert_eq!(program.fw().canvas_clip_size(&canvas), (0, 0));
 }

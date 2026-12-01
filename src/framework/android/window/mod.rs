@@ -61,7 +61,7 @@ fn register_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .register_on_back_invoked_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -71,7 +71,7 @@ fn unregister_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unregister_on_back_invoked_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }

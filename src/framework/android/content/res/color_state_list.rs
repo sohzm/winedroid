@@ -47,7 +47,7 @@ fn value_of(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .color_state_list_value_of(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -57,7 +57,7 @@ fn get_default_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .color_state_list_get_default_color(invocation)
         .map(DexExecutionResult::Int))
 }

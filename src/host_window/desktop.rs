@@ -23,7 +23,7 @@ use crate::host_window::session::{
     rendered_click_target_at, run_automation_script, save_screenshot_png, session_key_input,
     session_touch_swipe, should_autoclose, with_scrolled_active_render_surface,
     ActiveClickHandlerGuard, ActiveRenderSurfaceGuard, InteractivePointerMotionState,
-    InteractivePointerReleaseAction, NativeTextUpdate, SessionLoopHost, SessionSurfaceHost,
+    InteractivePointerReleaseAction, SessionLoopHost, SessionSurfaceHost,
     FALLBACK_FRAMES_PER_SECOND, MAX_EVENT_WAKE_SECONDS, NANOS_PER_SECOND_F64,
 };
 use crate::host_window::{ActivityClickHandler, ActivityWindowRequest};
@@ -509,14 +509,6 @@ impl SessionSurfaceHost for DesktopWindowHost {
         crate::render_metrics::record_host_redraw_request();
         self.0.request_redraw();
     }
-
-    fn refresh_native_text(
-        &self,
-        _handler: &ActivityClickHandler,
-    ) -> Result<Vec<NativeTextUpdate>> {
-        self.request_redraw();
-        Ok(Vec::new())
-    }
 }
 
 struct DesktopSession {
@@ -571,14 +563,6 @@ impl SessionSurfaceHost for DesktopSession {
             crate::render_metrics::record_host_redraw_request();
             window.request_redraw();
         }
-    }
-
-    fn refresh_native_text(
-        &self,
-        _handler: &ActivityClickHandler,
-    ) -> Result<Vec<NativeTextUpdate>> {
-        self.request_redraw();
-        Ok(Vec::new())
     }
 }
 

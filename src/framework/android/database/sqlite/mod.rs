@@ -1,3 +1,6 @@
+pub(crate) mod bridge_impl;
+pub(crate) mod impls;
+
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::error::Result;
 use crate::framework::{
@@ -284,7 +287,7 @@ fn helper_init_4(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_initialize_sqlite_open_helper(invocation, false)
         .map(|()| DexExecutionResult::Void))
 }
@@ -294,7 +297,7 @@ fn helper_init_5(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_initialize_sqlite_open_helper(invocation, true)
         .map(|()| DexExecutionResult::Void))
 }
@@ -306,7 +309,7 @@ fn helper_get_writable_database(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_writable_database(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -316,7 +319,7 @@ fn helper_set_wal(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_open_helper_set_wal(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -326,7 +329,7 @@ fn helper_get_database_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_open_helper_database_name(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -339,14 +342,14 @@ fn db_exec_sql(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().fw_sqlite_database_exec_sql(invocation))
+    Ok(call.vm().fw_sqlite_database_exec_sql(invocation))
 }
 
 fn db_begin_transaction(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().fw_sqlite_begin_transaction(invocation, true))
+    Ok(call.vm().fw_sqlite_begin_transaction(invocation, true))
 }
 
 fn db_begin_transaction_non_exclusive(
@@ -355,9 +358,7 @@ fn db_begin_transaction_non_exclusive(
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .fw_sqlite_begin_transaction(invocation, false))
+    Ok(call.vm().fw_sqlite_begin_transaction(invocation, false))
 }
 
 fn db_set_transaction_successful(
@@ -366,16 +367,14 @@ fn db_set_transaction_successful(
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .fw_sqlite_set_transaction_successful(invocation))
+    Ok(call.vm().fw_sqlite_set_transaction_successful(invocation))
 }
 
 fn db_end_transaction(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().fw_sqlite_end_transaction(invocation))
+    Ok(call.vm().fw_sqlite_end_transaction(invocation))
 }
 
 fn db_in_transaction(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -383,7 +382,7 @@ fn db_in_transaction(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_in_transaction(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -393,7 +392,7 @@ fn db_insert(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_insert_content_values(invocation)
         .map(|row_id| DexExecutionResult::Value(DexValue::Long(row_id))))
 }
@@ -403,7 +402,7 @@ fn db_is_open(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_database_is_open(invocation)
         .map(|()| DexExecutionResult::Int(1)))
 }
@@ -413,7 +412,7 @@ fn db_get_version(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_database_version(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -423,7 +422,7 @@ fn db_set_version(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_database_set_version(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -433,7 +432,7 @@ fn db_set_max_sql_cache_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_database_int_configuration(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -443,7 +442,7 @@ fn db_compile_statement(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_database_compile_statement(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -453,7 +452,7 @@ fn db_raw_query_with_factory(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_database_raw_query_with_factory(invocation))
 }
 
@@ -462,7 +461,7 @@ fn program_bind_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_program_bind_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -472,7 +471,7 @@ fn program_bind_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_program_bind_long(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -482,7 +481,7 @@ fn program_bind_null(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_program_bind_null(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -492,7 +491,7 @@ fn program_clear_bindings(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_statement_clear_bindings(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -501,16 +500,14 @@ fn statement_execute(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().fw_sqlite_statement_execute(invocation))
+    Ok(call.vm().fw_sqlite_statement_execute(invocation))
 }
 
 fn statement_execute_insert(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .fw_sqlite_statement_execute_insert(invocation))
+    Ok(call.vm().fw_sqlite_statement_execute_insert(invocation))
 }
 
 fn cursor_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -518,7 +515,7 @@ fn cursor_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_constructor(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -528,7 +525,7 @@ fn closable_close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_closable_close(invocation)
         .map(|()| DexExecutionResult::Void))
 }

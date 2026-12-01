@@ -1,6 +1,6 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::java_primitives;
 use crate::error::Result;
+use crate::framework::java::lang::primitives_impl as java_primitives;
 use crate::framework::java::lang::throwable::THROWABLE_INIT_METHODS;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, FrameworkFieldContext, MethodSpec, StaticFieldSpec,
@@ -246,7 +246,7 @@ fn objects_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .objects_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(std::rc::Rc::from(value)))))
 }

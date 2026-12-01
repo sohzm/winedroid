@@ -78,7 +78,10 @@ fn builtin_appcompat_delegate_set_content_view_returns_void() {
         program.invoke_builtin_method(&method, Some(&invocation)),
         Some(DexExecutionResult::Void)
     );
-    assert_eq!(program.view_snapshot().content_layouts, vec![2131624000]);
+    assert_eq!(
+        program.fw().view_snapshot().content_layouts,
+        vec![2131624000]
+    );
 }
 
 #[test]
@@ -104,7 +107,10 @@ fn builtin_appcompat_delegate_find_view_by_id_returns_null_when_id_is_absent() {
         program.invoke_builtin_method(&method, Some(&invocation)),
         Some(DexExecutionResult::Value(DexValue::Null))
     );
-    assert_eq!(program.view_snapshot().view_lookup_ids, vec![2131362000]);
+    assert_eq!(
+        program.fw().view_snapshot().view_lookup_ids,
+        vec![2131362000]
+    );
 }
 
 #[test]

@@ -157,7 +157,7 @@ fn has_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_has_value(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -167,7 +167,7 @@ fn get_boolean(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_boolean(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -213,7 +213,7 @@ fn get_resource_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_resource_id(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -223,7 +223,7 @@ fn get_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_int(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -232,11 +232,11 @@ fn get_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().typed_array_get_color(invocation) {
+    match call.vm().typed_array_get_color(invocation) {
         Ok(Some(result)) => Ok(Some(result)),
         Ok(None) => Ok(None),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -246,7 +246,7 @@ fn get_float(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_float(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
@@ -256,7 +256,7 @@ fn get_dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_dimension(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
@@ -266,7 +266,7 @@ fn get_dimension_pixel_offset(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_dimension_pixel_offset(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -276,7 +276,7 @@ fn get_dimension_pixel_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_dimension_pixel_size(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -286,7 +286,7 @@ fn get_layout_dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_layout_dimension(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -295,14 +295,13 @@ fn get_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().typed_array_get_text(invocation) {
+    match call.vm().typed_array_get_text(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Value(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
-                .resource_not_found_for_request(invocation, "text"),
+            call.vm().resource_not_found_for_request(invocation, "text"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -311,14 +310,14 @@ fn get_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().typed_array_get_text(invocation) {
+    match call.vm().typed_array_get_text(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Value(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "string"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -327,14 +326,14 @@ fn get_text_array(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().typed_array_get_text_array(invocation) {
+    match call.vm().typed_array_get_text_array(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Value(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "text array"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -343,11 +342,11 @@ fn get_color_state_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().typed_array_get_color_state_list(invocation) {
+    match call.vm().typed_array_get_color_state_list(invocation) {
         Ok(Some(result)) => Ok(Some(result)),
         Ok(None) => Ok(None),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -357,7 +356,7 @@ fn get_drawable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .typed_array_get_drawable(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -366,14 +365,14 @@ fn get_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().typed_array_get_value(invocation) {
+    match call.vm().typed_array_get_value(invocation) {
         Ok(Some(value)) => Ok(Some(DexExecutionResult::Int(value))),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "typed value"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }

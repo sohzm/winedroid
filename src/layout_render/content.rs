@@ -76,9 +76,12 @@ pub(crate) fn node_render_content_cached(
     }
 
     if is_renderable_image_button(node) {
-        if let Some(drawable_resource_id) =
-            image_drawable_resource_id(node, resources, content_resource_config(theme))?
-        {
+        if let Some(drawable_resource_id) = image_drawable_resource_id_with_table(
+            node,
+            resources,
+            cache.table.as_deref(),
+            content_resource_config(theme),
+        )? {
             return Ok(Some(NodeRenderContent {
                 text: String::new(),
                 drawable_resource_id: Some(drawable_resource_id),
@@ -116,9 +119,10 @@ pub(crate) fn node_render_content_cached(
     if is_renderable_image_view(node) {
         return Ok(Some(NodeRenderContent {
             text: String::new(),
-            drawable_resource_id: image_drawable_resource_id(
+            drawable_resource_id: image_drawable_resource_id_with_table(
                 node,
                 resources,
+                cache.table.as_deref(),
                 content_resource_config(theme),
             )?,
             drawable_padding: 0,
@@ -238,9 +242,19 @@ pub(crate) fn image_resource_id_without_type_check(node: &ViewNode) -> Option<u3
         .or_else(|| reference_attribute(node, "background"))
 }
 
+#[cfg(test)]
 pub(crate) fn image_drawable_resource_id(
     node: &ViewNode,
     resources: Option<&[u8]>,
+    config: resource_table::ResourceResolutionConfig,
+) -> Result<Option<u32>> {
+    image_drawable_resource_id_with_table(node, resources, None, config)
+}
+
+pub(crate) fn image_drawable_resource_id_with_table(
+    node: &ViewNode,
+    resources: Option<&[u8]>,
+    table: Option<&resource_table::ResourceTable>,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<Option<u32>> {
     if let Some(resource_id) =
@@ -249,12 +263,13 @@ pub(crate) fn image_drawable_resource_id(
         return Ok(Some(resource_id));
     }
 
-    background_drawable_resource_id(node, resources, config)
+    background_drawable_resource_id_with_table(node, resources, table, config)
 }
 
-pub(crate) fn background_drawable_resource_id(
+fn background_drawable_resource_id_with_table(
     node: &ViewNode,
     resources: Option<&[u8]>,
+    table: Option<&resource_table::ResourceTable>,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<Option<u32>> {
     let Some(resource_id) = reference_attribute(node, "background") else {
@@ -264,25 +279,38 @@ pub(crate) fn background_drawable_resource_id(
         return Ok(Some(resource_id));
     };
 
-    if is_drawable_file_resource(resources, resource_id, config)? {
+    if is_drawable_file_resource_with_table(resources, table, resource_id, config)? {
         return Ok(Some(resource_id));
     }
 
     Ok(None)
 }
 
+#[cfg(test)]
 pub(crate) fn is_drawable_file_resource(
     resources: &[u8],
     resource_id: u32,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<bool> {
+    is_drawable_file_resource_with_table(resources, None, resource_id, config)
+}
+
+fn is_drawable_file_resource_with_table(
+    resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
+    resource_id: u32,
+    config: resource_table::ResourceResolutionConfig,
+) -> Result<bool> {
     // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource
-    let Some(resource) = resource_table::resolve_resource_value_references_for_config(
-        resources,
-        resource_id,
-        config,
-    )?
-    else {
+    let resource = match table {
+        Some(table) => table.resolve_value_references_for_config(resource_id, config)?,
+        None => resource_table::resolve_resource_value_references_for_config(
+            resources,
+            resource_id,
+            config,
+        )?,
+    };
+    let Some(resource) = resource else {
         return Ok(false);
     };
 
@@ -613,17 +641,7 @@ pub(crate) fn complex_dimension_to_px(value: u32) -> i32 {
 }
 
 pub(crate) fn complex_to_float(value: u32) -> f32 {
-    const RADIX_MULTIPLIERS: [f32; 4] = [
-        1.0 / 256.0,
-        1.0 / 32_768.0,
-        1.0 / 8_388_608.0,
-        1.0 / 2_147_483_648.0,
-    ];
-
-    let mantissa = (value & 0xffff_ff00) as i32;
-    let radix = ((value >> 4) & 0x03) as usize;
-
-    mantissa as f32 * RADIX_MULTIPLIERS[radix]
+    crate::resource_table::complex_to_float(value)
 }
 
 pub(crate) fn first_start_element_name(events: &[XmlEvent]) -> Option<&str> {

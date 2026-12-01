@@ -33,9 +33,30 @@ pub(crate) struct NodeRenderContent {
 }
 
 pub(crate) fn load_layout_tree(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     resource: &ResourceFile,
+    theme: &LayoutTheme,
+    depth: usize,
+    active_resources: &mut BTreeSet<u32>,
+) -> Result<ViewNode> {
+    let events = read_layout_events(apk, resource)?;
+    load_layout_tree_with_events(
+        apk,
+        resources,
+        resource,
+        &events,
+        theme,
+        depth,
+        active_resources,
+    )
+}
+
+pub(crate) fn load_layout_tree_with_events(
+    apk: &CachedApk,
+    resources: &[u8],
+    resource: &ResourceFile,
+    events: &[XmlEvent],
     theme: &LayoutTheme,
     depth: usize,
     active_resources: &mut BTreeSet<u32>,
@@ -53,9 +74,11 @@ pub(crate) fn load_layout_tree(
         )));
     }
 
-    let events = read_layout_events(apk, resource)?;
-    let tree =
-        build_view_tree_for_config(&events, resources, theme.config).ok_or_else(|| {
+    let table = apk
+        .resources()?
+        .filter(|table| std::ptr::eq(table.bytes(), resources));
+    let tree = build_view_tree_with_table(events, resources, table.as_deref(), theme.config)
+        .ok_or_else(|| {
             WinedroidError::new(format!(
                 "layout resource 0x{:08x} at `{}` has no root element",
                 resource.resource_id, resource.path
@@ -69,9 +92,19 @@ pub(crate) fn load_layout_tree(
     Ok(expanded)
 }
 
+#[cfg(test)]
 pub(crate) fn build_view_tree_for_config(
     events: &[XmlEvent],
     resources: &[u8],
+    config: resource_table::ResourceResolutionConfig,
+) -> Option<Result<ViewNode>> {
+    build_view_tree_with_table(events, resources, None, config)
+}
+
+fn build_view_tree_with_table(
+    events: &[XmlEvent],
+    resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
     config: resource_table::ResourceResolutionConfig,
 ) -> Option<Result<ViewNode>> {
     let mut stack = Vec::new();
@@ -80,7 +113,8 @@ pub(crate) fn build_view_tree_for_config(
     for event in events {
         match event {
             XmlEvent::Start(element) => {
-                let attributes = match view_attributes(element, resources, config) {
+                let attributes = match view_attributes_with_table(element, resources, table, config)
+                {
                     Ok(attributes) => attributes,
                     Err(error) => return Some(Err(error)),
                 };
@@ -141,9 +175,10 @@ pub(crate) fn build_view_tree(events: &[XmlEvent], resources: &[u8]) -> Option<R
     )
 }
 
-pub(crate) fn view_attributes(
+fn view_attributes_with_table(
     element: &XmlStartElement,
     resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<Vec<ViewAttribute>> {
     let mut attributes = Vec::with_capacity(element.attributes.len());
@@ -151,7 +186,7 @@ pub(crate) fn view_attributes(
     for attribute in &element.attributes {
         attributes.push(ViewAttribute {
             name: attribute.name.clone(),
-            value: render_attribute_value(attribute, resources, config)?,
+            value: render_attribute_value_with_table(attribute, resources, table, config)?,
             typed_value: attribute.value.clone(),
             reference: reference_value(attribute),
         });
@@ -160,28 +195,32 @@ pub(crate) fn view_attributes(
     Ok(attributes)
 }
 
-pub(crate) fn render_attribute_value(
+fn render_attribute_value_with_table(
     attribute: &XmlAttribute,
     resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<String> {
     if attribute.name == "text" {
         if let XmlValue::Reference(resource_id) = attribute.value {
-            return resolve_string_text(resources, resource_id, config);
+            return resolve_string_text_with_table(resources, table, resource_id, config);
         }
     }
 
     Ok(attribute.value.as_text())
 }
 
-pub(crate) fn resolve_string_text(
+fn resolve_string_text_with_table(
     resources: &[u8],
+    table: Option<&resource_table::ResourceTable>,
     resource_id: u32,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<String> {
-    let Some(resource) =
-        resource_table::resolve_resource_string_for_config(resources, resource_id, config)?
-    else {
+    let resource = match table {
+        Some(table) => table.resolve_string_for_config(resource_id, config)?,
+        None => resource_table::resolve_resource_string_for_config(resources, resource_id, config)?,
+    };
+    let Some(resource) = resource else {
         return Err(WinedroidError::new(format!(
             "string resource 0x{resource_id:08x} was not found in resources.arsc"
         )));
@@ -205,7 +244,7 @@ pub(crate) fn reference_value(attribute: &XmlAttribute) -> Option<u32> {
 }
 
 pub(crate) fn expand_includes(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     mut node: ViewNode,
     theme: &LayoutTheme,
@@ -214,7 +253,12 @@ pub(crate) fn expand_includes(
 ) -> Result<ViewNode> {
     if node.name == "include" {
         let layout_id = include_layout_reference(&node)?;
-        let resource = resolve_layout_resource(resources, layout_id, theme.config)?;
+        let resource = match apk.resources()? {
+            Some(table) if std::ptr::eq(table.bytes(), resources) => {
+                resolve_layout_resource_from_table(&table, layout_id, theme.config)?
+            }
+            _ => resolve_layout_resource(resources, layout_id, theme.config)?,
+        };
         return load_layout_tree(
             apk,
             resources,
@@ -336,7 +380,7 @@ pub(crate) struct ShapeDrawableStyle {
 
 // cite: frameworks-base View.java#draw, drawBackground
 fn resolve_shape_drawable_backgrounds(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     theme: &LayoutTheme,
     node: &mut ViewNode,
@@ -387,18 +431,23 @@ fn resolve_shape_drawable_backgrounds(
 }
 
 fn shape_drawable_style(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     resource_id: u32,
     theme: &LayoutTheme,
 ) -> Result<Option<ShapeDrawableStyle>> {
     // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource
-    let Some(resource) = resource_table::resolve_resource_value_references_for_config(
-        resources,
-        resource_id,
-        theme.config,
-    )?
-    else {
+    let resource = match apk.resources()? {
+        Some(table) if std::ptr::eq(table.bytes(), resources) => {
+            table.resolve_value_references_for_config(resource_id, theme.config)?
+        }
+        _ => resource_table::resolve_resource_value_references_for_config(
+            resources,
+            resource_id,
+            theme.config,
+        )?,
+    };
+    let Some(resource) = resource else {
         // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource
         if crate::android_framework::is_framework_package_resource_id(resource_id)
             && crate::android_framework::color_resource(resource_id).is_some()
@@ -409,23 +458,19 @@ fn shape_drawable_style(
             "shape background resource 0x{resource_id:08x} was not found"
         )));
     };
-    if !matches!(resource.type_name.as_str(), "drawable" | "mipmap")
-        || !matches!(resource.value, resource_table::ResourcePrimitive::String(_))
-    {
-        return Ok(None);
-    }
+    let path = match resource.value {
+        resource_table::ResourcePrimitive::String(path)
+            if matches!(resource.type_name.as_str(), "drawable" | "mipmap")
+                && path.ends_with(".xml") =>
+        {
+            path
+        }
+        _ => return Ok(None),
+    };
 
-    let drawable = load_drawable_resource_from_apk(apk, resources, resource_id, theme)?;
-    if !drawable.path.ends_with(".xml") {
-        return Ok(None);
-    }
-
-    let events = crate::binary_xml::parse_binary_xml(&drawable.data).map_err(|error| {
+    let events = apk.read_xml_events(&path).map_err(|error| {
         WinedroidError::with_source(
-            format!(
-                "failed to parse shape background resource 0x{resource_id:08x} at `{}`",
-                drawable.path
-            ),
+            format!("failed to parse shape background resource 0x{resource_id:08x} at `{path}`"),
             error,
         )
     })?;
@@ -494,7 +539,7 @@ fn shape_drawable_style_from_events(
 
 #[cfg(test)]
 pub(crate) fn test_shape_drawable_style(
-    apk: &mut ApkArchive,
+    apk: &CachedApk,
     resources: &[u8],
     resource_id: u32,
     theme: &LayoutTheme,

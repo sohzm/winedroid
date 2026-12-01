@@ -5,8 +5,8 @@ use std::time::{Duration, Instant};
 use crate::error::{Result, WinedroidError};
 use crate::frame_clock::FrameClock;
 use crate::host_window::session::{
-    self, ActiveClickHandlerGuard, ActiveRenderSurfaceGuard, NativeTextUpdate, SessionLoopHost,
-    SessionSurfaceHost, FALLBACK_FRAMES_PER_SECOND, MAX_EVENT_WAKE_SECONDS, NANOS_PER_SECOND_F64,
+    self, ActiveClickHandlerGuard, ActiveRenderSurfaceGuard, SessionLoopHost, SessionSurfaceHost,
+    FALLBACK_FRAMES_PER_SECOND, MAX_EVENT_WAKE_SECONDS, NANOS_PER_SECOND_F64,
 };
 use crate::host_window::{ActivityClickHandler, ActivityWindowRequest};
 
@@ -35,13 +35,6 @@ impl SessionSurfaceHost for HeadlessHost {
         if self.render_on_redraw {
             session::render_active_surface_for_metrics();
         }
-    }
-
-    fn refresh_native_text(
-        &self,
-        _handler: &ActivityClickHandler,
-    ) -> Result<Vec<NativeTextUpdate>> {
-        Ok(Vec::new())
     }
 }
 

@@ -1,5 +1,5 @@
 0    waittext "AC" 8000
 300  tap 390:30
 300  waittext "Settings" 4000
-300  tap 302:176
+300  tap text "Settings"
 500  waittext "GENERAL" 5000

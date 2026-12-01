@@ -97,11 +97,11 @@ pub(crate) fn set_title(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     let Some(value) = call.arg(1) else {
         return Ok(Some(DexExecutionResult::Void));
     };
-    let title = match call.program().action_bar_title_argument(value) {
+    let title = match call.vm().action_bar_title_argument(value) {
         Ok(title) => title,
         Err(error) => {
             return Ok(Some(DexExecutionResult::Throw(
-                call.program().resource_not_found_exception(error),
+                call.vm().resource_not_found_exception(error),
             )));
         }
     };
@@ -127,14 +127,14 @@ pub(crate) fn get_action_bar_shared(
             .and_then(|value| call.value_class_descriptor(value))
             .map(str::to_owned)
         {
-            match call.program().resolve_activity_title(&class_descriptor) {
+            match call.vm().resolve_activity_title(&class_descriptor) {
                 Ok(Some(title)) => {
                     call.app_mut().action_bar_title = Some(title);
                 }
                 Ok(None) => {}
                 Err(error) => {
                     return Ok(Some(DexExecutionResult::Throw(
-                        call.program().resource_not_found_exception(error),
+                        call.vm().resource_not_found_exception(error),
                     )));
                 }
             }

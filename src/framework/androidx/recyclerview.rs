@@ -118,11 +118,7 @@ fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 
 fn set_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call
-            .program()
-            .recycler_view_set_adapter(invocation)
-            .is_none()
-        {
+        if call.vm().recycler_view_set_adapter(invocation).is_none() {
             return Ok(None);
         }
     }

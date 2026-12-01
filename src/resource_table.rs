@@ -1,5 +1,7 @@
 use crate::error::{Result, WinedroidError};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::fmt;
+use std::sync::{Arc, Mutex};
 
 const RES_STRING_POOL_TYPE: u16 = 0x0001;
 const RES_TABLE_TYPE: u16 = 0x0002;
@@ -192,78 +194,327 @@ pub enum ResourcePrimitive {
     Unknown { data_type: u8, data: u32 },
 }
 
-pub fn summarize_resource_table(data: &[u8]) -> Result<ResourceTableSummary> {
-    let root = read_table_header(data)?;
-
-    Ok(ResourceTableSummary {
-        byte_size: data.len(),
-        package_count: root.package_count,
-    })
+#[derive(Clone, Copy)]
+struct IndexedTypeChunk {
+    offset: usize,
+    end: usize,
+    header: ChunkHeader,
 }
 
-pub fn resource_file_index(data: &[u8]) -> Result<Vec<ResourceFile>> {
-    let root = read_table_header(data)?;
-    let mut offset = root.header.header_size as usize;
-    let mut global_strings = None;
-    let mut files = Vec::new();
+struct IndexedPackage {
+    package_id: u32,
+    package_name: String,
+    type_strings: StringPool,
+    key_strings: StringPool,
+    type_chunks_by_id: HashMap<u8, Vec<IndexedTypeChunk>>,
+    type_id_by_name: HashMap<String, u8>,
+    all_type_chunks: Vec<IndexedTypeChunk>,
+}
 
-    while offset < root.end {
-        let header = read_chunk_header(data, offset)?;
-        let chunk_end = checked_chunk_end(data, offset, header.size)?;
+// cite: frameworks-base ResourceTypes.h#ResTable_header, ResTable_package
+pub struct ResourceTable {
+    data: Arc<[u8]>,
+    summary: ResourceTableSummary,
+    global_strings: StringPool,
+    packages: Vec<IndexedPackage>,
+    value_cache: Mutex<HashMap<(u32, ResourceResolutionConfig), Option<ResourceValue>>>,
+    name_id_cache: Mutex<HashMap<(String, String), Option<u32>>>,
+}
 
-        match header.chunk_type {
-            RES_STRING_POOL_TYPE => {
-                if global_strings.is_none() {
-                    global_strings = Some(cached_string_pool(data, offset, chunk_end, header)?);
+impl fmt::Debug for ResourceTable {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ResourceTable")
+            .field("byte_size", &self.summary.byte_size)
+            .field("package_count", &self.summary.package_count)
+            .finish()
+    }
+}
+
+impl PartialEq for ResourceTable {
+    fn eq(&self, other: &Self) -> bool {
+        self.data.as_ref() == other.data.as_ref()
+    }
+}
+
+impl Eq for ResourceTable {}
+
+impl ResourceTable {
+    pub fn parse(data: impl Into<Arc<[u8]>>) -> Result<Self> {
+        let data: Arc<[u8]> = data.into();
+        let bytes = data.as_ref();
+        let root = read_table_header(bytes)?;
+        let summary = ResourceTableSummary {
+            byte_size: bytes.len(),
+            package_count: root.package_count,
+        };
+        let mut offset = root.header.header_size as usize;
+        let mut global_strings = None;
+        let mut packages = Vec::new();
+
+        while offset < root.end {
+            let header = read_chunk_header(bytes, offset)?;
+            let chunk_end = checked_chunk_end(bytes, offset, header.size)?;
+
+            match header.chunk_type {
+                RES_STRING_POOL_TYPE => {
+                    if global_strings.is_none() {
+                        global_strings = Some(StringPool::parse(bytes, offset, chunk_end, header)?);
+                    }
+                }
+                RES_TABLE_PACKAGE_TYPE => {
+                    packages.push(index_package(bytes, offset, chunk_end, header)?);
+                }
+                _ => {}
+            }
+
+            offset = chunk_end;
+        }
+
+        let global_strings = global_strings.ok_or_else(|| {
+            WinedroidError::new("resources.arsc is missing its global string pool")
+        })?;
+
+        Ok(Self {
+            data,
+            summary,
+            global_strings,
+            packages,
+            value_cache: Mutex::new(HashMap::new()),
+            name_id_cache: Mutex::new(HashMap::new()),
+        })
+    }
+
+    pub fn bytes(&self) -> &[u8] {
+        self.data.as_ref()
+    }
+
+    pub fn summary(&self) -> ResourceTableSummary {
+        self.summary.clone()
+    }
+
+    #[cfg(test)]
+    pub fn resolve_value(&self, resource_id: u32) -> Result<Option<ResourceValue>> {
+        self.resolve_value_for_config(resource_id, ResourceResolutionConfig::default())
+    }
+
+    pub fn resolve_value_for_config(
+        &self,
+        resource_id: u32,
+        config: ResourceResolutionConfig,
+    ) -> Result<Option<ResourceValue>> {
+        let key = (resource_id, config);
+        if let Some(cached) = self
+            .value_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(&key)
+            .cloned()
+        {
+            return Ok(cached);
+        }
+
+        let value = self.resolve_value_for_config_uncached(resource_id, config)?;
+        self.value_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(key, value.clone());
+        Ok(value)
+    }
+
+    fn resolve_value_for_config_uncached(
+        &self,
+        resource_id: u32,
+        config: ResourceResolutionConfig,
+    ) -> Result<Option<ResourceValue>> {
+        let package_id = resource_id >> 24;
+        let target_type_id = ((resource_id >> 16) & 0xff) as u8;
+        let data = self.data.as_ref();
+
+        for package in &self.packages {
+            if package.package_id != package_id {
+                continue;
+            }
+            let Some(type_chunks) = package.type_chunks_by_id.get(&target_type_id) else {
+                return Ok(None);
+            };
+            let mut selected = None;
+            for chunk in type_chunks {
+                if let Some(candidate) = resolve_value_candidate_in_type(
+                    data,
+                    chunk.offset,
+                    chunk.end,
+                    chunk.header,
+                    &self.global_strings,
+                    &package.type_strings,
+                    &package.key_strings,
+                    target_type_id,
+                    resource_id,
+                )? {
+                    if candidate.config.matches(config)
+                        && better_candidate(&candidate, &selected, config)
+                    {
+                        selected = Some(candidate);
+                    }
                 }
             }
-            RES_TABLE_PACKAGE_TYPE => {
-                let strings = require_global_strings(&global_strings)?;
-                collect_file_resources_in_package(
-                    data, offset, chunk_end, header, strings, &mut files,
+            return Ok(selected.map(|candidate| candidate.value));
+        }
+
+        Ok(None)
+    }
+
+    pub fn resolve_value_references_for_config(
+        &self,
+        resource_id: u32,
+        config: ResourceResolutionConfig,
+    ) -> Result<Option<ResourceValue>> {
+        resolve_resource_value_references_with(resource_id, |current_id| {
+            self.resolve_value_for_config(current_id, config)
+        })
+    }
+
+    pub fn resolve_string_for_config(
+        &self,
+        resource_id: u32,
+        config: ResourceResolutionConfig,
+    ) -> Result<Option<ResourceString>> {
+        let Some(resource) = self.resolve_value_references_for_config(resource_id, config)? else {
+            return Ok(None);
+        };
+        let ResourcePrimitive::String(value) = resource.value else {
+            return Err(WinedroidError::new(format!(
+                "resource 0x{resource_id:08x} is not string-backed"
+            )));
+        };
+        Ok(Some(ResourceString {
+            resource_id: resource.resource_id,
+            type_name: resource.type_name,
+            key_name: resource.key_name,
+            value,
+        }))
+    }
+
+    pub fn resolve_file_for_config(
+        &self,
+        resource_id: u32,
+        config: ResourceResolutionConfig,
+    ) -> Result<Option<ResourceFile>> {
+        Ok(self
+            .resolve_string_for_config(resource_id, config)?
+            .map(|resource| ResourceFile {
+                resource_id: resource.resource_id,
+                type_name: resource.type_name,
+                key_name: resource.key_name,
+                path: resource.value,
+            }))
+    }
+
+    pub fn find_resource_id(&self, type_name: &str, key_name: &str) -> Result<Option<u32>> {
+        {
+            let cache = self
+                .name_id_cache
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(cached) = cache
+                .iter()
+                .find(|((t, k), _)| t == type_name && k == key_name)
+                .map(|(_, value)| *value)
+            {
+                return Ok(cached);
+            }
+        }
+
+        let data = self.data.as_ref();
+        let mut found = None;
+        for package in &self.packages {
+            let Some(&type_id) = package.type_id_by_name.get(type_name) else {
+                continue;
+            };
+            let Some(type_chunks) = package.type_chunks_by_id.get(&type_id) else {
+                continue;
+            };
+            for chunk in type_chunks {
+                if let Some(resource_id) = find_resource_id_in_type(
+                    data,
+                    chunk.offset,
+                    chunk.end,
+                    chunk.header,
+                    &package.type_strings,
+                    &package.key_strings,
+                    package.package_id,
+                    type_name,
+                    key_name,
+                )? {
+                    found = Some(resource_id);
+                    break;
+                }
+            }
+            if found.is_some() {
+                break;
+            }
+        }
+
+        self.name_id_cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert((type_name.to_owned(), key_name.to_owned()), found);
+        Ok(found)
+    }
+
+    pub fn resource_id_name_index(&self) -> Result<BTreeMap<u32, String>> {
+        let data = self.data.as_ref();
+        let mut names = BTreeMap::new();
+        for package in &self.packages {
+            for chunk in &package.all_type_chunks {
+                collect_id_names_in_type(
+                    data,
+                    chunk.offset,
+                    chunk.header,
+                    &package.type_strings,
+                    &package.key_strings,
+                    package.package_id,
+                    &package.package_name,
+                    &mut names,
                 )?;
             }
-            _ => {}
         }
-
-        offset = chunk_end;
+        Ok(names)
     }
 
-    files.sort_by(|left, right| {
-        left.resource_id
-            .cmp(&right.resource_id)
-            .then_with(|| left.path.cmp(&right.path))
-    });
-    Ok(files)
-}
-
-// cite: frameworks-base ResourceTypes.h#ResTable_package
-pub fn resource_id_name_index(data: &[u8]) -> Result<BTreeMap<u32, String>> {
-    let root = read_table_header(data)?;
-    let mut offset = root.header.header_size as usize;
-    let mut names = BTreeMap::new();
-
-    while offset < root.end {
-        let header = read_chunk_header(data, offset)?;
-        let chunk_end = checked_chunk_end(data, offset, header.size)?;
-
-        if header.chunk_type == RES_TABLE_PACKAGE_TYPE {
-            collect_id_names_in_package(data, offset, chunk_end, header, &mut names)?;
+    pub fn resource_file_index(&self) -> Result<Vec<ResourceFile>> {
+        let data = self.data.as_ref();
+        let mut files = Vec::new();
+        for package in &self.packages {
+            for chunk in &package.all_type_chunks {
+                collect_file_resources_in_type(
+                    data,
+                    chunk.offset,
+                    chunk.end,
+                    chunk.header,
+                    &self.global_strings,
+                    &package.type_strings,
+                    &package.key_strings,
+                    package.package_id,
+                    &mut files,
+                )?;
+            }
         }
-
-        offset = chunk_end;
+        files.sort_by(|left, right| {
+            left.resource_id
+                .cmp(&right.resource_id)
+                .then_with(|| left.path.cmp(&right.path))
+        });
+        Ok(files)
     }
-
-    Ok(names)
 }
 
-fn collect_id_names_in_package(
+fn index_package(
     data: &[u8],
     package_offset: usize,
     package_end: usize,
     header: ChunkHeader,
-    names: &mut BTreeMap<u32, String>,
-) -> Result<()> {
+) -> Result<IndexedPackage> {
     if header.header_size < 284 {
         return Err(WinedroidError::new(format!(
             "resource package header at offset {package_offset} is too small: {}",
@@ -289,6 +540,16 @@ fn collect_id_names_in_package(
         key_strings_offset,
         "key string pool",
     )?;
+
+    let mut type_id_by_name = HashMap::new();
+    for (index, name) in type_strings.strings.iter().enumerate() {
+        if let Ok(type_id) = u8::try_from(index + 1) {
+            type_id_by_name.entry(name.clone()).or_insert(type_id);
+        }
+    }
+
+    let mut type_chunks_by_id: HashMap<u8, Vec<IndexedTypeChunk>> = HashMap::new();
+    let mut all_type_chunks = Vec::new();
     let mut offset = package_offset + header.header_size as usize;
 
     while offset < package_end {
@@ -296,22 +557,48 @@ fn collect_id_names_in_package(
         let child_end = checked_chunk_end(data, offset, child_header.size)?;
 
         if child_header.chunk_type == RES_TABLE_TYPE_TYPE {
-            collect_id_names_in_type(
-                data,
+            if child_header.header_size < 20 {
+                return Err(WinedroidError::new(format!(
+                    "resource type header at offset {offset} is too small: {}",
+                    child_header.header_size
+                )));
+            }
+            let type_id = *data.get(offset + 8).ok_or_else(|| {
+                WinedroidError::new(format!(
+                    "resource type chunk at offset {offset} is truncated"
+                ))
+            })?;
+            let chunk = IndexedTypeChunk {
                 offset,
-                child_header,
-                &type_strings,
-                &key_strings,
-                package_id,
-                &package_name,
-                names,
-            )?;
+                end: child_end,
+                header: child_header,
+            };
+            type_chunks_by_id.entry(type_id).or_default().push(chunk);
+            all_type_chunks.push(chunk);
         }
 
         offset = child_end;
     }
 
-    Ok(())
+    Ok(IndexedPackage {
+        package_id,
+        package_name,
+        type_strings,
+        key_strings,
+        type_chunks_by_id,
+        type_id_by_name,
+        all_type_chunks,
+    })
+}
+
+#[cfg(test)]
+pub fn summarize_resource_table(data: &[u8]) -> Result<ResourceTableSummary> {
+    let root = read_table_header(data)?;
+
+    Ok(ResourceTableSummary {
+        byte_size: data.len(),
+        package_count: root.package_count,
+    })
 }
 
 // cite: frameworks-base ResourceTypes.h#ResTable_type, ResTable_entry
@@ -597,25 +884,6 @@ pub fn resolve_resource_value_for_config(
     resource_id: u32,
     config: ResourceResolutionConfig,
 ) -> Result<Option<ResourceValue>> {
-    thread_local! {
-        static VALUE_CACHE: std::cell::RefCell<
-            std::collections::HashMap<(usize, usize, u32, ResourceResolutionConfig), Option<ResourceValue>>,
-        > = std::cell::RefCell::new(std::collections::HashMap::new());
-    }
-    let key = (data.as_ptr() as usize, data.len(), resource_id, config);
-    if let Some(value) = VALUE_CACHE.with(|c| c.borrow().get(&key).cloned()) {
-        return Ok(value);
-    }
-    let value = resolve_resource_value_for_config_uncached(data, resource_id, config)?;
-    VALUE_CACHE.with(|c| c.borrow_mut().insert(key, value.clone()));
-    Ok(value)
-}
-
-fn resolve_resource_value_for_config_uncached(
-    data: &[u8],
-    resource_id: u32,
-    config: ResourceResolutionConfig,
-) -> Result<Option<ResourceValue>> {
     let root = read_table_header(data)?;
     let package_id = resource_id >> 24;
     let mut offset = root.header.header_size as usize;
@@ -628,7 +896,7 @@ fn resolve_resource_value_for_config_uncached(
         match header.chunk_type {
             RES_STRING_POOL_TYPE => {
                 if global_strings.is_none() {
-                    global_strings = Some(cached_string_pool(data, offset, chunk_end, header)?);
+                    global_strings = Some(StringPool::parse(data, offset, chunk_end, header)?);
                 }
             }
             RES_TABLE_PACKAGE_TYPE => {
@@ -690,10 +958,8 @@ fn read_table_header(data: &[u8]) -> Result<TableHeader> {
     })
 }
 
-fn require_global_strings<'a>(
-    strings: &'a Option<std::rc::Rc<StringPool>>,
-) -> Result<&'a StringPool> {
-    strings.as_deref().ok_or_else(|| {
+fn require_global_strings(strings: &Option<StringPool>) -> Result<&StringPool> {
+    strings.as_ref().ok_or_else(|| {
         WinedroidError::new("resources.arsc package appeared before global string pool")
     })
 }
@@ -768,64 +1034,6 @@ fn resolve_value_in_package(
     }
 
     Ok(selected.map(|candidate| candidate.value))
-}
-
-fn collect_file_resources_in_package(
-    data: &[u8],
-    package_offset: usize,
-    package_end: usize,
-    header: ChunkHeader,
-    global_strings: &StringPool,
-    files: &mut Vec<ResourceFile>,
-) -> Result<()> {
-    if header.header_size < 284 {
-        return Err(WinedroidError::new(format!(
-            "resource package header at offset {package_offset} is too small: {}",
-            header.header_size
-        )));
-    }
-
-    let package_id = read_u32(data, package_offset + 8)?;
-    let type_strings_offset = read_u32(data, package_offset + 268)? as usize;
-    let key_strings_offset = read_u32(data, package_offset + 276)? as usize;
-    let type_strings = read_package_string_pool(
-        data,
-        package_offset,
-        package_end,
-        type_strings_offset,
-        "type string pool",
-    )?;
-    let key_strings = read_package_string_pool(
-        data,
-        package_offset,
-        package_end,
-        key_strings_offset,
-        "key string pool",
-    )?;
-    let mut offset = package_offset + header.header_size as usize;
-
-    while offset < package_end {
-        let child_header = read_chunk_header(data, offset)?;
-        let child_end = checked_chunk_end(data, offset, child_header.size)?;
-
-        if child_header.chunk_type == RES_TABLE_TYPE_TYPE {
-            collect_file_resources_in_type(
-                data,
-                offset,
-                child_end,
-                child_header,
-                global_strings,
-                &type_strings,
-                &key_strings,
-                package_id,
-                files,
-            )?;
-        }
-
-        offset = child_end;
-    }
-
-    Ok(())
 }
 
 fn find_resource_id_in_package(
@@ -960,7 +1168,7 @@ fn read_package_string_pool(
     package_end: usize,
     relative_offset: usize,
     label: &str,
-) -> Result<std::rc::Rc<StringPool>> {
+) -> Result<StringPool> {
     if relative_offset == 0 {
         return Err(WinedroidError::new(format!(
             "resource package has no {label}"
@@ -993,7 +1201,7 @@ fn read_package_string_pool(
         )));
     }
 
-    cached_string_pool(data, offset, chunk_end, header)
+    StringPool::parse(data, offset, chunk_end, header)
 }
 
 fn collect_file_resources_in_type(
@@ -1593,29 +1801,6 @@ fn checked_chunk_end(data: &[u8], offset: usize, size: u32) -> Result<usize> {
 #[derive(Debug, Clone)]
 struct StringPool {
     strings: Vec<String>,
-}
-
-fn cached_string_pool(
-    data: &[u8],
-    offset: usize,
-    chunk_end: usize,
-    header: ChunkHeader,
-) -> Result<std::rc::Rc<StringPool>> {
-    use std::cell::RefCell;
-    use std::rc::Rc;
-    thread_local! {
-        static POOLS: RefCell<Vec<((usize, usize, usize), Rc<StringPool>)>> =
-            const { RefCell::new(Vec::new()) };
-    }
-    let key = (data.as_ptr() as usize, data.len(), offset);
-    POOLS.with(|pools| {
-        if let Some((_, pool)) = pools.borrow().iter().find(|(k, _)| *k == key) {
-            return Ok(Rc::clone(pool));
-        }
-        let pool = Rc::new(StringPool::parse(data, offset, chunk_end, header)?);
-        pools.borrow_mut().push((key, Rc::clone(&pool)));
-        Ok(pool)
-    })
 }
 
 impl StringPool {
@@ -2576,4 +2761,82 @@ mod tests {
     fn write_u32(data: &mut [u8], offset: usize, value: u32) {
         data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
     }
+
+    // cite: frameworks-base TypedValue.java#complexToFloat, RADIX_MULTS, MANTISSA_MULT
+    #[test]
+    fn complex_to_float_matches_aosp_typed_value_radix_table() {
+        let r0 = (12u32 << 8) | (0 << 4);
+        let r1 = (128u32 << 8) | (1 << 4);
+        let r2 = (32_768u32 << 8) | (2 << 4);
+        let r3 = (4_194_304u32 << 8) | (3 << 4);
+        let neg = ((-16i32 as u32) << 8) | (0 << 4);
+
+        assert!((complex_to_float(r0) - 12.0).abs() < 1e-6);
+        assert!((complex_to_float(r1) - 1.0).abs() < 1e-6);
+        assert!((complex_to_float(r2) - 1.0).abs() < 1e-6);
+        assert!((complex_to_float(r3) - 0.5).abs() < 1e-6);
+        assert!((complex_to_float(neg) - (-16.0)).abs() < 1e-6);
+    }
+
+    // cite: frameworks-base ResourceTypes.h#ResTable_header, ResTable_package
+    #[test]
+    fn owned_resource_table_indexes_and_caches_without_pointer_aliasing() {
+        let table_a_bytes = minimal_resource_table("string", "app_name", "Alpha");
+        let table_b_bytes = minimal_resource_table("string", "app_name", "Beta");
+        let config = ResourceResolutionConfig::default();
+
+        let table_a = ResourceTable::parse(table_a_bytes).expect("table A should parse");
+        assert_eq!(
+            table_a
+                .find_resource_id("string", "app_name")
+                .expect("find_resource_id should succeed"),
+            Some(0x7f01_0000)
+        );
+        assert_eq!(
+            table_a
+                .resolve_value_for_config(0x7f01_0000, config)
+                .expect("resolve_value_for_config should succeed")
+                .map(|v| v.value),
+            Some(ResourcePrimitive::String("Alpha".to_owned()))
+        );
+        drop(table_a);
+
+        let table_b = ResourceTable::parse(table_b_bytes).expect("table B should parse");
+        assert_eq!(
+            table_b
+                .resolve_value(0x7f01_0000)
+                .expect("resolve_value should succeed")
+                .map(|v| v.value),
+            Some(ResourcePrimitive::String("Beta".to_owned()))
+        );
+
+        let id_table = ResourceTable::parse(minimal_typed_resource_table(
+            "id",
+            "action_ok",
+            VALUE_TYPE_INT_DEC,
+            0,
+        ))
+        .expect("id table should parse");
+        assert!(id_table
+            .resource_id_name_index()
+            .expect("id name index should succeed")
+            .get(&0x7f01_0000)
+            .is_some_and(|name| name.ends_with(":id/action_ok")));
+    }
+}
+
+// cite: frameworks-base TypedValue.java#complexToFloat, RADIX_MULTS, MANTISSA_MULT
+pub(crate) fn complex_to_float(value: u32) -> f32 {
+    const MANTISSA_MULT: f32 = 1.0 / 256.0;
+    const RADIX_MULTS: [f32; 4] = [
+        1.0 * MANTISSA_MULT,
+        (1.0 / (1u32 << 7) as f32) * MANTISSA_MULT,
+        (1.0 / (1u32 << 15) as f32) * MANTISSA_MULT,
+        (1.0 / (1u32 << 23) as f32) * MANTISSA_MULT,
+    ];
+
+    let mantissa = (value & 0xffff_ff00) as i32;
+    let radix = ((value >> 4) & 0x03) as usize;
+
+    mantissa as f32 * RADIX_MULTS[radix]
 }

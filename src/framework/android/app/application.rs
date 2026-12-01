@@ -42,6 +42,6 @@ fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 
 fn get_process_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(DexValue::String(Rc::from(
-        call.program().bootstrap_process_name(),
+        call.vm().bootstrap_process_name(),
     )))))
 }

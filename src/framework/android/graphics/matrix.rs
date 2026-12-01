@@ -65,8 +65,8 @@ fn init_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_initialize_matrix(invocation)
+        .vm()
+        .initialize_matrix(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -75,8 +75,8 @@ fn reset(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_matrix_reset(invocation)
+        .vm()
+        .matrix_reset(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -85,8 +85,8 @@ fn translate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_matrix_translate(invocation)
+        .vm()
+        .matrix_translate(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -95,8 +95,8 @@ fn set_translate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_matrix_set_translate(invocation)
+        .vm()
+        .matrix_set_translate(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -105,8 +105,8 @@ fn set_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_matrix_set_values(invocation)
+        .vm()
+        .matrix_set_values(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -115,7 +115,7 @@ fn get_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_matrix_get_values(invocation)
+        .vm()
+        .matrix_get_values(invocation)
         .map(|()| DexExecutionResult::Void))
 }

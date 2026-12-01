@@ -2,14 +2,12 @@ use std::env;
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 
-use crate::art_probe;
 use crate::dex_run;
 use crate::error::{Result, WinedroidError};
 use crate::inspect;
 use crate::install;
 use crate::launch;
 use crate::prefix::WinedroidPrefix;
-use crate::runtime_check;
 use crate::trace;
 
 #[derive(Debug, Default)]
@@ -37,14 +35,6 @@ pub fn run() -> Result<()> {
 
     if command == OsStr::new("inspect") {
         return run_inspect(&program, args.collect());
-    }
-
-    if command == OsStr::new("runtime-check") {
-        return run_runtime_check(&program, args.collect());
-    }
-
-    if command == OsStr::new("art-probe") {
-        return run_art_probe(&program, args.collect());
     }
 
     if command == OsStr::new("dex-run") {
@@ -148,33 +138,6 @@ fn run_inspect(program: &OsStr, args: Vec<OsString>) -> Result<()> {
     println!("{report}");
 
     Ok(())
-}
-
-fn run_runtime_check(program: &OsStr, args: Vec<OsString>) -> Result<()> {
-    if !args.is_empty() {
-        return Err(WinedroidError::new(format!(
-            "runtime-check expects no arguments\n\n{}",
-            usage(program)
-        )));
-    }
-
-    let report = runtime_check::RuntimeCheckReport::detect();
-    println!("{report}");
-
-    Ok(())
-}
-
-fn run_art_probe(program: &OsStr, args: Vec<OsString>) -> Result<()> {
-    if !args.is_empty() {
-        return Err(WinedroidError::new(format!(
-            "art-probe expects no arguments\n\n{}",
-            usage(program)
-        )));
-    }
-
-    let report = art_probe::ArtProbeReport::detect();
-    println!("{report}");
-    art_probe::ensure_probe_can_run(&report)
 }
 
 fn run_dex_run(program: &OsStr, args: Vec<OsString>) -> Result<()> {
@@ -284,6 +247,6 @@ fn usage(program: &OsStr) -> String {
         .unwrap_or("winedroid");
 
     format!(
-        "usage: {program_name} [--verbose] [--trace categories] inspect <apk>\n       {program_name} [--verbose] [--trace categories] runtime-check\n       {program_name} [--verbose] [--trace categories] art-probe\n       {program_name} [--verbose] [--trace categories] dex-run <apk> <class> <method>\n       {program_name} [--verbose] [--trace categories] install <apk>\n       {program_name} [--verbose] [--trace categories] list\n       {program_name} [--verbose] [--trace categories] launch <package>\n       {program_name} [--verbose] [--trace categories] uninstall <package>\n       {program_name} [--verbose] [--trace categories] <apk>"
+        "usage: {program_name} [--verbose] [--trace categories] inspect <apk>\n       {program_name} [--verbose] [--trace categories] dex-run <apk> <class> <method>\n       {program_name} [--verbose] [--trace categories] install <apk>\n       {program_name} [--verbose] [--trace categories] list\n       {program_name} [--verbose] [--trace categories] launch <package>\n       {program_name} [--verbose] [--trace categories] uninstall <package>\n       {program_name} [--verbose] [--trace categories] <apk>"
     )
 }

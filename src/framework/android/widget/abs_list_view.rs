@@ -128,7 +128,7 @@ fn set_cache_color_hint(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_abs_list_view_cache_color_hint(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -138,7 +138,7 @@ fn get_cache_color_hint(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_abs_list_view_cache_color_hint(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -148,7 +148,7 @@ fn set_on_scroll_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_abs_list_view_scroll_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -158,7 +158,7 @@ fn set_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_view_adapter(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -168,7 +168,7 @@ fn get_adapter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_adapter_view_adapter(invocation)
         .map(DexExecutionResult::Value))
 }

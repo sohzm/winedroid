@@ -1,4 +1,5 @@
-use crate::dex_interpreter::DexExecutionResult;
+use crate::dex::DexFieldId;
+use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::error::Result;
 use crate::framework::{FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_FINAL, ACC_PUBLIC};
 
@@ -23,11 +24,26 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[FrameworkClassSpec {
 }];
 
 fn of_coords(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .fw_insets_of(invocation)
-        .map(DexExecutionResult::Value))
+    let [DexValue::Int(left), DexValue::Int(top), DexValue::Int(right), DexValue::Int(bottom)] =
+        args
+    else {
+        return Ok(None);
+    };
+    let values = [*left, *top, *right, *bottom];
+    let insets = call.alloc_object("Landroid/graphics/Insets;");
+    for (name, value) in ["left", "top", "right", "bottom"].into_iter().zip(values) {
+        call.write_field(&insets, &insets_int_field(name), DexValue::Int(value));
+    }
+    Ok(Some(DexExecutionResult::Value(insets)))
+}
+
+fn insets_int_field(name: &str) -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Landroid/graphics/Insets;".to_owned(),
+        type_descriptor: "I".to_owned(),
+        name: name.to_owned(),
+    }
 }

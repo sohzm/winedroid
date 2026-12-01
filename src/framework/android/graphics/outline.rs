@@ -57,8 +57,8 @@ fn set_round_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_outline_set_round_rect(invocation)
+        .vm()
+        .outline_set_round_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -67,8 +67,8 @@ fn set_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_outline_set_path(invocation)
+        .vm()
+        .outline_set_path(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -81,7 +81,7 @@ fn set_alpha(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_outline_set_alpha(invocation)
+        .vm()
+        .outline_set_alpha(invocation)
         .map(|()| DexExecutionResult::Void))
 }

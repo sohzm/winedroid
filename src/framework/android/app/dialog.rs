@@ -160,7 +160,7 @@ fn init_themed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_init(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -181,7 +181,7 @@ fn init_default_theme(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         ..invocation.clone()
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_init(&themed)
         .map(|()| DexExecutionResult::Void))
 }
@@ -191,7 +191,7 @@ fn get_context(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_context(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -201,7 +201,7 @@ fn get_window(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_window(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -211,7 +211,7 @@ fn set_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_dialog_content_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -221,7 +221,7 @@ fn set_content_view_res_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_set_content_view_by_resource(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -231,7 +231,7 @@ fn find_view_by_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_find_view_by_id(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -241,7 +241,7 @@ fn set_cancelable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_dialog_cancelable(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -253,7 +253,7 @@ fn set_canceled_on_touch_outside(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_dialog_canceled_on_touch_outside(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -263,7 +263,7 @@ fn set_on_cancel_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_dialog_on_cancel_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -273,7 +273,7 @@ fn set_on_dismiss_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_dialog_on_dismiss_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -283,7 +283,7 @@ fn show(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_show(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -293,7 +293,7 @@ fn is_showing(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dialog_is_showing(invocation)
         .map(DexExecutionResult::Int))
 }

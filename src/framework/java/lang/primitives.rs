@@ -1,6 +1,6 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::{java_core, java_primitives};
 use crate::error::Result;
+use crate::framework::java::lang::{core_impl as java_core, primitives_impl as java_primitives};
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, FrameworkFieldContext, FrameworkNewInstanceKind, MethodSpec,
     StaticFieldSpec, StaticFieldValue, ACC_ABSTRACT, ACC_FINAL, ACC_PUBLIC,
@@ -651,7 +651,7 @@ fn character_code_point_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .character_code_point_at_char_sequence(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -708,7 +708,7 @@ fn integer_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().initialize_integer_box(invocation).is_none() {
+    if call.vm().initialize_integer_box(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -800,7 +800,7 @@ fn integer_int_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .integer_int_value(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -876,7 +876,7 @@ fn long_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().initialize_long_box(invocation).is_none() {
+    if call.vm().initialize_long_box(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -910,7 +910,7 @@ fn long_long_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .long_long_value(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -997,7 +997,7 @@ fn float_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().initialize_float_box(invocation).is_none() {
+    if call.vm().initialize_float_box(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -1008,7 +1008,7 @@ fn float_float_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .float_float_value(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
@@ -1067,7 +1067,7 @@ fn double_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().initialize_double_box(invocation).is_none() {
+    if call.vm().initialize_double_box(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -1078,7 +1078,7 @@ fn double_double_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .double_double_value(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }

@@ -1298,7 +1298,8 @@ unsafe extern "C" fn get_array_length(
     let Some(program) = active_program() else {
         return 0;
     };
-    program.array_length(&value).unwrap_or(0)
+    let vm: &dyn crate::framework::vm::FrameworkVm = program;
+    vm.array_length(&value).unwrap_or(0)
 }
 
 unsafe extern "C" fn new_object_array(
@@ -1318,7 +1319,8 @@ unsafe extern "C" fn new_object_array(
     let array_descriptor = format!("[{element_descriptor}");
     let initial_value = handle_value(initial).unwrap_or(DexValue::Null);
     let values = vec![initial_value; length as usize];
-    let array = program.allocate_filled_array(array_descriptor, values);
+    let vm: &dyn crate::framework::vm::FrameworkVm = program;
+    let array = vm.allocate_filled_array(array_descriptor, values);
     let identity = crate::dex_run::fw_value_identity_key(&array);
     object_reference(&identity, &array)
 }

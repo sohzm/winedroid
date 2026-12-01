@@ -1,3 +1,5 @@
+pub(crate) mod impls;
+
 use std::rc::Rc;
 
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
@@ -124,6 +126,11 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
             MethodSpec {
                 name: "compareTo",
                 proto: "(Ljava/math/BigDecimal;)I",
+                handler: bd_compare_to,
+            },
+            MethodSpec {
+                name: "compareTo",
+                proto: "(Ljava/lang/Object;)I",
                 handler: bd_compare_to,
             },
         ],
@@ -264,7 +271,7 @@ fn bd_init_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_big_decimal_from_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -274,7 +281,7 @@ fn bd_init_big_integer(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_big_decimal_from_big_integer(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -284,7 +291,7 @@ fn bd_init_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_big_decimal_from_int(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -294,7 +301,7 @@ fn bd_init_double(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_big_decimal_from_double(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -304,7 +311,7 @@ fn bd_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }
@@ -314,7 +321,7 @@ fn bd_float_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_float_value(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
@@ -324,7 +331,7 @@ fn bd_double_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_double_value(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -334,7 +341,7 @@ fn bd_int_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_int_value(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -344,7 +351,7 @@ fn bd_value_of_double(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_value_of_double(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -354,7 +361,7 @@ fn bd_set_scale(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_set_scale(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -364,7 +371,7 @@ fn bd_add(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_add(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -374,7 +381,7 @@ fn bd_subtract(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_subtract(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -384,7 +391,7 @@ fn bd_multiply(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_multiply(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -394,7 +401,7 @@ fn bd_divide(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_divide(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -404,7 +411,7 @@ fn bd_sqrt(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_sqrt(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -414,7 +421,7 @@ fn bd_pow(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_pow(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -424,7 +431,7 @@ fn bd_compare_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_decimal_compare_to(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -434,7 +441,7 @@ fn bi_init_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_big_integer_from_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -444,7 +451,7 @@ fn bi_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_integer_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }
@@ -454,7 +461,7 @@ fn bi_value_of_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_integer_value_of_long(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -464,7 +471,7 @@ fn bi_multiply(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .big_integer_multiply(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -474,7 +481,7 @@ fn mc_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_math_context(invocation)
         .map(|()| DexExecutionResult::Void))
 }

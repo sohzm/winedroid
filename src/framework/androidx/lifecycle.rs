@@ -209,7 +209,7 @@ fn event_target_state(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
 fn registry_handle_lifecycle_event(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    if call.program().has_dex_method_code(call.method()) {
+    if call.vm().has_dex_method_code(call.method()) {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -218,5 +218,34 @@ fn registry_handle_lifecycle_event(
 fn get_coroutine_scope(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(DexValue::Reference(
         Rc::from("Landroidx/lifecycle/LifecycleCoroutineScope;.bootstrap"),
+    ))))
+}
+
+// cite: androidx ViewTreeLifecycleOwner.android.kt#findViewTreeLifecycleOwner
+// cite: androidx ViewTreeViewModelStoreOwner.android.kt#findViewTreeViewModelStoreOwner
+// cite: androidx ViewTreeSavedStateRegistryOwner.android.kt#findViewTreeSavedStateRegistryOwner
+pub(crate) fn androidx_view_tree_owner_tag_value(
+    type_name: &str,
+    key_name: &str,
+) -> Option<DexValue> {
+    if type_name != "id" {
+        return None;
+    }
+
+    let descriptor = match key_name {
+        "view_tree_lifecycle_owner" => "Landroidx/lifecycle/LifecycleOwner;",
+        "view_tree_navigation_event_dispatcher_owner" => {
+            "Landroidx/navigationevent/NavigationEventDispatcherOwner;"
+        }
+        "view_tree_on_back_pressed_dispatcher_owner" => {
+            "Landroidx/activity/OnBackPressedDispatcherOwner;"
+        }
+        "view_tree_saved_state_registry_owner" => "Landroidx/savedstate/SavedStateRegistryOwner;",
+        "view_tree_view_model_store_owner" => "Landroidx/lifecycle/ViewModelStoreOwner;",
+        _ => return None,
+    };
+
+    Some(DexValue::Reference(std::rc::Rc::from(format!(
+        "{descriptor}.bootstrap"
     ))))
 }

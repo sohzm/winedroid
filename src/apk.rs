@@ -1,10 +1,14 @@
+use std::collections::{BTreeMap, HashMap};
 use std::fs::File;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use zip::ZipArchive;
 
+use crate::binary_xml::{self, XmlEvent};
 use crate::error::{Result, WinedroidError};
+use crate::resource_table::ResourceTable;
 
 #[derive(Debug, Clone)]
 pub struct ApkEntry {
@@ -76,5 +80,140 @@ impl ApkArchive {
         file.read_to_end(&mut data)?;
 
         Ok(Some(data))
+    }
+}
+
+pub struct CachedApk {
+    path: PathBuf,
+    archive: Mutex<ApkArchive>,
+    files: Mutex<HashMap<String, Option<Arc<[u8]>>>>,
+    xml_events: Mutex<HashMap<String, Arc<[XmlEvent]>>>,
+    resources: OnceLock<Option<Arc<ResourceTable>>>,
+    resource_id_names: OnceLock<Arc<BTreeMap<i32, String>>>,
+}
+
+impl CachedApk {
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn open(path: &Path) -> Result<Arc<Self>> {
+        let archive = ApkArchive::open(path)?;
+        Ok(Arc::new(Self {
+            path: path.to_path_buf(),
+            archive: Mutex::new(archive),
+            files: Mutex::new(HashMap::new()),
+            xml_events: Mutex::new(HashMap::new()),
+            resources: OnceLock::new(),
+            resource_id_names: OnceLock::new(),
+        }))
+    }
+
+    pub fn open_with_resources(
+        path: &Path,
+        resources: Option<Arc<ResourceTable>>,
+    ) -> Result<Arc<Self>> {
+        let cached = Self::open(path)?;
+        if let Some(table) = resources {
+            let _ = cached.resources.set(Some(table));
+        }
+        Ok(cached)
+    }
+
+    pub fn read_optional_file(&self, name: &str) -> Result<Option<Arc<[u8]>>> {
+        if let Some(cached) = self
+            .files
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(name)
+            .cloned()
+        {
+            return Ok(cached);
+        }
+
+        let bytes = self
+            .archive
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .read_optional_file(name)?
+            .map(Arc::<[u8]>::from);
+        self.files
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(name.to_owned(), bytes.clone());
+        Ok(bytes)
+    }
+
+    pub fn read_required_file(&self, name: &str) -> Result<Arc<[u8]>> {
+        self.read_optional_file(name)?.ok_or_else(|| {
+            WinedroidError::new(format!("APK does not contain required file `{name}`"))
+        })
+    }
+
+    pub fn read_xml_events(&self, name: &str) -> Result<Arc<[XmlEvent]>> {
+        if let Some(cached) = self
+            .xml_events
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .get(name)
+            .cloned()
+        {
+            return Ok(cached);
+        }
+
+        let data = self.read_required_file(name)?;
+        let events =
+            Arc::<[XmlEvent]>::from(binary_xml::parse_binary_xml(&data).map_err(|error| {
+                WinedroidError::with_source(format!("failed to parse binary XML `{name}`"), error)
+            })?);
+        self.xml_events
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .insert(name.to_owned(), Arc::clone(&events));
+        Ok(events)
+    }
+
+    pub fn resources(&self) -> Result<Option<Arc<ResourceTable>>> {
+        if let Some(cached) = self.resources.get() {
+            return Ok(cached.clone());
+        }
+
+        let parsed = self
+            .read_optional_file("resources.arsc")?
+            .map(ResourceTable::parse)
+            .transpose()?
+            .map(Arc::new);
+        let _ = self.resources.set(parsed.clone());
+        Ok(self.resources.get().cloned().unwrap_or(parsed))
+    }
+
+    pub fn required_resources(&self) -> Result<Arc<ResourceTable>> {
+        self.resources()?.ok_or_else(|| {
+            WinedroidError::new(format!(
+                "APK `{}` does not contain required file `resources.arsc`",
+                self.path.display()
+            ))
+        })
+    }
+
+    pub fn resource_id_names(&self) -> Result<Arc<BTreeMap<i32, String>>> {
+        if let Some(cached) = self.resource_id_names.get() {
+            return Ok(Arc::clone(cached));
+        }
+
+        let table = self.required_resources()?;
+        let names = Arc::new(
+            table
+                .resource_id_name_index()?
+                .into_iter()
+                .map(|(resource_id, name)| (resource_id as i32, name))
+                .collect::<BTreeMap<i32, String>>(),
+        );
+        let _ = self.resource_id_names.set(Arc::clone(&names));
+        Ok(self
+            .resource_id_names
+            .get()
+            .map(Arc::clone)
+            .unwrap_or(names))
     }
 }

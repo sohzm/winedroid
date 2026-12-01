@@ -1,3 +1,5 @@
+pub(crate) mod impls;
+
 use std::rc::Rc;
 
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
@@ -261,7 +263,7 @@ fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 
 fn get_shared_preferences(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
-        .program()
+        .vm()
         .default_shared_preferences_reference()
         .unwrap_or(DexValue::Null);
     Ok(Some(DexExecutionResult::Value(value)))
@@ -273,14 +275,14 @@ fn add_preferences_from_resource(
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().inflate_preferences_from_resource(invocation) {
+    match call.vm().inflate_preferences_from_resource(invocation) {
         Ok(Some(())) => Ok(Some(DexExecutionResult::Void)),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "preference XML"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -290,7 +292,7 @@ fn find_preference(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .preference_find(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -305,14 +307,14 @@ fn set_summary(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().preference_set_summary(invocation) {
+    match call.vm().preference_set_summary(invocation) {
         Ok(Some(())) => Ok(Some(DexExecutionResult::Void)),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "preference summary"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -321,14 +323,14 @@ fn set_title(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    match call.program().preference_set_title(invocation) {
+    match call.vm().preference_set_title(invocation) {
         Ok(Some(())) => Ok(Some(DexExecutionResult::Void)),
         Ok(None) => Ok(Some(DexExecutionResult::Throw(
-            call.program()
+            call.vm()
                 .resource_not_found_for_request(invocation, "preference title"),
         ))),
         Err(error) => Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         ))),
     }
 }
@@ -338,7 +340,7 @@ fn get_summary(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .preference_get_summary(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -348,7 +350,7 @@ fn get_entry(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .list_preference_get_entry(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -358,7 +360,7 @@ fn get_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .list_preference_get_value(invocation)
         .map(DexExecutionResult::Value))
 }

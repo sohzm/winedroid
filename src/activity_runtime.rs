@@ -1,8 +1,6 @@
-use std::path::Path;
 use std::sync::mpsc;
 use std::thread;
 
-use crate::config::WinedroidConfig;
 use crate::dex_run;
 use crate::error::{Result, WinedroidError};
 use crate::input::InputKey;
@@ -25,6 +23,12 @@ pub(crate) struct ActivitySurfaceSnapshot {
     pub(crate) activity_start: dex_run::DexActivityStart,
     pub(crate) dialog_content_layouts: Vec<i32>,
     pub(crate) preference_snapshot: Vec<dex_run::DexPreferenceSnapshot>,
+}
+
+pub(crate) struct LayoutRegistrationBatch {
+    pub(crate) texts: Vec<(i32, String)>,
+    pub(crate) visibilities: Vec<(i32, i32)>,
+    pub(crate) on_click_handlers: Vec<(i32, String)>,
 }
 
 enum ActivityRuntimeCommand {
@@ -103,45 +107,19 @@ enum ActivityRuntimeCommand {
     TakeHostActions {
         response: mpsc::Sender<Result<Vec<dex_run::DexHostAction>>>,
     },
-    RegisterViewText {
-        view_id: i32,
-        text: String,
+    RegisterLayoutState {
+        batch: LayoutRegistrationBatch,
         response: mpsc::Sender<Result<()>>,
     },
-    RegisterViewVisibility {
-        view_id: i32,
-        visibility: i32,
-        response: mpsc::Sender<Result<()>>,
-    },
-    RegisterDeclaredOnClickHandler {
-        view_id: i32,
-        method_name: String,
-        response: mpsc::Sender<Result<()>>,
-    },
-    ViewText {
-        view_id: i32,
-        response: mpsc::Sender<Result<Option<String>>>,
-    },
-    PreferenceSnapshot {
-        response: mpsc::Sender<Result<Vec<dex_run::DexPreferenceSnapshot>>>,
+    ViewTexts {
+        view_ids: Vec<i32>,
+        response: mpsc::Sender<Result<Vec<Option<String>>>>,
     },
     Shutdown,
 }
 
 impl ActivityRuntimeWorker {
-    pub(crate) fn start(
-        apk_path: &Path,
-        activity_name: &str,
-        app_data_dir: Option<&Path>,
-        app_device_data_dir: Option<&Path>,
-        shared_storage_dir: Option<&Path>,
-        config: WinedroidConfig,
-    ) -> Result<Self> {
-        let apk_path = apk_path.to_path_buf();
-        let activity_name = activity_name.to_owned();
-        let app_data_dir = app_data_dir.map(Path::to_path_buf);
-        let app_device_data_dir = app_device_data_dir.map(Path::to_path_buf);
-        let shared_storage_dir = shared_storage_dir.map(Path::to_path_buf);
+    pub(crate) fn start(spec: dex_run::ActivityRuntimeLaunchSpec) -> Result<Self> {
         let (command_sender, command_receiver) = mpsc::channel();
         let (ready_sender, ready_receiver) = mpsc::channel();
 
@@ -151,14 +129,7 @@ impl ActivityRuntimeWorker {
             .spawn(move || {
                 let runtime = {
                     let _span = trace::span("runtime", "execute Activity.onCreate bootstrap");
-                    dex_run::start_activity_on_create_runtime_with_app_data_and_config(
-                        &apk_path,
-                        &activity_name,
-                        app_data_dir.as_deref(),
-                        app_device_data_dir.as_deref(),
-                        shared_storage_dir.as_deref(),
-                        config,
-                    )
+                    dex_run::start_activity_on_create_runtime(spec)
                 };
 
                 match runtime {
@@ -351,49 +322,24 @@ impl ActivityRuntimeWorker {
         receive_activity_runtime_response(receiver)
     }
 
-    pub(crate) fn register_view_text(&self, view_id: i32, text: &str) -> Result<()> {
+    pub(crate) fn register_layout_state(&self, batch: LayoutRegistrationBatch) -> Result<()> {
+        if batch.texts.is_empty()
+            && batch.visibilities.is_empty()
+            && batch.on_click_handlers.is_empty()
+        {
+            return Ok(());
+        }
         let (response, receiver) = mpsc::channel();
-        self.send(ActivityRuntimeCommand::RegisterViewText {
-            view_id,
-            text: text.to_owned(),
-            response,
-        })?;
+        self.send(ActivityRuntimeCommand::RegisterLayoutState { batch, response })?;
         receive_activity_runtime_response(receiver)
     }
 
-    pub(crate) fn register_view_visibility(&self, view_id: i32, visibility: i32) -> Result<()> {
+    pub(crate) fn view_texts(&self, view_ids: Vec<i32>) -> Result<Vec<Option<String>>> {
+        if view_ids.is_empty() {
+            return Ok(Vec::new());
+        }
         let (response, receiver) = mpsc::channel();
-        self.send(ActivityRuntimeCommand::RegisterViewVisibility {
-            view_id,
-            visibility,
-            response,
-        })?;
-        receive_activity_runtime_response(receiver)
-    }
-
-    pub(crate) fn register_declared_on_click_handler(
-        &self,
-        view_id: i32,
-        method_name: &str,
-    ) -> Result<()> {
-        let (response, receiver) = mpsc::channel();
-        self.send(ActivityRuntimeCommand::RegisterDeclaredOnClickHandler {
-            view_id,
-            method_name: method_name.to_owned(),
-            response,
-        })?;
-        receive_activity_runtime_response(receiver)
-    }
-
-    pub(crate) fn view_text(&self, view_id: i32) -> Result<Option<String>> {
-        let (response, receiver) = mpsc::channel();
-        self.send(ActivityRuntimeCommand::ViewText { view_id, response })?;
-        receive_activity_runtime_response(receiver)
-    }
-
-    pub(crate) fn preference_snapshot(&self) -> Result<Vec<dex_run::DexPreferenceSnapshot>> {
-        let (response, receiver) = mpsc::channel();
-        self.send(ActivityRuntimeCommand::PreferenceSnapshot { response })?;
+        self.send(ActivityRuntimeCommand::ViewTexts { view_ids, response })?;
         receive_activity_runtime_response(receiver)
     }
 
@@ -640,41 +586,27 @@ fn run_activity_runtime_worker(
             ActivityRuntimeCommand::TakeHostActions { response } => {
                 send_activity_runtime_response(response, Ok(runtime.take_host_actions()));
             }
-            ActivityRuntimeCommand::RegisterViewText {
-                view_id,
-                text,
-                response,
-            } => {
-                send_activity_runtime_response(
-                    response,
-                    runtime.register_view_text(view_id, &text),
-                );
+            ActivityRuntimeCommand::RegisterLayoutState { batch, response } => {
+                let result = (|| -> Result<()> {
+                    for (view_id, text) in &batch.texts {
+                        runtime.register_view_text(*view_id, text)?;
+                    }
+                    for (view_id, visibility) in &batch.visibilities {
+                        runtime.register_view_visibility(*view_id, *visibility)?;
+                    }
+                    for (view_id, method_name) in &batch.on_click_handlers {
+                        runtime.register_declared_on_click_handler(*view_id, method_name)?;
+                    }
+                    Ok(())
+                })();
+                send_activity_runtime_response(response, result);
             }
-            ActivityRuntimeCommand::RegisterViewVisibility {
-                view_id,
-                visibility,
-                response,
-            } => {
-                send_activity_runtime_response(
-                    response,
-                    runtime.register_view_visibility(view_id, visibility),
-                );
-            }
-            ActivityRuntimeCommand::RegisterDeclaredOnClickHandler {
-                view_id,
-                method_name,
-                response,
-            } => {
-                send_activity_runtime_response(
-                    response,
-                    runtime.register_declared_on_click_handler(view_id, &method_name),
-                );
-            }
-            ActivityRuntimeCommand::ViewText { view_id, response } => {
-                send_activity_runtime_response(response, runtime.view_text(view_id));
-            }
-            ActivityRuntimeCommand::PreferenceSnapshot { response } => {
-                send_activity_runtime_response(response, Ok(runtime.preference_snapshot()));
+            ActivityRuntimeCommand::ViewTexts { view_ids, response } => {
+                let result = view_ids
+                    .into_iter()
+                    .map(|view_id| runtime.view_text(view_id))
+                    .collect::<Result<Vec<_>>>();
+                send_activity_runtime_response(response, result);
             }
             ActivityRuntimeCommand::Shutdown => return,
         }

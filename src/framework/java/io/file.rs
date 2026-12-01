@@ -159,7 +159,7 @@ fn init_parent_child(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_file_from_parent_and_child(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -169,7 +169,7 @@ fn init_two_paths(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_file_from_two_paths(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -187,7 +187,7 @@ fn get_parent_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_get_parent_file(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -197,7 +197,7 @@ fn get_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_get_name(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }
@@ -207,7 +207,7 @@ fn get_absolute_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_get_absolute_file(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -217,7 +217,7 @@ fn get_absolute_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_get_absolute_path(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }
@@ -226,7 +226,7 @@ fn get_canonical_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().file_get_canonical_file(invocation))
+    Ok(call.vm().file_get_canonical_file(invocation))
 }
 
 fn get_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -234,7 +234,7 @@ fn get_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_get_path(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }
@@ -244,7 +244,7 @@ fn mkdir(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_mkdir(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -254,7 +254,7 @@ fn mkdirs(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_mkdirs(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -264,7 +264,7 @@ fn is_directory(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_is_directory(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -274,7 +274,7 @@ fn is_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_is_file(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -284,7 +284,7 @@ fn is_hidden(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_is_hidden(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -294,7 +294,7 @@ fn exists(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_exists(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -304,7 +304,7 @@ fn list_files(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_list_files(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -314,7 +314,7 @@ fn list_files_with_filter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     let value = call
-        .program()
+        .vm()
         .file_list_files_with_filter(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Value(value)))
 }
@@ -324,7 +324,7 @@ fn last_modified(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_last_modified(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -334,7 +334,7 @@ fn length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_length(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -344,7 +344,7 @@ fn delete(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_delete(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -354,7 +354,7 @@ fn create_new_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_create_new_file(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -364,7 +364,7 @@ fn rename_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_rename_to(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -374,7 +374,7 @@ fn can_read(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_can_access(invocation, false)
         .map(DexExecutionResult::Int))
 }
@@ -384,7 +384,7 @@ fn can_write(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_can_access(invocation, true)
         .map(DexExecutionResult::Int))
 }

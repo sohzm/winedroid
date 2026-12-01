@@ -204,8 +204,8 @@ fn init_with_bitmap(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_init_with_bitmap(invocation)
+        .vm()
+        .canvas_init_with_bitmap(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -214,8 +214,8 @@ fn translate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_translate(invocation)
+        .vm()
+        .canvas_translate(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -224,8 +224,8 @@ fn scale(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_scale(invocation)
+        .vm()
+        .canvas_scale(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -234,8 +234,8 @@ fn rotate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_rotate(invocation)
+        .vm()
+        .canvas_rotate(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -244,8 +244,8 @@ fn save(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_save(invocation)
+        .vm()
+        .canvas_save(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -254,8 +254,8 @@ fn save_layer(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_save_layer(invocation)
+        .vm()
+        .canvas_save_layer(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -264,8 +264,8 @@ fn restore(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_restore(invocation)
+        .vm()
+        .canvas_restore(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -274,8 +274,8 @@ fn enable_z(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_set_z_enabled(invocation, true)
+        .vm()
+        .canvas_set_z_enabled(invocation, true)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -284,8 +284,8 @@ fn disable_z(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_set_z_enabled(invocation, false)
+        .vm()
+        .canvas_set_z_enabled(invocation, false)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -294,8 +294,8 @@ fn concat(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_concat_matrix(invocation)
+        .vm()
+        .canvas_concat_matrix(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -304,8 +304,8 @@ fn clip_rect_region_op(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_clip_rect_region_op(invocation)
+        .vm()
+        .canvas_clip_rect_region_op(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -314,8 +314,8 @@ fn clip_path_region_op(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_clip_path_region_op(invocation)
+        .vm()
+        .canvas_clip_path_region_op(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -324,8 +324,8 @@ fn is_hardware_accelerated(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_is_hardware_accelerated(invocation)
+        .vm()
+        .canvas_is_hardware_accelerated(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -334,8 +334,8 @@ fn get_clip_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_get_clip_bounds(invocation)
+        .vm()
+        .canvas_get_clip_bounds(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -344,8 +344,8 @@ fn draw_line(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_line(invocation)
+        .vm()
+        .canvas_draw_line(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -354,8 +354,8 @@ fn draw_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_rect(invocation)
+        .vm()
+        .canvas_draw_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -364,8 +364,8 @@ fn draw_circle(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_circle(invocation)
+        .vm()
+        .canvas_draw_circle(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -374,8 +374,8 @@ fn draw_round_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_round_rect(invocation)
+        .vm()
+        .canvas_draw_round_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -384,8 +384,8 @@ fn draw_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_path(invocation)
+        .vm()
+        .canvas_draw_path(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -394,8 +394,8 @@ fn draw_bitmap_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_bitmap_rect(invocation)
+        .vm()
+        .canvas_draw_bitmap_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -404,8 +404,8 @@ fn draw_bitmap_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_bitmap_at(invocation)
+        .vm()
+        .canvas_draw_bitmap_at(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -414,7 +414,7 @@ fn draw_render_node(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_canvas_draw_render_node(invocation)
+        .vm()
+        .canvas_draw_render_node(invocation)
         .map(|()| DexExecutionResult::Void))
 }

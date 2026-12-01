@@ -581,7 +581,6 @@ fn builtin_lock_support_unpark_queues_parked_thread_resume() {
     });
     program
         .runtime
-        .borrow_mut()
         .store_parked_thread(&thread, DexParkedExecution::empty())
         .unwrap();
 
@@ -590,10 +589,10 @@ fn builtin_lock_support_unpark_queues_parked_thread_resume() {
         Some(DexExecutionResult::Void)
     );
 
-    let runtime = program.runtime.borrow();
-    assert!(runtime.vm.parked_threads.is_empty());
-    assert_eq!(runtime.vm.thread_resumes.len(), 1);
-    assert_eq!(runtime.vm.thread_resumes[0].thread, thread);
+    let runtime = program.runtime.vm.borrow();
+    assert!(runtime.parked_threads.is_empty());
+    assert_eq!(runtime.thread_resumes.len(), 1);
+    assert_eq!(runtime.thread_resumes[0].thread, thread);
 }
 
 #[test]
@@ -621,14 +620,13 @@ fn lock_support_unpark_before_park_grants_a_permit() {
 
     program
         .runtime
-        .borrow_mut()
         .store_parked_thread(&thread, DexParkedExecution::empty())
         .unwrap();
 
-    let runtime = program.runtime.borrow();
-    assert!(runtime.vm.parked_threads.is_empty());
-    assert_eq!(runtime.vm.thread_resumes.len(), 1);
-    assert_eq!(runtime.vm.thread_resumes[0].thread, thread);
+    let runtime = program.runtime.vm.borrow();
+    assert!(runtime.parked_threads.is_empty());
+    assert_eq!(runtime.thread_resumes.len(), 1);
+    assert_eq!(runtime.thread_resumes[0].thread, thread);
 }
 
 #[test]
@@ -642,20 +640,19 @@ fn timed_park_resumes_when_the_uptime_clock_reaches_the_deadline() {
 
     program
         .runtime
-        .borrow_mut()
         .store_parked_thread(&thread, DexParkedExecution::with_park_timeout(50_000_000))
         .unwrap();
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.resume_expired_parked_threads();
-        assert!(runtime.vm.thread_resumes.is_empty());
+        program.runtime.resume_expired_parked_threads();
+        assert!(program.runtime.vm.borrow().thread_resumes.is_empty());
 
-        runtime.vm.main_thread_uptime_millis += 50;
-        runtime.resume_expired_parked_threads();
-        assert_eq!(runtime.vm.thread_resumes.len(), 1);
-        assert_eq!(runtime.vm.thread_resumes[0].thread, thread);
-        assert!(runtime.vm.parked_threads.is_empty());
+        program.runtime.vm.borrow_mut().main_thread_uptime_millis += 50;
+        program.runtime.resume_expired_parked_threads();
+        let vm = program.runtime.vm.borrow();
+        assert_eq!(vm.thread_resumes.len(), 1);
+        assert_eq!(vm.thread_resumes[0].thread, thread);
+        assert!(vm.parked_threads.is_empty());
     }
 }
 
@@ -942,9 +939,9 @@ fn builtin_atomic_reference_constructor_stores_initial_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .atomic_reference_values
             .get(&map_identity_key(&object)),
         Some(&value)
@@ -952,9 +949,9 @@ fn builtin_atomic_reference_constructor_stores_initial_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .atomic_reference_values
             .get(&map_identity_key(&null_object)),
         Some(&DexValue::Null)
@@ -2137,8 +2134,9 @@ fn builtin_unsafe_int_and_long_volatile_and_cas_update_instance_fields() {
     );
 }
 
+// cite: libcore Reference.java#get
 #[test]
-fn builtin_weak_reference_get_returns_lifecycle_owner_reference() {
+fn builtin_weak_reference_get_returns_null_when_unset_and_referent_when_initialized() {
     let program = DexProgram::new(Vec::new());
     let constructor = DexMethodId {
         class_descriptor: "Ljava/lang/ref/WeakReference;".to_owned(),

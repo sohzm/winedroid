@@ -140,7 +140,7 @@ pub(crate) fn fragment_get_activity(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
     Ok(call
-        .program()
+        .vm()
         .active_activity_receiver()
         .map(DexExecutionResult::Value))
 }
@@ -174,13 +174,13 @@ pub(crate) fn transaction_replace(
 pub(crate) fn transaction_commit(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    call.program().run_pending_fragment(call.depth())?;
+    call.vm().run_pending_fragment(call.depth())?;
     Ok(Some(DexExecutionResult::Int(0)))
 }
 
 pub(crate) fn transaction_commit_void(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    call.program().run_pending_fragment(call.depth())?;
+    call.vm().run_pending_fragment(call.depth())?;
     Ok(Some(DexExecutionResult::Void))
 }

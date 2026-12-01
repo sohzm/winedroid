@@ -1,3 +1,6 @@
+pub(crate) mod profile;
+pub(crate) mod runner;
+
 use std::path::PathBuf;
 
 use crate::error::{Result, WinedroidError};

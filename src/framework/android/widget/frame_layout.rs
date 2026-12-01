@@ -77,7 +77,7 @@ fn set_foreground_gravity(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         name: "foregroundGravity".to_owned(),
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field_and_request_layout(invocation, &field)
         .map(|()| DexExecutionResult::Void))
 }

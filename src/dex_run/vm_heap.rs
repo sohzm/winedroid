@@ -4,12 +4,14 @@ use std::rc::Rc;
 use crate::dex::DexFieldId;
 use crate::dex_interpreter::{DexObjectRef, DexValue, ObjectClassView};
 
-use super::helpers::map_identity_key;
+use crate::framework::helpers::map_identity_key;
 
-pub(crate) const ARRAY_KIND_NONE: u8 = 0;
-pub(crate) const ARRAY_KIND_INT: u8 = 1;
-pub(crate) const ARRAY_KIND_LONG: u8 = 2;
-pub(crate) const ARRAY_KIND_OBJECT: u8 = 3;
+pub(crate) use crate::vm_abi::{
+    JitArrayHeader, JitFieldCacheSlot, JitHeapView, JitInvokeCacheSlot, JitInvokeCacheTarget,
+    JitObjectHeader, ARRAY_KIND_INT, ARRAY_KIND_LONG, ARRAY_KIND_OBJECT, DIRECT_INVOKE_MAX_ARGS,
+    INVOKE_CACHE_DIRECT, INVOKE_CACHE_EMPTY, INVOKE_CACHE_FAST_BUILTIN, INVOKE_CACHE_NOOP_VOID,
+    INVOKE_CACHE_NULL_ASSERT,
+};
 
 pub(in crate::dex_run) const FIELD_TAG_UNSET: u8 = 0;
 pub(in crate::dex_run) const FIELD_TAG_NULL: u8 = 1;
@@ -20,150 +22,8 @@ pub(in crate::dex_run) const FIELD_TAG_STRING: u8 = 5;
 pub(in crate::dex_run) const FIELD_TAG_REFERENCE: u8 = 6;
 pub(in crate::dex_run) const FIELD_TAG_OBJECT: u8 = 7;
 pub(in crate::dex_run) const FIELD_TAG_BOXED_OBJECT: u8 = 8;
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct JitArrayHeader {
-    pub(crate) data: *mut u8,
-    pub(crate) tags: *mut u8,
-    pub(crate) len: u32,
-    pub(crate) kind: u8,
-}
-
-impl Default for JitArrayHeader {
-    fn default() -> Self {
-        Self {
-            data: std::ptr::null_mut(),
-            tags: std::ptr::null_mut(),
-            len: 0,
-            kind: ARRAY_KIND_NONE,
-        }
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct JitObjectHeader {
-    pub(crate) tags: *mut u8,
-    pub(crate) words: *mut u64,
-    pub(crate) layout: u32,
-    pub(crate) len: u32,
-}
-
-impl Default for JitObjectHeader {
-    fn default() -> Self {
-        Self {
-            tags: std::ptr::null_mut(),
-            words: std::ptr::null_mut(),
-            layout: u32::MAX,
-            len: 0,
-        }
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct JitHeapView {
-    pub(crate) objects_ptr: *const JitObjectHeader,
-    pub(crate) objects_len: usize,
-    pub(crate) arrays_ptr: *const JitArrayHeader,
-    pub(crate) arrays_len: usize,
-}
-
-impl Default for JitHeapView {
-    fn default() -> Self {
-        Self {
-            objects_ptr: std::ptr::null(),
-            objects_len: 0,
-            arrays_ptr: std::ptr::null(),
-            arrays_len: 0,
-        }
-    }
-}
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct JitFieldCacheSlot {
-    pub(crate) layout: u32,
-    pub(crate) slot: u32,
-}
-
-impl Default for JitFieldCacheSlot {
-    fn default() -> Self {
-        Self {
-            layout: u32::MAX - 1,
-            slot: u32::MAX,
-        }
-    }
-}
-
-pub(crate) const INVOKE_CACHE_EMPTY: u32 = u32::MAX - 1;
-pub(crate) const INVOKE_CACHE_DIRECT: u32 = u32::MAX;
-pub(crate) const INVOKE_CACHE_FAST_BUILTIN: u32 = u32::MAX - 2;
-pub(crate) const INVOKE_CACHE_NULL_ASSERT: u32 = u32::MAX - 3;
-pub(crate) const INVOKE_CACHE_NOOP_VOID: u32 = u32::MAX - 4;
-pub(crate) const DIRECT_INVOKE_MAX_ARGS: usize = 6;
-
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct JitInvokeCacheSlot {
-    pub(crate) expected_layout: u32,
-    pub(crate) register_count: u16,
-    pub(crate) first_param_reg: u16,
-    pub(crate) direct_safe: u8,
-    pub(crate) arg_count: u8,
-    pub(crate) is_virtual: u8,
-    pub(crate) _pad: u8,
-    pub(crate) pc: u32,
-    pub(crate) arg_regs: [u16; DIRECT_INVOKE_MAX_ARGS],
-    pub(crate) entry: *const u8,
-    pub(crate) callee_field_caches: *const JitFieldCacheSlot,
-    pub(crate) callee_invoke_caches: *const JitInvokeCacheSlot,
-    pub(crate) target: *const std::ffi::c_void,
-}
-
-impl JitInvokeCacheSlot {
-    pub(crate) fn with_site(pc: u32, is_virtual: bool, args: &[u16]) -> Self {
-        let mut arg_regs = [0u16; DIRECT_INVOKE_MAX_ARGS];
-        let count = args.len().min(DIRECT_INVOKE_MAX_ARGS);
-        arg_regs[..count].copy_from_slice(&args[..count]);
-        Self {
-            expected_layout: INVOKE_CACHE_EMPTY,
-            register_count: 0,
-            first_param_reg: 0,
-            direct_safe: 0,
-            arg_count: u8::try_from(args.len()).unwrap_or(u8::MAX),
-            is_virtual: u8::from(is_virtual),
-            _pad: 0,
-            pc,
-            arg_regs,
-            entry: std::ptr::null(),
-            callee_field_caches: std::ptr::null(),
-            callee_invoke_caches: std::ptr::null(),
-            target: std::ptr::null(),
-        }
-    }
-}
-
-impl Default for JitInvokeCacheSlot {
-    fn default() -> Self {
-        Self {
-            expected_layout: INVOKE_CACHE_EMPTY,
-            register_count: 0,
-            first_param_reg: 0,
-            direct_safe: 0,
-            arg_count: 0,
-            is_virtual: 0,
-            _pad: 0,
-            pc: 0,
-            arg_regs: [0; DIRECT_INVOKE_MAX_ARGS],
-            entry: std::ptr::null(),
-            callee_field_caches: std::ptr::null(),
-            callee_invoke_caches: std::ptr::null(),
-            target: std::ptr::null(),
-        }
-    }
-}
+pub(in crate::dex_run) const FIELD_TAG_BOXED_STRING: u8 = 9;
+pub(in crate::dex_run) const FIELD_TAG_BOXED_REFERENCE: u8 = 10;
 
 #[derive(Debug, Clone)]
 pub(crate) enum RuntimeArray {
@@ -199,8 +59,14 @@ fn decode_array_slot(
         FIELD_TAG_INT => Some(DexValue::Int(word as u32 as i32)),
         FIELD_TAG_LONG => Some(DexValue::Long(word as i64)),
         FIELD_TAG_FLOAT => Some(DexValue::Float(f32::from_bits(word as u32))),
-        FIELD_TAG_STRING => Some(DexValue::String(boxed.get(index)?.as_ref()?.clone())),
-        FIELD_TAG_REFERENCE => Some(DexValue::Reference(boxed.get(index)?.as_ref()?.clone())),
+        FIELD_TAG_STRING => Some(DexValue::String(
+            crate::dex_interpreter::lookup_interned_str_rc(word)?,
+        )),
+        FIELD_TAG_BOXED_STRING => Some(DexValue::String(boxed.get(index)?.as_ref()?.clone())),
+        FIELD_TAG_REFERENCE => Some(DexValue::Reference(
+            crate::dex_interpreter::lookup_interned_str_rc(word)?,
+        )),
+        FIELD_TAG_BOXED_REFERENCE => Some(DexValue::Reference(boxed.get(index)?.as_ref()?.clone())),
         FIELD_TAG_OBJECT => {
             let class_descriptor =
                 crate::dex_interpreter::lookup_object_class_from_view(object_classes, word)?;
@@ -263,20 +129,38 @@ fn encode_array_slot(
             }
         }
         DexValue::String(s) => {
-            if boxed.len() <= index {
-                boxed.resize_with(index + 1, || None);
+            let handle = crate::dex_interpreter::intern_str(&s);
+            if handle != 0 {
+                tags[index] = FIELD_TAG_STRING;
+                words[index] = handle;
+                if let Some(entry) = boxed.get_mut(index) {
+                    *entry = None;
+                }
+            } else {
+                if boxed.len() <= index {
+                    boxed.resize_with(index + 1, || None);
+                }
+                tags[index] = FIELD_TAG_BOXED_STRING;
+                words[index] = 0;
+                boxed[index] = Some(s);
             }
-            tags[index] = FIELD_TAG_STRING;
-            words[index] = 0;
-            boxed[index] = Some(s);
         }
         DexValue::Reference(r) => {
-            if boxed.len() <= index {
-                boxed.resize_with(index + 1, || None);
+            let handle = crate::dex_interpreter::intern_str(&r);
+            if handle != 0 {
+                tags[index] = FIELD_TAG_REFERENCE;
+                words[index] = handle;
+                if let Some(entry) = boxed.get_mut(index) {
+                    *entry = None;
+                }
+            } else {
+                if boxed.len() <= index {
+                    boxed.resize_with(index + 1, || None);
+                }
+                tags[index] = FIELD_TAG_BOXED_REFERENCE;
+                words[index] = 0;
+                boxed[index] = Some(r);
             }
-            tags[index] = FIELD_TAG_REFERENCE;
-            words[index] = 0;
-            boxed[index] = Some(r);
         }
         DexValue::Object(obj) => {
             if crate::dex_interpreter::is_registered_object_class_in_view(
@@ -327,8 +211,8 @@ impl RuntimeArray {
 
     pub(in crate::dex_run) fn from_descriptor_and_size(descriptor: &str, size: usize) -> Self {
         match descriptor {
-            "[Z" | "[B" | "[C" | "[S" | "[I" => Self::Int(vec![0; size]),
-            "[J" => Self::Long(vec![0; size]),
+            "[Z" | "[B" | "[C" | "[S" | "[I" | "[F" => Self::Int(vec![0; size]),
+            "[J" | "[D" => Self::Long(vec![0; size]),
             _ => match super::bootstrap_fields::default_array_value(descriptor) {
                 DexValue::Null => Self::Object {
                     tags: vec![FIELD_TAG_NULL; size],
@@ -364,12 +248,16 @@ impl RuntimeArray {
         values: Vec<DexValue>,
     ) -> Self {
         match descriptor {
-            "[Z" | "[B" | "[C" | "[S" | "[I" => {
-                if values.iter().all(|v| matches!(v, DexValue::Int(_))) {
+            "[Z" | "[B" | "[C" | "[S" | "[I" | "[F" => {
+                if values
+                    .iter()
+                    .all(|v| matches!(v, DexValue::Int(_) | DexValue::Float(_)))
+                {
                     let ints = values
                         .into_iter()
                         .map(|v| match v {
                             DexValue::Int(i) => i,
+                            DexValue::Float(f) => f.to_bits() as i32,
                             _ => unreachable!(),
                         })
                         .collect();
@@ -378,7 +266,7 @@ impl RuntimeArray {
                     Self::object_from_values(values, std::ptr::null())
                 }
             }
-            "[J" => {
+            "[J" | "[D" => {
                 if values.iter().all(|v| matches!(v, DexValue::Long(_))) {
                     let longs = values
                         .into_iter()
@@ -572,6 +460,31 @@ impl RuntimeArray {
                 }
                 tags[index] = FIELD_TAG_NULL;
                 words[index] = 0;
+                if let Some(entry) = boxed.get_mut(index) {
+                    *entry = None;
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    #[inline]
+    pub(in crate::dex_run) fn set_unboxed_tag_word(
+        &mut self,
+        index: usize,
+        tag: u8,
+        word: u64,
+    ) -> bool {
+        match self {
+            Self::Object {
+                tags, words, boxed, ..
+            } => {
+                if index >= tags.len() {
+                    return false;
+                }
+                tags[index] = tag;
+                words[index] = word;
                 if let Some(entry) = boxed.get_mut(index) {
                     *entry = None;
                 }
@@ -1076,6 +989,20 @@ impl ArrayStore {
         array.set_null(index)
     }
 
+    #[inline]
+    pub(in crate::dex_run) fn set_unboxed_tag_word_by_id(
+        &mut self,
+        id: u64,
+        index: usize,
+        tag: u8,
+        word: u64,
+    ) -> bool {
+        let Some(array) = self.get_by_id_mut(id) else {
+            return false;
+        };
+        array.set_unboxed_tag_word(index, tag, word)
+    }
+
     pub(in crate::dex_run) fn set_value_for_array(
         &mut self,
         array: &DexValue,
@@ -1185,8 +1112,14 @@ fn decode_slot_value(
         FIELD_TAG_INT => Some(DexValue::Int(word as u32 as i32)),
         FIELD_TAG_LONG => Some(DexValue::Long(word as i64)),
         FIELD_TAG_FLOAT => Some(DexValue::Float(f32::from_bits(word as u32))),
-        FIELD_TAG_STRING => Some(DexValue::String(boxed.get(slot)?.as_ref()?.clone())),
-        FIELD_TAG_REFERENCE => Some(DexValue::Reference(boxed.get(slot)?.as_ref()?.clone())),
+        FIELD_TAG_STRING => Some(DexValue::String(
+            crate::dex_interpreter::lookup_interned_str_rc(word)?,
+        )),
+        FIELD_TAG_BOXED_STRING => Some(DexValue::String(boxed.get(slot)?.as_ref()?.clone())),
+        FIELD_TAG_REFERENCE => Some(DexValue::Reference(
+            crate::dex_interpreter::lookup_interned_str_rc(word)?,
+        )),
+        FIELD_TAG_BOXED_REFERENCE => Some(DexValue::Reference(boxed.get(slot)?.as_ref()?.clone())),
         FIELD_TAG_OBJECT => {
             let class_descriptor = object_classes.get(word as usize)?.as_ref()?.clone();
             Some(DexValue::Object(DexObjectRef {
@@ -1256,20 +1189,38 @@ fn write_slot_value(
             }
         }
         DexValue::String(s) => {
-            if boxed.len() <= slot {
-                boxed.resize_with(slot + 1, || None);
+            let handle = crate::dex_interpreter::intern_str(&s);
+            if handle != 0 {
+                tags[slot] = FIELD_TAG_STRING;
+                words[slot] = handle;
+                if let Some(entry) = boxed.get_mut(slot) {
+                    *entry = None;
+                }
+            } else {
+                if boxed.len() <= slot {
+                    boxed.resize_with(slot + 1, || None);
+                }
+                tags[slot] = FIELD_TAG_BOXED_STRING;
+                words[slot] = 0;
+                boxed[slot] = Some(s);
             }
-            tags[slot] = FIELD_TAG_STRING;
-            words[slot] = 0;
-            boxed[slot] = Some(s);
         }
         DexValue::Reference(r) => {
-            if boxed.len() <= slot {
-                boxed.resize_with(slot + 1, || None);
+            let handle = crate::dex_interpreter::intern_str(&r);
+            if handle != 0 {
+                tags[slot] = FIELD_TAG_REFERENCE;
+                words[slot] = handle;
+                if let Some(entry) = boxed.get_mut(slot) {
+                    *entry = None;
+                }
+            } else {
+                if boxed.len() <= slot {
+                    boxed.resize_with(slot + 1, || None);
+                }
+                tags[slot] = FIELD_TAG_BOXED_REFERENCE;
+                words[slot] = 0;
+                boxed[slot] = Some(r);
             }
-            tags[slot] = FIELD_TAG_REFERENCE;
-            words[slot] = 0;
-            boxed[slot] = Some(r);
         }
         DexValue::Object(obj) => {
             let registered = usize::try_from(obj.id)
@@ -1334,13 +1285,6 @@ impl OwnerRef<'_> {
             OwnerRef::Reference(value) => key
                 .strip_prefix("reference:")
                 .is_some_and(|rest| rest == *value),
-        }
-    }
-
-    pub(in crate::dex_run) fn is_in_active_object_scope(&self, min_object_id: u64) -> bool {
-        match self {
-            OwnerRef::Object(id) => *id >= min_object_id,
-            OwnerRef::Reference(_) => true,
         }
     }
 }
@@ -1425,68 +1369,6 @@ impl<'a> FieldsView<'a> {
         }
     }
 
-    pub(in crate::dex_run) fn layout_index(&self) -> Option<u32> {
-        let FieldsViewKind::Object { data, .. } = self.kind else {
-            return None;
-        };
-        match &data.storage {
-            FieldStorage::Slots { layout, .. } => Some(*layout),
-            FieldStorage::Map(_) => None,
-        }
-    }
-
-    pub(in crate::dex_run) fn slot_of(&self, field_signature: &str) -> Option<u16> {
-        let FieldsViewKind::Object { data, layouts, .. } = self.kind else {
-            return None;
-        };
-        match &data.storage {
-            FieldStorage::Slots { layout, .. } => layouts[*layout as usize]
-                .slots
-                .get(field_signature)
-                .copied(),
-            FieldStorage::Map(_) => None,
-        }
-    }
-
-    pub(in crate::dex_run) fn get_slot(&self, slot: u16) -> Option<DexValue> {
-        let FieldsViewKind::Object {
-            data,
-            object_classes,
-            ..
-        } = self.kind
-        else {
-            return None;
-        };
-        match &data.storage {
-            FieldStorage::Slots {
-                tags, words, boxed, ..
-            } => decode_slot_value(tags, words, boxed, object_classes, slot as usize),
-            FieldStorage::Map(_) => None,
-        }
-    }
-
-    pub(in crate::dex_run) fn get(&self, field_signature: &str) -> Option<DexValue> {
-        match self.kind {
-            FieldsViewKind::Object {
-                data,
-                layouts,
-                object_classes,
-            } => match &data.storage {
-                FieldStorage::Slots {
-                    layout,
-                    tags,
-                    words,
-                    boxed,
-                } => {
-                    let slot = *layouts[*layout as usize].slots.get(field_signature)?;
-                    decode_slot_value(tags, words, boxed, object_classes, slot as usize)
-                }
-                FieldStorage::Map(map) => map.get(field_signature).cloned(),
-            },
-            FieldsViewKind::Map(fields) => fields.get(field_signature).cloned(),
-        }
-    }
-
     pub(in crate::dex_run) fn iter(&self) -> FieldsIter<'a> {
         match self.kind {
             FieldsViewKind::Object {
@@ -1511,10 +1393,6 @@ impl<'a> FieldsView<'a> {
             },
             FieldsViewKind::Map(fields) => FieldsIter::Map(fields.iter()),
         }
-    }
-
-    pub(in crate::dex_run) fn values(&self) -> impl Iterator<Item = DexValue> + 'a {
-        self.iter().map(|(_, value)| value)
     }
 }
 
@@ -1681,13 +1559,27 @@ impl InstanceFieldStore {
         }
     }
 
+    #[cfg(all(feature = "jit", not(target_family = "wasm")))]
+    pub(in crate::dex_run) fn layout_index_for_class(&mut self, class_descriptor: &str) -> u32 {
+        self.layout_index(class_descriptor)
+    }
+
     pub(in crate::dex_run) fn register_object_id(
         &mut self,
         id: u64,
         class_descriptor: &str,
     ) -> Rc<str> {
         let layout = self.layout_index(class_descriptor);
+        self.register_object_id_with_layout(id, layout)
+    }
+
+    pub(in crate::dex_run) fn register_object_id_with_layout(
+        &mut self,
+        id: u64,
+        layout: u32,
+    ) -> Rc<str> {
         let class_rc = Rc::clone(&self.layouts[layout as usize].class_descriptor);
+        let layout_slots = self.layouts[layout as usize].signatures.len();
         let index = id as usize;
         let mut grew = false;
         if self.objects.len() <= index {
@@ -1698,14 +1590,38 @@ impl InstanceFieldStore {
         }
         self.object_classes[index] = Some(Rc::clone(&class_rc));
         match &mut self.objects[index] {
-            Some(data) => data.class_descriptor = Some(Rc::clone(&class_rc)),
+            Some(data) => {
+                data.class_descriptor = Some(Rc::clone(&class_rc));
+                if let FieldStorage::Slots {
+                    layout: slot_layout,
+                    tags,
+                    words,
+                    ..
+                } = &mut data.storage
+                {
+                    if self.headers[index].layout == u32::MAX {
+                        self.headers[index] = slot_header(*slot_layout, tags, words);
+                    }
+                }
+            }
             slot @ None => {
+                let mut tags = if layout_slots > 0 {
+                    vec![FIELD_TAG_UNSET; layout_slots]
+                } else {
+                    Vec::new()
+                };
+                let mut words = if layout_slots > 0 {
+                    vec![0u64; layout_slots]
+                } else {
+                    Vec::new()
+                };
+                self.headers[index] = slot_header(layout, &mut tags, &mut words);
                 *slot = Some(ObjectData {
                     class_descriptor: Some(Rc::clone(&class_rc)),
                     storage: FieldStorage::Slots {
                         layout,
-                        tags: Vec::new(),
-                        words: Vec::new(),
+                        tags,
+                        words,
                         boxed: Vec::new(),
                     },
                 });
@@ -1783,6 +1699,51 @@ impl InstanceFieldStore {
                 Some((tag, *words.get(idx)?))
             }
             _ => None,
+        }
+    }
+
+    #[inline]
+    pub(in crate::dex_run) fn seed_unset_object_field_if_layout(
+        &mut self,
+        id: u64,
+        expected_layout: u32,
+        slot: u16,
+        value: DexValue,
+    ) {
+        let index = id as usize;
+        let Some(Some(data)) = self.objects.get_mut(index) else {
+            return;
+        };
+        let FieldStorage::Slots {
+            layout,
+            tags,
+            words,
+            boxed,
+        } = &mut data.storage
+        else {
+            return;
+        };
+        if *layout != expected_layout {
+            return;
+        }
+        let slot_index = slot as usize;
+        if tags.get(slot_index).copied().unwrap_or(FIELD_TAG_UNSET) != FIELD_TAG_UNSET {
+            return;
+        }
+        let layout_slots = self
+            .layouts
+            .get(*layout as usize)
+            .map_or(0, |entry| entry.signatures.len());
+        if write_slot_value(
+            tags,
+            words,
+            boxed,
+            &self.object_classes,
+            slot_index,
+            layout_slots,
+            value,
+        ) {
+            self.headers[index] = slot_header(*layout, tags, words);
         }
     }
 
@@ -2048,10 +2009,7 @@ impl InstanceFieldStore {
         true
     }
 
-    pub(in crate::dex_run) fn get(&self, key: &(String, String)) -> Option<DexValue> {
-        self.get_field(&key.0, &key.1)
-    }
-
+    #[cfg(test)]
     pub(in crate::dex_run) fn get_field(
         &self,
         owner_key: &str,
@@ -2278,5 +2236,43 @@ impl RuntimeClassStaticFields {
         let old = self.get_slot(slot).cloned();
         self.set_slot(slot, value);
         old
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // cite: art object.h#Object
+    #[test]
+    fn register_object_id_populates_jit_header_layout_for_fieldless_and_slotted_objects() {
+        let mut store = InstanceFieldStore::default();
+        store.register_object_id(1, "Lexample/StatelessLambda;");
+        let lambda_layout = store.object_layout(1).expect("lambda layout");
+        assert_eq!(store.headers[1].layout, lambda_layout);
+        assert_eq!(store.headers[1].len, 0);
+
+        let sigs = [
+            Rc::from("Lexample/Point;.x:I"),
+            Rc::from("Lexample/Point;.y:I"),
+        ];
+        store.define_class_layout("Lexample/Point;", &sigs);
+        store.register_object_id(2, "Lexample/Point;");
+        let point_layout = store.object_layout(2).expect("point layout");
+        assert_eq!(store.headers[2].layout, point_layout);
+        assert_eq!(store.headers[2].len, 2);
+        assert_eq!(store.object_field(2, "Lexample/Point;.x:I"), None);
+
+        store.seed_unset_object_field_if_layout(2, point_layout, 0, DexValue::Int(0));
+        assert_eq!(
+            store.object_field_tag_word_if_layout(2, point_layout, 0),
+            Some((FIELD_TAG_INT, 0))
+        );
+        store.set_object_field_if_layout(2, point_layout, 0, DexValue::Int(7));
+        store.seed_unset_object_field_if_layout(2, point_layout, 0, DexValue::Int(0));
+        assert_eq!(
+            store.object_field(2, "Lexample/Point;.x:I"),
+            Some(DexValue::Int(7))
+        );
     }
 }

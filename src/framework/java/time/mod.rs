@@ -1,6 +1,6 @@
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
-use crate::dex_run::java_core;
 use crate::error::Result;
+use crate::framework::java::lang::core_impl as java_core;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, FrameworkFieldContext, MethodSpec, StaticFieldSpec,
     StaticFieldValue, ACC_ABSTRACT, ACC_ENUM, ACC_FINAL, ACC_INTERFACE, ACC_PUBLIC,
@@ -903,9 +903,7 @@ fn local_time_max(_ctx: &FrameworkFieldContext<'_>) -> Option<DexValue> {
 }
 
 fn instant_now(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    Ok(Some(DexExecutionResult::Value(
-        call.program().instant_now(),
-    )))
+    Ok(Some(DexExecutionResult::Value(call.vm().instant_now())))
 }
 
 fn instant_of_epoch_milli(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -913,7 +911,7 @@ fn instant_of_epoch_milli(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_of_epoch_milli(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -923,7 +921,7 @@ fn instant_of_epoch_second(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_of_epoch_second(invocation, false)
         .map(DexExecutionResult::Value))
 }
@@ -935,7 +933,7 @@ fn instant_of_epoch_second_nano(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_of_epoch_second(invocation, true)
         .map(DexExecutionResult::Value))
 }
@@ -945,7 +943,7 @@ fn instant_to_epoch_milli(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_to_epoch_milli(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -955,7 +953,7 @@ fn instant_get_epoch_second(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_epoch_second(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -965,7 +963,7 @@ fn instant_get_nano(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_nano(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -976,7 +974,7 @@ fn instant_at_zone(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .instant_at_zone(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -987,7 +985,7 @@ fn zone_id_of(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zone_id_of(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -995,7 +993,7 @@ fn zone_id_of(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 fn zone_id_system_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     // cite: libcore ZoneId.java#systemDefault
     Ok(Some(DexExecutionResult::Value(
-        call.program().zone_id_system_default(),
+        call.vm().zone_id_system_default(),
     )))
 }
 
@@ -1005,7 +1003,7 @@ fn zone_id_get_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zone_id_get_id(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(std::rc::Rc::from(value)))))
 }
@@ -1016,7 +1014,7 @@ fn zone_id_get_rules(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zone_id_get_rules(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1054,7 +1052,7 @@ fn zone_rules_is_fixed_offset(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(rules) = call.program().zone_rules_data(invocation) else {
+    let Some(rules) = call.vm().zone_rules_data(invocation) else {
         return Ok(None);
     };
     Ok(Some(DexExecutionResult::Int(i32::from(rules.is_fixed()))))
@@ -1065,13 +1063,13 @@ fn zone_rules_get_offset(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(rules) = call.program().zone_rules_data(invocation) else {
+    let Some(rules) = call.vm().zone_rules_data(invocation) else {
         return Ok(None);
     };
     let Some(arg) = invocation.arguments.get(1) else {
         return Ok(None);
     };
-    let Some((epoch_second, _nano)) = call.program().instant_parts(arg) else {
+    let Some((epoch_second, _nano)) = call.vm().instant_parts(arg) else {
         return Ok(None);
     };
     let total_seconds = rules.offset_seconds_at(epoch_second);
@@ -1086,7 +1084,7 @@ fn ldt_of_instant(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .local_date_time_of_instant(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1097,7 +1095,7 @@ fn ldt_at_zone(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .local_date_time_at_zone(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1119,7 +1117,7 @@ fn ldt_to_local_date(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
             return Ok(None);
         };
         let Some(DexValue::Int(value)) = call
-            .program()
+            .vm()
             .read_stored_instance_field(&invocation.arguments[0], &field)
         else {
             return Ok(None);
@@ -1148,7 +1146,7 @@ fn ldt_to_local_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
             return Ok(None);
         };
         let Some(DexValue::Int(value)) = call
-            .program()
+            .vm()
             .read_stored_instance_field(&invocation.arguments[0], &field)
         else {
             return Ok(None);
@@ -1189,7 +1187,7 @@ fn ldt_to_epoch_second(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
             return Ok(None);
         };
         let Some(DexValue::Int(value)) = call
-            .program()
+            .vm()
             .read_stored_instance_field(&invocation.arguments[0], &field)
         else {
             return Ok(None);
@@ -1232,7 +1230,7 @@ fn ldt_component(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     }
     let Some(DexValue::Int(value)) = call
-        .program()
+        .vm()
         .read_stored_instance_field(&invocation.arguments[0], &field)
     else {
         return Ok(None);
@@ -1247,7 +1245,7 @@ fn zdt_component(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(components) = call.program().zoned_date_time_components(invocation) else {
+    let Some(components) = call.vm().zoned_date_time_components(invocation) else {
         return Ok(None);
     };
     Ok(Some(DexExecutionResult::Int(components[component])))
@@ -1259,7 +1257,7 @@ fn zdt_adjusted(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zoned_date_time_adjusted(invocation, &call.method().name)
         .map(DexExecutionResult::Value))
 }
@@ -1270,7 +1268,7 @@ fn zdt_get_day_of_week(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zoned_date_time_day_of_week(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1280,7 +1278,7 @@ fn zdt_get_month(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(components) = call.program().zoned_date_time_components(invocation) else {
+    let Some(components) = call.vm().zoned_date_time_components(invocation) else {
         return Ok(None);
     };
     let Some(index) = usize::try_from(components[1])
@@ -1302,7 +1300,7 @@ fn zdt_to_local_date(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(components) = call.program().zoned_date_time_components(invocation) else {
+    let Some(components) = call.vm().zoned_date_time_components(invocation) else {
         return Ok(None);
     };
     Ok(Some(DexExecutionResult::Value(
@@ -1315,11 +1313,11 @@ fn zdt_to_local_date_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(components) = call.program().zoned_date_time_components(invocation) else {
+    let Some(components) = call.vm().zoned_date_time_components(invocation) else {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .allocate_local_date_time(components)
         .map(DexExecutionResult::Value))
 }
@@ -1330,7 +1328,7 @@ fn zdt_to_instant(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zoned_date_time_to_instant(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1341,7 +1339,7 @@ fn zdt_to_epoch_second(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .zoned_date_time_epoch_second(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -1362,7 +1360,7 @@ fn local_date_of(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
 
 fn local_date_dispatch(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(call
-        .program()
+        .vm()
         .invoke_local_date_builtin(&call.method().name, call.invocation()))
 }
 
@@ -1384,7 +1382,7 @@ fn local_date_at_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .allocate_local_date_time([
             year,
             month,
@@ -1409,7 +1407,7 @@ fn local_date_at_start_of_day(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .allocate_local_date_time([year, month, day, 0, 0, 0, 0])
         .map(DexExecutionResult::Value))
 }
@@ -1501,7 +1499,7 @@ fn day_of_week_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         .map(|name| DexValue::Reference(std::rc::Rc::from(format!("Ljava/time/DayOfWeek;.{name}"))))
         .collect();
     Ok(Some(DexExecutionResult::Value(
-        call.program()
+        call.vm()
             .allocate_filled_array("[Ljava/time/DayOfWeek;".to_owned(), values),
     )))
 }
@@ -1532,7 +1530,7 @@ fn month_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         .map(|name| DexValue::Reference(std::rc::Rc::from(format!("Ljava/time/Month;.{name}"))))
         .collect();
     Ok(Some(DexExecutionResult::Value(
-        call.program()
+        call.vm()
             .allocate_filled_array("[Ljava/time/Month;".to_owned(), values),
     )))
 }

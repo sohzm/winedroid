@@ -88,7 +88,7 @@ fn on_menu_item_click(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     let handled = call
-        .program()
+        .vm()
         .dispatch_menu_item_declared_on_click_handler(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Int(handled)))
 }

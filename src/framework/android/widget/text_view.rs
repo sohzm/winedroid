@@ -192,8 +192,8 @@ fn set_text_char_sequence(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program()
-        .fw_set_text_view_text_and_dispatch(invocation, call.depth())?;
+    call.vm()
+        .set_text_view_text_and_dispatch(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Void))
 }
 
@@ -201,8 +201,8 @@ fn set_text_res_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program()
-        .fw_set_text_view_text_resource_and_dispatch(invocation, call.depth())?;
+    call.vm()
+        .set_text_view_text_resource_and_dispatch(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Void))
 }
 
@@ -211,8 +211,8 @@ fn get_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_text_view_text(invocation)
+        .vm()
+        .read_text_view_text(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -220,17 +220,17 @@ fn get_paint(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .fw_text_view_get_paint(invocation)
-        .map(DexExecutionResult::Value))
+    Ok(
+        crate::framework::android::view::impls::helpers::text_view_get_paint(invocation)
+            .map(DexExecutionResult::Value),
+    )
 }
 
 fn length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(DexValue::String(text)) = call.program().fw_read_text_view_text(invocation) else {
+    let Some(DexValue::String(text)) = call.vm().read_text_view_text(invocation) else {
         return Ok(None);
     };
     let Some(value) = i32::try_from(text.encode_utf16().count()).ok() else {
@@ -244,8 +244,8 @@ fn get_selection_start(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_text_view_selection_start(invocation)
+        .vm()
+        .read_text_view_selection_start(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -254,8 +254,8 @@ fn get_selection_end(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_text_view_selection_end(invocation)
+        .vm()
+        .read_text_view_selection_end(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -264,8 +264,8 @@ fn set_cursor_visible(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_cursor_visible(invocation)
+        .vm()
+        .write_text_view_cursor_visible(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -274,8 +274,8 @@ fn is_cursor_visible(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_text_view_cursor_visible(invocation)
+        .vm()
+        .read_text_view_cursor_visible(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -284,8 +284,11 @@ fn set_width(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_width(invocation)
+        .vm()
+        .write_view_int_field_and_request_layout(
+            invocation,
+            &crate::framework::android::view::impls::helpers::text_view_width_field(),
+        )
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -294,8 +297,8 @@ fn set_text_size_unit(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_text_size(invocation)
+        .vm()
+        .write_text_view_text_size(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -316,8 +319,8 @@ fn set_text_size_sp(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         ..invocation.clone()
     };
     Ok(call
-        .program()
-        .fw_write_text_view_text_size(&sp_invocation)
+        .vm()
+        .write_text_view_text_size(&sp_invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -326,8 +329,8 @@ fn set_text_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_text_color(invocation)
+        .vm()
+        .write_text_view_text_color(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -336,8 +339,8 @@ fn set_text_appearance(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_text_appearance(invocation)
+        .vm()
+        .write_text_view_text_appearance(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -346,8 +349,8 @@ fn add_text_changed_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_text_watcher(invocation)
+        .vm()
+        .write_text_view_text_watcher(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -358,8 +361,8 @@ fn set_on_editor_action_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_view_listener_field(
+        .vm()
+        .write_view_listener_field(
             invocation,
             "Landroid/widget/TextView;",
             "Landroid/widget/TextView$OnEditorActionListener;",

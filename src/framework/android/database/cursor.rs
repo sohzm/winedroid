@@ -125,7 +125,7 @@ fn get_column_count(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_column_count(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -135,7 +135,7 @@ fn get_column_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_column_name(invocation)
         .map(|name| DexExecutionResult::Value(DexValue::String(Rc::from(name)))))
 }
@@ -145,7 +145,7 @@ fn get_column_index(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_column_index(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -155,7 +155,7 @@ fn close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_close(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -165,7 +165,7 @@ fn get_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_string(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -175,7 +175,7 @@ fn get_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_int(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -185,7 +185,7 @@ fn get_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_long(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -195,7 +195,7 @@ fn is_null(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_is_null(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -205,7 +205,7 @@ fn move_to_next(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_sqlite_cursor_move_to_next(invocation)
         .map(DexExecutionResult::Int))
 }

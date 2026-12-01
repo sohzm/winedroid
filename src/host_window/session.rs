@@ -1,16 +1,14 @@
 use std::cell::{Cell, RefCell};
 use std::env;
 use std::fs;
-use std::mem::MaybeUninit;
 use std::path::{Path, PathBuf};
-#[cfg(target_os = "macos")]
-use std::sync::OnceLock;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::automation::{
-    AssertKind, AutomationAction, AutomationScript, DumpKind, KeyName, TapTarget,
+use crate::automation::runner::{
+    automation_script_from_env as runner_script_from_env,
+    run_automation_script as runner_run_script, AutomationHost,
 };
-use crate::dex_interpreter::{drain_opcode_step_histogram, reset_opcode_step_histogram};
+use crate::automation::AutomationScript;
 use crate::error::{Result, WinedroidError};
 use crate::frame_clock::FrameClock;
 use crate::host_window::{
@@ -28,20 +26,110 @@ pub(in crate::host_window) const MAX_EVENT_WAKE_SECONDS: f64 = 0.05;
 pub(in crate::host_window) const MAX_IDLE_WAKE_SECONDS: f64 = 1.0;
 pub(in crate::host_window) const FALLBACK_FRAMES_PER_SECOND: u32 = 60;
 
+struct SessionState {
+    active_click_handler: RefCell<Option<ActivityClickHandler>>,
+    next_wake_delay_ms: Cell<Option<i64>>,
+    main_thread_idle: Cell<bool>,
+    automation_frame_pacer: RefCell<Option<(FrameClock, Instant)>>,
+    active_render_surface: RefCell<Option<ActivitySurfaceState>>,
+    active_render_surface_size: RefCell<Option<(u32, u32)>>,
+    active_render_identity: RefCell<Option<(String, String)>>,
+    active_render_scroll_y: RefCell<i32>,
+    active_dialog_item_scroll_offset: RefCell<usize>,
+    pending_render_scroll_y: RefCell<Option<i32>>,
+    last_click_result: RefCell<Option<NativeClickResult>>,
+    pending_idle_surface_refreshes: Cell<usize>,
+    screenshot_dir: RefCell<Option<crate::external_storage::ScreenshotDirectory>>,
+    metrics_present_pixels: RefCell<Vec<u32>>,
+}
+
+impl SessionState {
+    const fn new() -> Self {
+        Self {
+            active_click_handler: RefCell::new(None),
+            next_wake_delay_ms: Cell::new(None),
+            main_thread_idle: Cell::new(false),
+            automation_frame_pacer: RefCell::new(None),
+            active_render_surface: RefCell::new(None),
+            active_render_surface_size: RefCell::new(None),
+            active_render_identity: RefCell::new(None),
+            active_render_scroll_y: RefCell::new(0),
+            active_dialog_item_scroll_offset: RefCell::new(0),
+            pending_render_scroll_y: RefCell::new(None),
+            last_click_result: RefCell::new(None),
+            pending_idle_surface_refreshes: Cell::new(0),
+            screenshot_dir: RefCell::new(None),
+            metrics_present_pixels: RefCell::new(Vec::new()),
+        }
+    }
+}
+
 thread_local! {
-    pub(in crate::host_window) static ACTIVE_CLICK_HANDLER: RefCell<Option<ActivityClickHandler>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static NEXT_WAKE_DELAY_MS: Cell<Option<i64>> = const { Cell::new(None) };
-    pub(in crate::host_window) static MAIN_THREAD_IDLE: Cell<bool> = const { Cell::new(false) };
-    pub(in crate::host_window) static AUTOMATION_FRAME_PACER: RefCell<Option<(FrameClock, Instant)>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static ACTIVE_RENDER_SURFACE: RefCell<Option<ActivitySurfaceState>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static ACTIVE_RENDER_SURFACE_SIZE: RefCell<Option<(u32, u32)>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static ACTIVE_RENDER_IDENTITY: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static ACTIVE_RENDER_SCROLL_Y: RefCell<i32> = const { RefCell::new(0) };
-    pub(in crate::host_window) static ACTIVE_DIALOG_ITEM_SCROLL_OFFSET: RefCell<usize> = const { RefCell::new(0) };
-    pub(in crate::host_window) static PENDING_RENDER_SCROLL_Y: RefCell<Option<i32>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static LAST_CLICK_RESULT: RefCell<Option<NativeClickResult>> = const { RefCell::new(None) };
-    pub(in crate::host_window) static PENDING_IDLE_SURFACE_REFRESHES: Cell<usize> = const { Cell::new(0) };
-    pub(in crate::host_window) static SCREENSHOT_DIR: RefCell<Option<crate::external_storage::ScreenshotDirectory>> = const { RefCell::new(None) };
+    static SESSION: SessionState = const { SessionState::new() };
+}
+impl SessionState {
+    fn with_active_click_handler<R>(
+        f: impl FnOnce(&RefCell<Option<ActivityClickHandler>>) -> R,
+    ) -> R {
+        SESSION.with(|s| f(&s.active_click_handler))
+    }
+    fn with_next_wake_delay_ms<R>(f: impl FnOnce(&Cell<Option<i64>>) -> R) -> R {
+        SESSION.with(|s| f(&s.next_wake_delay_ms))
+    }
+    fn with_main_thread_idle<R>(f: impl FnOnce(&Cell<bool>) -> R) -> R {
+        SESSION.with(|s| f(&s.main_thread_idle))
+    }
+    fn with_automation_frame_pacer<R>(
+        f: impl FnOnce(&RefCell<Option<(FrameClock, Instant)>>) -> R,
+    ) -> R {
+        SESSION.with(|s| f(&s.automation_frame_pacer))
+    }
+    fn with_active_render_surface_size<R>(f: impl FnOnce(&RefCell<Option<(u32, u32)>>) -> R) -> R {
+        SESSION.with(|s| f(&s.active_render_surface_size))
+    }
+    fn with_active_render_surface<R>(
+        f: impl FnOnce(&RefCell<Option<ActivitySurfaceState>>) -> R,
+    ) -> R {
+        SESSION.with(|s| f(&s.active_render_surface))
+    }
+    fn with_active_render_identity<R>(
+        f: impl FnOnce(&RefCell<Option<(String, String)>>) -> R,
+    ) -> R {
+        SESSION.with(|s| f(&s.active_render_identity))
+    }
+    fn with_active_render_scroll_y<R>(f: impl FnOnce(&RefCell<i32>) -> R) -> R {
+        SESSION.with(|s| f(&s.active_render_scroll_y))
+    }
+    fn with_active_dialog_item_scroll_offset<R>(f: impl FnOnce(&RefCell<usize>) -> R) -> R {
+        SESSION.with(|s| f(&s.active_dialog_item_scroll_offset))
+    }
+    fn with_pending_render_scroll_y<R>(f: impl FnOnce(&RefCell<Option<i32>>) -> R) -> R {
+        SESSION.with(|s| f(&s.pending_render_scroll_y))
+    }
+    fn with_last_click_result<R>(f: impl FnOnce(&RefCell<Option<NativeClickResult>>) -> R) -> R {
+        SESSION.with(|s| f(&s.last_click_result))
+    }
+    fn with_pending_idle_surface_refreshes<R>(f: impl FnOnce(&Cell<usize>) -> R) -> R {
+        SESSION.with(|s| f(&s.pending_idle_surface_refreshes))
+    }
+    fn with_screenshot_dir<R>(
+        f: impl FnOnce(&RefCell<Option<crate::external_storage::ScreenshotDirectory>>) -> R,
+    ) -> R {
+        SESSION.with(|s| f(&s.screenshot_dir))
+    }
+    fn with_metrics_present_pixels<R>(f: impl FnOnce(&RefCell<Vec<u32>>) -> R) -> R {
+        SESSION.with(|s| f(&s.metrics_present_pixels))
+    }
+}
+
+#[allow(dead_code)]
+pub(in crate::host_window) fn active_render_surface() -> Option<ActivitySurfaceState> {
+    SESSION.with(|s| s.active_render_surface.borrow().clone())
+}
+
+#[allow(dead_code)]
+pub(in crate::host_window) fn active_render_surface_size() -> Option<(u32, u32)> {
+    SESSION.with(|s| *s.active_render_surface_size.borrow())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -160,7 +248,6 @@ impl InteractivePointerMotionState {
 
 pub(in crate::host_window) trait SessionSurfaceHost {
     fn request_redraw(&self);
-    fn refresh_native_text(&self, handler: &ActivityClickHandler) -> Result<Vec<NativeTextUpdate>>;
 }
 
 pub(in crate::host_window) trait SessionLoopHost:
@@ -175,7 +262,7 @@ pub(in crate::host_window) struct ActiveClickHandlerGuard;
 
 impl ActiveClickHandlerGuard {
     pub(in crate::host_window) fn install(click_handler: Option<ActivityClickHandler>) -> Self {
-        ACTIVE_CLICK_HANDLER.with(|handler| {
+        SessionState::with_active_click_handler(|handler| {
             *handler.borrow_mut() = click_handler;
         });
 
@@ -185,7 +272,7 @@ impl ActiveClickHandlerGuard {
 
 impl Drop for ActiveClickHandlerGuard {
     fn drop(&mut self) {
-        ACTIVE_CLICK_HANDLER.with(|handler| {
+        SessionState::with_active_click_handler(|handler| {
             *handler.borrow_mut() = None;
         });
     }
@@ -195,14 +282,14 @@ pub(in crate::host_window) struct ActiveRenderSurfaceGuard;
 
 impl ActiveRenderSurfaceGuard {
     pub(in crate::host_window) fn install(initial_scroll_y: i32) -> Self {
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = None;
         });
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = 0;
         });
         reset_active_dialog_item_scroll();
-        PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_pending_render_scroll_y(|scroll_y| {
             let initial_scroll_y = initial_scroll_y.max(0);
             *scroll_y.borrow_mut() = (initial_scroll_y > 0).then_some(initial_scroll_y);
         });
@@ -213,14 +300,14 @@ impl ActiveRenderSurfaceGuard {
 
 impl Drop for ActiveRenderSurfaceGuard {
     fn drop(&mut self) {
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = None;
         });
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = 0;
         });
         reset_active_dialog_item_scroll();
-        PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_pending_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = None;
         });
     }
@@ -229,7 +316,7 @@ impl Drop for ActiveRenderSurfaceGuard {
 pub(in crate::host_window) fn set_screenshot_dir(
     dir: Option<crate::external_storage::ScreenshotDirectory>,
 ) {
-    SCREENSHOT_DIR.with(|screenshot_dir| *screenshot_dir.borrow_mut() = dir);
+    SessionState::with_screenshot_dir(|screenshot_dir| *screenshot_dir.borrow_mut() = dir);
 }
 
 pub(in crate::host_window) fn window_message(request: &ActivityWindowRequest) -> String {
@@ -257,10 +344,10 @@ pub(in crate::host_window) fn install_render_surface_state(
         resource_id_names: request.resource_id_names.clone(),
     };
 
-    ACTIVE_RENDER_SURFACE_SIZE.with(|size| {
+    SessionState::with_active_render_surface_size(|size| {
         *size.borrow_mut() = Some((request.width, request.height));
     });
-    ACTIVE_RENDER_IDENTITY.with(|identity| {
+    SessionState::with_active_render_identity(|identity| {
         *identity.borrow_mut() =
             Some((request.package_name.clone(), request.activity_name.clone()));
     });
@@ -272,7 +359,7 @@ pub(in crate::host_window) fn install_render_surface_state(
         request.height,
         &surface,
     );
-    ACTIVE_RENDER_SURFACE.with(|active_surface| {
+    SessionState::with_active_render_surface(|active_surface| {
         *active_surface.borrow_mut() = Some(surface);
     });
     reset_active_dialog_item_scroll();
@@ -310,10 +397,14 @@ pub(in crate::host_window) fn dump_active_render_surface_if_requested() -> Resul
         return Ok(());
     }
 
-    let Some((width, height)) = ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow()) else {
+    let Some((width, height)) =
+        SessionState::with_active_render_surface_size(|size| *size.borrow())
+    else {
         return Ok(());
     };
-    let Some(surface) = ACTIVE_RENDER_SURFACE.with(|surface| surface.borrow().clone()) else {
+    let Some(surface) =
+        SessionState::with_active_render_surface(|surface| surface.borrow().clone())
+    else {
         return Ok(());
     };
     let surface = scrolled_render_surface(&surface, width, height);
@@ -345,18 +436,16 @@ pub(in crate::host_window) fn render_active_surface_for_metrics() {
     }
 }
 
-thread_local! {
-    static METRICS_PRESENT_PIXELS: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
-}
-
 fn render_active_surface_image_for_metrics() -> Result<()> {
-    let Some((width, height)) = ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow()) else {
+    let Some((width, height)) =
+        SessionState::with_active_render_surface_size(|size| *size.borrow())
+    else {
         return Ok(());
     };
     let (pixel_w, pixel_h) = skia_renderer::scaled_surface_size(width, height, 1.0);
     let pixel_len = (pixel_w as usize) * (pixel_h as usize);
     with_scrolled_active_render_surface(width, height, |surface| {
-        METRICS_PRESENT_PIXELS.with(|pixels| {
+        SessionState::with_metrics_present_pixels(|pixels| {
             let mut pixels = pixels.borrow_mut();
             if pixels.len() != pixel_len {
                 pixels.resize(pixel_len, 0);
@@ -401,9 +490,9 @@ fn dump_ui_if_requested(width: u32, height: u32, surface: &ActivitySurfaceState)
     let Some(path) = env::var_os("WINEDROID_UI_DUMP") else {
         return Ok(());
     };
-    let (package, _activity) = ACTIVE_RENDER_IDENTITY
-        .with(|identity| identity.borrow().clone())
-        .unwrap_or_else(|| ("unknown".to_owned(), "unknown".to_owned()));
+    let (package, _activity) =
+        SessionState::with_active_render_identity(|identity| identity.borrow().clone())
+            .unwrap_or_else(|| ("unknown".to_owned(), "unknown".to_owned()));
     let dump = crate::host_window::activity_surface_ui_dump(width, height, &package, surface);
     let path = PathBuf::from(path);
     fs::write(&path, &dump).map_err(|error| {
@@ -441,12 +530,12 @@ pub(in crate::host_window) fn with_scrolled_active_render_surface<R>(
     surface_height: u32,
     f: impl FnOnce(&ActivitySurfaceState) -> R,
 ) -> Option<R> {
-    ACTIVE_RENDER_SURFACE.with(|active| {
+    SessionState::with_active_render_surface(|active| {
         let borrow = active.borrow();
         let surface = borrow.as_ref()?;
-        let scroll_y = ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| *scroll_y.borrow());
+        let scroll_y = SessionState::with_active_render_scroll_y(|scroll_y| *scroll_y.borrow());
         let dialog_item_scroll_offset =
-            ACTIVE_DIALOG_ITEM_SCROLL_OFFSET.with(|offset| *offset.borrow());
+            SessionState::with_active_dialog_item_scroll_offset(|offset| *offset.borrow());
         if scroll_y == 0 && (surface.dialogs.is_empty() || dialog_item_scroll_offset == 0) {
             return Some(f(surface));
         }
@@ -460,11 +549,11 @@ pub(in crate::host_window) fn scrolled_render_surface(
     surface_width: u32,
     surface_height: u32,
 ) -> ActivitySurfaceState {
-    let scroll_y = ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| *scroll_y.borrow());
+    let scroll_y = SessionState::with_active_render_scroll_y(|scroll_y| *scroll_y.borrow());
     let max_scroll_y = max_render_scroll_y(surface, surface_height);
     let scroll_y = scroll_y.clamp(0, max_scroll_y);
     let dialog_item_scroll_offset =
-        ACTIVE_DIALOG_ITEM_SCROLL_OFFSET.with(|offset| *offset.borrow());
+        SessionState::with_active_dialog_item_scroll_offset(|offset| *offset.borrow());
     let mut scrolled = surface.clone();
 
     for element in &mut scrolled.text_elements {
@@ -472,7 +561,7 @@ pub(in crate::host_window) fn scrolled_render_surface(
             continue;
         }
 
-        element.y = element.y.saturating_add(scroll_y);
+        element.y = element.y.saturating_sub(scroll_y);
     }
 
     if let Some(dialog) = scrolled.dialogs.last_mut() {
@@ -487,20 +576,20 @@ pub(in crate::host_window) fn adjust_active_render_scroll(
     delta_y: i32,
     surface_height: u32,
 ) -> RenderScrollResult {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let Some(surface) = surface.as_ref() else {
             return RenderScrollResult::NotConsumed;
         };
         let max_scroll_y = max_render_scroll_y(surface, surface_height);
         if max_scroll_y == 0 {
-            ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+            SessionState::with_active_render_scroll_y(|scroll_y| {
                 *scroll_y.borrow_mut() = 0;
             });
             return RenderScrollResult::NotConsumed;
         }
 
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             let mut current = scroll_y.borrow_mut();
             let next = current.saturating_add(delta_y).clamp(0, max_scroll_y);
             if next == *current {
@@ -530,7 +619,7 @@ pub(in crate::host_window) fn adjust_active_dialog_item_scroll(
         return RenderScrollResult::NotConsumed;
     }
 
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let Some(surface) = surface.as_ref() else {
             return RenderScrollResult::NotConsumed;
@@ -550,13 +639,13 @@ pub(in crate::host_window) fn adjust_active_dialog_item_scroll(
 
         let max_offset = max_dialog_item_scroll_offset(surface_width, surface_height, dialog);
         if max_offset == 0 {
-            ACTIVE_DIALOG_ITEM_SCROLL_OFFSET.with(|offset| {
+            SessionState::with_active_dialog_item_scroll_offset(|offset| {
                 *offset.borrow_mut() = 0;
             });
             return RenderScrollResult::ConsumedUnchanged;
         }
 
-        ACTIVE_DIALOG_ITEM_SCROLL_OFFSET.with(|offset| {
+        SessionState::with_active_dialog_item_scroll_offset(|offset| {
             let mut current = offset.borrow_mut();
             let next = next_dialog_item_scroll_offset(*current, delta_y, max_offset);
             if next == *current {
@@ -618,13 +707,13 @@ fn max_dialog_item_scroll_offset(
 }
 
 pub(in crate::host_window) fn reset_active_dialog_item_scroll() {
-    ACTIVE_DIALOG_ITEM_SCROLL_OFFSET.with(|offset| {
+    SessionState::with_active_dialog_item_scroll_offset(|offset| {
         *offset.borrow_mut() = 0;
     });
 }
 
 fn reconcile_active_dialog_item_scroll(surface_width: u32, surface_height: u32) {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let Some(surface) = surface.as_ref() else {
             reset_active_dialog_item_scroll();
@@ -636,7 +725,7 @@ fn reconcile_active_dialog_item_scroll(surface_width: u32, surface_height: u32) 
         };
 
         let max_offset = max_dialog_item_scroll_offset(surface_width, surface_height, dialog);
-        ACTIVE_DIALOG_ITEM_SCROLL_OFFSET.with(|offset| {
+        SessionState::with_active_dialog_item_scroll_offset(|offset| {
             let mut offset = offset.borrow_mut();
             *offset = (*offset).min(max_offset);
         });
@@ -644,35 +733,35 @@ fn reconcile_active_dialog_item_scroll(surface_width: u32, surface_height: u32) 
 }
 
 fn reconcile_active_render_scroll(surface_height: u32) {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let Some(surface) = surface.as_ref() else {
             return;
         };
         let max_scroll_y = max_render_scroll_y(surface, surface_height);
 
-        let pending_scroll_y = PENDING_RENDER_SCROLL_Y.with(|scroll_y| *scroll_y.borrow());
+        let pending_scroll_y =
+            SessionState::with_pending_render_scroll_y(|scroll_y| *scroll_y.borrow());
         if let Some(pending_scroll_y) = pending_scroll_y {
             if max_scroll_y > 0 {
-                ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+                SessionState::with_active_render_scroll_y(|scroll_y| {
                     *scroll_y.borrow_mut() = pending_scroll_y.clamp(0, max_scroll_y);
                 });
-                PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+                SessionState::with_pending_render_scroll_y(|scroll_y| {
                     *scroll_y.borrow_mut() = None;
                 });
                 return;
             }
         }
 
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             let mut scroll_y = scroll_y.borrow_mut();
             *scroll_y = (*scroll_y).clamp(0, max_scroll_y);
         });
     });
 }
 
-fn max_render_scroll_y(surface: &ActivitySurfaceState, surface_height: u32) -> i32 {
-    let surface_height = i32::try_from(surface_height).unwrap_or(i32::MAX);
+fn max_render_scroll_y(surface: &ActivitySurfaceState, _surface_height: u32) -> i32 {
     let mut max_scroll_y = 0;
 
     for element in &surface.text_elements {
@@ -682,8 +771,10 @@ fn max_render_scroll_y(surface: &ActivitySurfaceState, surface_height: u32) -> i
         let Some(clip) = element.clip else {
             continue;
         };
-        let content_bottom = surface_height.saturating_sub(element.y);
-        let clip_bottom = surface_height.saturating_sub(i32::try_from(clip.y).unwrap_or(i32::MAX));
+        let content_bottom = element
+            .y
+            .saturating_add(i32::try_from(element.height).unwrap_or(i32::MAX));
+        let clip_bottom = i32::try_from(clip.y.saturating_add(clip.height)).unwrap_or(i32::MAX);
         max_scroll_y = max_scroll_y.max(content_bottom.saturating_sub(clip_bottom));
     }
 
@@ -698,7 +789,7 @@ fn is_scrollable_render_element(element: &ActivityTextElement) -> bool {
 }
 
 pub(in crate::host_window) fn session_click_surface_size() -> Option<(u32, u32)> {
-    ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow())
+    SessionState::with_active_render_surface_size(|size| *size.borrow())
 }
 
 pub(in crate::host_window) fn rendered_click_target_at(
@@ -716,9 +807,7 @@ pub(in crate::host_window) fn rendered_click_target_at(
         return None;
     }
 
-    let hit_y = surface_height.saturating_sub(y);
-
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let surface = surface.as_ref()?;
         let surface = scrolled_render_surface(surface, surface_width, surface_height);
@@ -734,7 +823,7 @@ pub(in crate::host_window) fn rendered_click_target_at(
             if let Some(frame) = frames
                 .iter()
                 .rev()
-                .find(|frame| frame.button.enabled && frame.frame.contains_host_point(x, hit_y))
+                .find(|frame| frame.button.enabled && frame.frame.contains_host_point(x, y))
             {
                 return Some(RenderedClickTarget::DialogButton {
                     dialog_index: frame.dialog_index,
@@ -750,8 +839,8 @@ pub(in crate::host_window) fn rendered_click_target_at(
             );
             if let Some(frame) = frames.iter().rev().find(|frame| {
                 frame.item.enabled
-                    && content.contains_host_point(x, hit_y)
-                    && frame.frame.contains_host_point(x, hit_y)
+                    && content.contains_host_point(x, y)
+                    && frame.frame.contains_host_point(x, y)
             }) {
                 return Some(RenderedClickTarget::DialogItem {
                     dialog_index: frame.dialog_index,
@@ -772,7 +861,7 @@ pub(in crate::host_window) fn rendered_click_target_at(
             if let Some(frame) = frames
                 .iter()
                 .rev()
-                .find(|frame| frame.item.enabled && frame.frame.contains_host_point(x, hit_y))
+                .find(|frame| frame.item.enabled && frame.frame.contains_host_point(x, y))
             {
                 return Some(RenderedClickTarget::View(frame.item.item_id));
             }
@@ -787,27 +876,25 @@ pub(in crate::host_window) fn rendered_click_target_at(
         }
 
         if let Some(action_bar) = &surface.action_bar {
-            let bar_top = surface_height.saturating_sub(crate::host_window::ACTION_BAR_HEIGHT);
-            if hit_y >= bar_top {
-                if (action_bar.navigation_icon.is_some() || action_bar.navigation_is_up) && x < 56 {
+            if y < crate::ui::ACTION_BAR_HEIGHT {
+                let layout = crate::ui::activity_action_bar_layout(surface_width, action_bar);
+                if layout
+                    .home_rect
+                    .is_some_and(|rect| x >= rect.x && x < rect.x.saturating_add(rect.width))
+                {
+                    return Some(RenderedClickTarget::View(crate::ui::ANDROID_R_ID_HOME));
+                }
+                if layout
+                    .overflow_rect
+                    .is_some_and(|rect| x >= rect.x && x < rect.x.saturating_add(rect.width))
+                {
                     return Some(RenderedClickTarget::View(
-                        crate::host_window::ANDROID_R_ID_HOME,
+                        crate::ui::ACTION_BAR_OVERFLOW_TOGGLE_ID,
                     ));
                 }
-                let slot = 48_u32;
-                let mut right = surface_width;
-                if action_bar.items.iter().any(|item| item.overflow) {
-                    right = right.saturating_sub(slot);
-                    if x >= right && x < right + slot {
-                        return Some(RenderedClickTarget::View(
-                            crate::host_window::ACTION_BAR_OVERFLOW_TOGGLE_ID,
-                        ));
-                    }
-                }
-                for item in action_bar.items.iter().filter(|item| item.image.is_some()) {
-                    right = right.saturating_sub(slot);
-                    if x >= right && x < right + slot {
-                        return Some(RenderedClickTarget::View(item.item_id));
+                for slot in &layout.action_items {
+                    if x >= slot.rect.x && x < slot.rect.x.saturating_add(slot.rect.width) {
+                        return Some(RenderedClickTarget::View(slot.item_id));
                     }
                 }
                 return None;
@@ -821,7 +908,7 @@ pub(in crate::host_window) fn rendered_click_target_at(
             .find(|element| {
                 element.kind == ActivityTextKind::ListItem
                     && element.preference_key.is_some()
-                    && element.contains_host_point(x, hit_y)
+                    && element.contains_host_point(x, y)
             })
             .and_then(|element| element.preference_key.clone())
             .map(RenderedClickTarget::Preference)
@@ -832,7 +919,7 @@ pub(in crate::host_window) fn rendered_click_target_at(
                     .rev()
                     .find(|element| {
                         text_element_view_click_target(element).is_some()
-                            && element.contains_host_point(x, hit_y)
+                            && element.contains_host_point(x, y)
                     })
                     .and_then(|element| {
                         let view_id = text_element_view_click_target(element)?;
@@ -854,7 +941,7 @@ pub(in crate::host_window) fn rendered_click_target_at(
                     .rev()
                     .find(|element| {
                         element.kind == ActivityTextKind::RuntimeViewRoot
-                            && element.contains_host_point(x, hit_y)
+                            && element.contains_host_point(x, y)
                     })
                     .map(|_| RenderedClickTarget::Point { x, y })
             })
@@ -912,7 +999,7 @@ fn rendered_touch_target_contains_point(
         .contains_with_slop(point, touch_slop);
     }
 
-    let bounds = ACTIVE_RENDER_SURFACE.with(|active_surface| {
+    let bounds = SessionState::with_active_render_surface(|active_surface| {
         let active_surface = active_surface.borrow();
         let surface = active_surface.as_ref()?;
         let surface = scrolled_render_surface(surface, surface_width, surface_height);
@@ -1032,64 +1119,44 @@ fn action_bar_view_bounds(
     surface_width: u32,
 ) -> Option<RenderedPointerBounds> {
     let action_bar = surface.action_bar.as_ref()?;
-    if view_id == crate::host_window::ANDROID_R_ID_HOME
-        && (action_bar.navigation_icon.is_some() || action_bar.navigation_is_up)
-    {
-        return Some(RenderedPointerBounds {
-            left: 0.0,
-            top: 0.0,
-            right: 56.0,
-            bottom: f64::from(crate::host_window::ACTION_BAR_HEIGHT),
-        });
+    let layout = crate::ui::activity_action_bar_layout(surface_width, action_bar);
+    let to_bounds = |rect: crate::ui::ActivityRect| RenderedPointerBounds {
+        left: f64::from(rect.x),
+        top: f64::from(rect.y),
+        right: f64::from(rect.x.saturating_add(rect.width)),
+        bottom: f64::from(rect.y.saturating_add(rect.height)),
+    };
+    if view_id == crate::ui::ANDROID_R_ID_HOME {
+        return layout.home_rect.map(to_bounds);
     }
-
-    let slot = 48_u32;
-    let mut right = surface_width;
-    if action_bar.items.iter().any(|item| item.overflow) {
-        right = right.saturating_sub(slot);
-        if view_id == crate::host_window::ACTION_BAR_OVERFLOW_TOGGLE_ID {
-            return Some(RenderedPointerBounds {
-                left: f64::from(right),
-                top: 0.0,
-                right: f64::from(right.saturating_add(slot)),
-                bottom: f64::from(crate::host_window::ACTION_BAR_HEIGHT),
-            });
-        }
+    if view_id == crate::ui::ACTION_BAR_OVERFLOW_TOGGLE_ID {
+        return layout.overflow_rect.map(to_bounds);
     }
-    for item in action_bar.items.iter().filter(|item| item.image.is_some()) {
-        right = right.saturating_sub(slot);
-        if item.item_id == view_id {
-            return Some(RenderedPointerBounds {
-                left: f64::from(right),
-                top: 0.0,
-                right: f64::from(right.saturating_add(slot)),
-                bottom: f64::from(crate::host_window::ACTION_BAR_HEIGHT),
-            });
-        }
-    }
-    None
+    layout
+        .action_items
+        .iter()
+        .find(|slot| slot.item_id == view_id)
+        .map(|slot| to_bounds(slot.rect))
 }
 
 fn activity_rect_pointer_bounds(
     rect: crate::host_window::ActivityRect,
-    surface_height: u32,
+    _surface_height: u32,
 ) -> RenderedPointerBounds {
     RenderedPointerBounds {
         left: f64::from(rect.x),
-        top: f64::from(surface_height.saturating_sub(rect.y.saturating_add(rect.height))),
+        top: f64::from(rect.y),
         right: f64::from(rect.x.saturating_add(rect.width)),
-        bottom: f64::from(surface_height.saturating_sub(rect.y)),
+        bottom: f64::from(rect.y.saturating_add(rect.height)),
     }
 }
 
 fn text_element_pointer_bounds(
     element: &ActivityTextElement,
-    surface_height: u32,
+    _surface_height: u32,
 ) -> RenderedPointerBounds {
-    let top = i64::from(surface_height)
-        .saturating_sub(i64::from(element.y))
-        .saturating_sub(i64::from(element.height));
-    let bottom = i64::from(surface_height).saturating_sub(i64::from(element.y));
+    let top = i64::from(element.y);
+    let bottom = top.saturating_add(i64::from(element.height));
     RenderedPointerBounds {
         left: f64::from(element.x),
         top: top as f64,
@@ -1107,7 +1174,7 @@ pub(in crate::host_window) fn interactive_pointer_release_action(
     surface_width: u32,
     surface_height: u32,
 ) -> InteractivePointerReleaseAction {
-    ACTIVE_RENDER_SURFACE.with(|active_surface| {
+    SessionState::with_active_render_surface(|active_surface| {
         let active_surface = active_surface.borrow();
         let Some(surface) = active_surface.as_ref() else {
             return InteractivePointerReleaseAction::Ignore;
@@ -1233,7 +1300,7 @@ fn render_hit_point(
     if x >= surface_width || y >= surface_height {
         return None;
     }
-    Some((x, surface_height.saturating_sub(y)))
+    Some((x, y))
 }
 
 pub(in crate::host_window) fn click_rendered_view(
@@ -1270,8 +1337,8 @@ pub(in crate::host_window) fn click_rendered_target(
     target: RenderedClickTarget,
     label: &str,
 ) {
-    let result = ACTIVE_CLICK_HANDLER.with(|handler| {
-        let Some(handler) = *handler.borrow() else {
+    let result = SessionState::with_active_click_handler(|handler| {
+        let Some(handler) = handler.borrow().clone() else {
             return Err(WinedroidError::new(
                 "renderer click has no active Activity click handler",
             ));
@@ -1297,7 +1364,7 @@ pub(in crate::host_window) fn click_rendered_target(
         let post_input_refresh = post_input_refresh_for_target(&target);
         let mut refresh = NativeRefreshResult::default();
         if handled != 0 {
-            refresh = refresh_after_click(host, handler, post_input_refresh)?;
+            refresh = refresh_after_click(host, &handler, post_input_refresh)?;
         }
 
         Ok((handled, post_input_refresh, refresh))
@@ -1306,7 +1373,7 @@ pub(in crate::host_window) fn click_rendered_target(
     match result {
         Ok((handled, post_input_refresh, refresh)) => {
             request_redraw_after_post_input(host, post_input_refresh);
-            LAST_CLICK_RESULT.with(|result| {
+            SessionState::with_last_click_result(|result| {
                 *result.borrow_mut() = Some(NativeClickResult::Handled(handled != 0));
             });
             if crate::trace::enabled("click") {
@@ -1326,7 +1393,7 @@ pub(in crate::host_window) fn click_rendered_target(
             }
         }
         Err(error) => {
-            LAST_CLICK_RESULT.with(|result| {
+            SessionState::with_last_click_result(|result| {
                 *result.borrow_mut() = Some(NativeClickResult::Error(error.to_string()));
             });
             eprintln!("{label} failed");
@@ -1341,13 +1408,12 @@ pub(in crate::host_window) fn session_key_input(
     characters: &str,
     key: InputKey,
 ) -> Result<()> {
-    let handler = ACTIVE_CLICK_HANDLER
-        .with(|handler| *handler.borrow())
+    let handler = SessionState::with_active_click_handler(|handler| handler.borrow().clone())
         .ok_or_else(|| WinedroidError::new("key event has no active Activity click handler"))?;
 
     let handled = handler.key_input(characters, key)?;
     if handled != 0 {
-        refresh_after_click(host, handler, PostInputRefresh::DeferToScheduledFrame)?;
+        refresh_after_click(host, &handler, PostInputRefresh::DeferToScheduledFrame)?;
     }
 
     Ok(())
@@ -1387,13 +1453,16 @@ fn session_touch_hold(host: &dyn SessionSurfaceHost, x: u32, y: u32, hold_ms: u6
     let target = rendered_click_target_at((x as f64, y as f64), width, height);
     match target {
         Some(RenderedClickTarget::Point { x, y }) => {
-            let handler = ACTIVE_CLICK_HANDLER.with(|handler| *handler.borrow()).ok_or_else(
-                || WinedroidError::new("tap hold has no active Activity click handler"),
-            )?;
+            let handler =
+                SessionState::with_active_click_handler(|handler| handler.borrow().clone())
+                    .ok_or_else(|| {
+                        WinedroidError::new("tap hold has no active Activity click handler")
+                    })?;
             let handled = handler.touch_hold(x, y, hold_ms)?;
             let mut refresh = NativeRefreshResult::default();
             if handled != 0 {
-                refresh = refresh_after_click(host, handler, PostInputRefresh::DeferToScheduledFrame)?;
+                refresh =
+                    refresh_after_click(host, &handler, PostInputRefresh::DeferToScheduledFrame)?;
             }
             if crate::trace::enabled("click") {
                 println!("Host automation tap hold");
@@ -1420,14 +1489,13 @@ pub(in crate::host_window) fn session_touch_swipe(
     duration_ms: u64,
     steps: Option<u32>,
 ) -> Result<()> {
-    let handler = ACTIVE_CLICK_HANDLER
-        .with(|handler| *handler.borrow())
+    let handler = SessionState::with_active_click_handler(|handler| handler.borrow().clone())
         .ok_or_else(|| WinedroidError::new("swipe has no active Activity click handler"))?;
 
     let handled = handler.touch_swipe(start, end, duration_ms, steps)?;
     let mut refresh = NativeRefreshResult::default();
     if handled != 0 {
-        refresh = refresh_after_click(host, handler, PostInputRefresh::DeferToScheduledFrame)?;
+        refresh = refresh_after_click(host, &handler, PostInputRefresh::DeferToScheduledFrame)?;
     }
     if crate::trace::enabled("click") {
         println!("Host automation swipe");
@@ -1506,16 +1574,12 @@ pub(in crate::host_window) fn print_click_target_error(target: RenderedClickTarg
 }
 
 pub(in crate::host_window) fn refresh_after_click(
-    host: &dyn SessionSurfaceHost,
-    handler: ActivityClickHandler,
+    _host: &dyn SessionSurfaceHost,
+    handler: &ActivityClickHandler,
     post_input_refresh: PostInputRefresh,
 ) -> Result<NativeRefreshResult> {
     // cite: frameworks-base ViewRootImpl.java#scheduleTraversals, doTraversal
-    let mut refresh = NativeRefreshResult {
-        text_updates: host.refresh_native_text(&handler)?,
-        surface_changed: false,
-        structure_changed: false,
-    };
+    let mut refresh = NativeRefreshResult::default();
     if post_input_refresh == PostInputRefresh::ReadCommittedSurface {
         let committed_refresh = apply_refreshed_surface(handler.read_surface()?)?;
         refresh.text_updates.extend(committed_refresh.text_updates);
@@ -1553,14 +1617,14 @@ pub(in crate::host_window) fn apply_refreshed_surface(
 ) -> Result<NativeRefreshResult> {
     let mut refresh = NativeRefreshResult::default();
     let Some((surface_width, surface_height)) =
-        ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow())
+        SessionState::with_active_render_surface_size(|size| *size.borrow())
     else {
         return Err(WinedroidError::new(
             "refreshed Activity surface has no installed display size",
         ));
     };
 
-    ACTIVE_RENDER_SURFACE.with(|surface| -> Result<()> {
+    SessionState::with_active_render_surface(|surface| -> Result<()> {
         let mut surface = surface.borrow_mut();
         let Some(current_surface) = surface.as_ref() else {
             reset_active_dialog_item_scroll();
@@ -1625,13 +1689,13 @@ pub(in crate::host_window) fn schedule_post_input_idle_surface_refreshes(
         PostInputRefresh::ReadCommittedSurface => POST_CLICK_IDLE_REFRESH_LIMIT,
         PostInputRefresh::DeferToScheduledFrame => DEFERRED_INPUT_FRAME_DRIVE_LIMIT,
     };
-    PENDING_IDLE_SURFACE_REFRESHES.with(|refreshes| {
+    SessionState::with_pending_idle_surface_refreshes(|refreshes| {
         refreshes.set(refresh_count);
     });
 }
 
 pub(in crate::host_window) fn take_pending_idle_surface_refresh() -> bool {
-    PENDING_IDLE_SURFACE_REFRESHES.with(|refreshes| {
+    SessionState::with_pending_idle_surface_refreshes(|refreshes| {
         let remaining = refreshes.get();
         if remaining == 0 {
             return false;
@@ -1643,7 +1707,7 @@ pub(in crate::host_window) fn take_pending_idle_surface_refresh() -> bool {
 }
 
 pub(in crate::host_window) fn pending_idle_surface_refreshes() -> usize {
-    PENDING_IDLE_SURFACE_REFRESHES.with(|refreshes| refreshes.get())
+    SessionState::with_pending_idle_surface_refreshes(|refreshes| refreshes.get())
 }
 
 pub(in crate::host_window) fn refresh_idle_render_surface() -> bool {
@@ -1696,7 +1760,7 @@ pub(in crate::host_window) fn print_refresh_result(refresh: &NativeRefreshResult
 }
 
 pub(in crate::host_window) fn display_active_overlays() -> Option<String> {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let surface = surface.as_ref()?;
         if surface.overlays.is_empty() {
@@ -1719,7 +1783,7 @@ pub(in crate::host_window) fn display_active_overlays() -> Option<String> {
 }
 
 pub(in crate::host_window) fn display_active_dialogs() -> Option<String> {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let surface = surface.as_ref()?;
         let dialogs = surface
@@ -1756,7 +1820,7 @@ pub(in crate::host_window) fn display_active_dialogs() -> Option<String> {
 }
 
 pub(in crate::host_window) fn display_active_cursors() -> Option<String> {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
+    SessionState::with_active_render_surface(|surface| {
         let surface = surface.borrow();
         let surface = surface.as_ref()?;
         let cursors = surface
@@ -1781,14 +1845,15 @@ pub(in crate::host_window) fn display_active_cursors() -> Option<String> {
 }
 
 pub(in crate::host_window) fn apply_runtime_frame_interval(interval_nanos: i64) -> Result<()> {
-    let Some(handler) = ACTIVE_CLICK_HANDLER.with(|handler| *handler.borrow()) else {
+    let Some(handler) = SessionState::with_active_click_handler(|handler| handler.borrow().clone())
+    else {
         return Ok(());
     };
     handler.set_frame_interval(interval_nanos)
 }
 
 pub(in crate::host_window) fn initialize_automation_frame_pacer(interval_nanos: i64) {
-    AUTOMATION_FRAME_PACER.with(|pacer| {
+    SessionState::with_automation_frame_pacer(|pacer| {
         *pacer.borrow_mut() = Some((FrameClock::new(interval_nanos), Instant::now()));
     });
 }
@@ -1796,7 +1861,7 @@ pub(in crate::host_window) fn initialize_automation_frame_pacer(interval_nanos: 
 pub(in crate::host_window) fn drive_session_frame_paced(
     host: &dyn SessionSurfaceHost,
 ) -> Result<bool> {
-    let pace = AUTOMATION_FRAME_PACER.with(|pacer| {
+    let pace = SessionState::with_automation_frame_pacer(|pacer| {
         let mut pacer = pacer.borrow_mut();
         match pacer.as_mut() {
             Some((clock, started_at)) => clock.poll(started_at.elapsed().as_nanos() as i64),
@@ -1816,13 +1881,14 @@ pub(in crate::host_window) fn drive_session_frame(
     host: &dyn SessionSurfaceHost,
     skipped_intervals: i64,
 ) -> Result<bool> {
-    let Some(handler) = ACTIVE_CLICK_HANDLER.with(|handler| *handler.borrow()) else {
+    let Some(handler) = SessionState::with_active_click_handler(|handler| handler.borrow().clone())
+    else {
         return Ok(false);
     };
 
     let outcome = handler.drive_frame(skipped_intervals)?;
-    NEXT_WAKE_DELAY_MS.with(|cell| cell.set(outcome.next_wake_delay_millis));
-    MAIN_THREAD_IDLE.with(|cell| cell.set(outcome.main_thread_idle));
+    SessionState::with_next_wake_delay_ms(|cell| cell.set(outcome.next_wake_delay_millis));
+    SessionState::with_main_thread_idle(|cell| cell.set(outcome.main_thread_idle));
     if let Some(surface) = outcome.surface {
         let refresh = apply_refreshed_surface(surface)?;
         if refresh.surface_changed {
@@ -1840,7 +1906,7 @@ pub(in crate::host_window) fn idle_wake_seconds(base_wake_seconds: f64) -> f64 {
         return base_wake_seconds;
     }
 
-    match NEXT_WAKE_DELAY_MS.with(|cell| cell.get()) {
+    match SessionState::with_next_wake_delay_ms(|cell| cell.get()) {
         Some(0) => base_wake_seconds,
         Some(delay_ms) => {
             ((delay_ms as f64) / 1000.0).clamp(base_wake_seconds, MAX_IDLE_WAKE_SECONDS)
@@ -1896,7 +1962,7 @@ pub(in crate::host_window) fn autoclose_after() -> Result<Option<Duration>> {
 }
 
 pub(in crate::host_window) fn save_screenshot_png(png: &[u8]) -> Result<Option<PathBuf>> {
-    let Some(dir) = SCREENSHOT_DIR.with(|dir| dir.borrow().clone()) else {
+    let Some(dir) = SessionState::with_screenshot_dir(|dir| dir.borrow().clone()) else {
         return Ok(None);
     };
 
@@ -1924,87 +1990,94 @@ pub(in crate::host_window) fn automation_script_from_env() -> Result<
         Option<PathBuf>,
     )>,
 > {
-    let path = match env::var("WINEDROID_AUTOMATION_SCRIPT") {
-        Ok(value) => value,
-        Err(env::VarError::NotPresent) => return Ok(None),
-        Err(error) => {
-            return Err(WinedroidError::with_source(
-                "failed to read WINEDROID_AUTOMATION_SCRIPT",
-                error,
-            ));
-        }
-    };
-
-    let contents = fs::read_to_string(&path).map_err(|error| {
-        WinedroidError::with_source(format!("failed to read automation script `{path}`"), error)
-    })?;
-    let script = AutomationScript::parse(&contents)?;
-
-    let log_path = match env::var("WINEDROID_AUTOMATION_LOG") {
-        Ok(value) => Some(PathBuf::from(value)),
-        Err(env::VarError::NotPresent) => None,
-        Err(error) => {
-            return Err(WinedroidError::with_source(
-                "failed to read WINEDROID_AUTOMATION_LOG",
-                error,
-            ));
-        }
-    };
-
-    let opcode_log_path = match env::var("WINEDROID_AUTOMATION_OPCODE_LOG") {
-        Ok(value) => Some(PathBuf::from(value)),
-        Err(env::VarError::NotPresent) => None,
-        Err(error) => {
-            return Err(WinedroidError::with_source(
-                "failed to read WINEDROID_AUTOMATION_OPCODE_LOG",
-                error,
-            ));
-        }
-    };
-
-    let usage_log_path = match env::var("WINEDROID_AUTOMATION_USAGE_LOG") {
-        Ok(value) => Some(PathBuf::from(value)),
-        Err(env::VarError::NotPresent) => None,
-        Err(error) => {
-            return Err(WinedroidError::with_source(
-                "failed to read WINEDROID_AUTOMATION_USAGE_LOG",
-                error,
-            ));
-        }
-    };
-
-    let render_log_path = match env::var("WINEDROID_AUTOMATION_RENDER_LOG") {
-        Ok(value) => Some(PathBuf::from(value)),
-        Err(env::VarError::NotPresent) => None,
-        Err(error) => {
-            return Err(WinedroidError::with_source(
-                "failed to read WINEDROID_AUTOMATION_RENDER_LOG",
-                error,
-            ));
-        }
-    };
-
-    let method_log_path = match env::var("WINEDROID_AUTOMATION_METHOD_LOG") {
-        Ok(value) => Some(PathBuf::from(value)),
-        Err(env::VarError::NotPresent) => None,
-        Err(error) => {
-            return Err(WinedroidError::with_source(
-                "failed to read WINEDROID_AUTOMATION_METHOD_LOG",
-                error,
-            ));
-        }
-    };
-
-    Ok(Some((
-        script,
-        log_path,
-        opcode_log_path,
-        usage_log_path,
-        render_log_path,
-        method_log_path,
-    )))
+    runner_script_from_env()
 }
 
+struct SessionAutomationHost<'a>(&'a dyn SessionLoopHost);
+
+impl AutomationHost for SessionAutomationHost<'_> {
+    fn is_alive(&self) -> bool {
+        self.0.is_alive()
+    }
+    fn pump_events(&self, wake_seconds: f64) -> Result<()> {
+        self.0.pump_events(wake_seconds)
+    }
+    fn pump_once(&self, wake_seconds: f64) -> Result<()> {
+        pump_session_once(self.0, wake_seconds)
+    }
+    fn pump_until(&self, wake_seconds: f64, deadline: Instant) -> Result<()> {
+        pump_session_until(self.0, wake_seconds, deadline)
+    }
+    fn apply_frame_interval(&self, interval_nanos: i64) -> Result<()> {
+        apply_runtime_frame_interval(interval_nanos)
+    }
+    fn initialize_frame_pacer(&self, interval_nanos: i64) {
+        initialize_automation_frame_pacer(interval_nanos)
+    }
+    fn drive_frame_paced(&self) -> Result<bool> {
+        drive_session_frame_paced(self.0)
+    }
+    fn drive_frame_for_wait(&self) -> Result<()> {
+        // cite: frameworks-base ViewRootImpl.java#scheduleTraversals, doTraversal
+        if refresh_idle_render_surface() {
+            let _ = drive_session_frame(self.0, 0)?;
+            return Ok(());
+        }
+        let _ = drive_session_frame_paced(self.0)?;
+        Ok(())
+    }
+    fn is_idle(&self) -> bool {
+        SESSION.with(|s| s.main_thread_idle.get()) && pending_idle_surface_refreshes() == 0
+    }
+    fn active_surface(&self) -> Option<ActivitySurfaceState> {
+        SESSION.with(|s| s.active_render_surface.borrow().clone())
+    }
+    fn scrolled_active_surface(&self) -> Option<(u32, u32, ActivitySurfaceState)> {
+        let (width, height) = SESSION.with(|s| *s.active_render_surface_size.borrow())?;
+        let surface = SESSION.with(|s| s.active_render_surface.borrow().clone())?;
+        Some((
+            width,
+            height,
+            scrolled_render_surface(&surface, width, height),
+        ))
+    }
+    fn click_surface_size(&self) -> Option<(u32, u32)> {
+        session_click_surface_size()
+    }
+    fn tap_point(&self, x: u32, y: u32, hold_ms: u64) -> Result<()> {
+        if hold_ms > 0 {
+            session_touch_hold(self.0, x, y, hold_ms)
+        } else {
+            click_rendered_point(self.0, x, y, "Host automation tap")
+        }
+    }
+    fn swipe(
+        &self,
+        start: (u32, u32),
+        end: (u32, u32),
+        duration_ms: u64,
+        steps: Option<u32>,
+    ) -> Result<()> {
+        session_touch_swipe(self.0, start, end, duration_ms, steps)
+    }
+    fn scroll(&self, delta_y: i32, point: (f64, f64), width: u32, height: u32) -> bool {
+        scroll_active_surface(self.0, delta_y, point, width, height)
+    }
+    fn key_input(&self, characters: &str, key: InputKey) -> Result<()> {
+        session_key_input(self.0, characters, key)
+    }
+    fn screenshot(&self, path: &Path) -> Result<()> {
+        screenshot_active_surface(path)
+    }
+    fn dump_ui(&self, path: Option<&Path>) -> Result<()> {
+        dump_active_surface_ui(path)
+    }
+    fn dump_bounds(&self) {
+        dump_active_surface_bounds()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
 pub(in crate::host_window) fn run_automation_script(
     host: &dyn SessionLoopHost,
     script: AutomationScript,
@@ -2016,813 +2089,36 @@ pub(in crate::host_window) fn run_automation_script(
     render_log_path: Option<PathBuf>,
     method_log_path: Option<PathBuf>,
 ) -> Result<()> {
-    let started_at = Instant::now();
-    apply_runtime_frame_interval(interval_nanos)?;
-    initialize_automation_frame_pacer(interval_nanos);
-    crate::render_metrics::set_enabled(render_log_path.is_some());
-    crate::method_metrics::set_enabled(method_log_path.is_some());
-    let wake_seconds = (interval_nanos as f64 / NANOS_PER_SECOND_F64).min(MAX_EVENT_WAKE_SECONDS);
-
-    let _ = drive_session_frame_paced(host)?;
-
-    let mut log_lines = vec!["step,t_inject_ms,action,latency_ms,result".to_owned()];
-    let mut opcode_log_lines =
-        vec!["step,t_inject_ms,action,latency_ms,result,opcode_total,top_opcodes".to_owned()];
-    let mut usage_log_lines = vec![
-        "step,t_inject_ms,action,latency_ms,result,user_us,system_us,instructions,cycles"
-            .to_owned(),
-    ];
-    let mut render_log_lines = vec![
-        "step,t_inject_ms,action,latency_ms,result,frame_count,work_frame_count,dropped_frame_count,jank_frame_count,frame_total_us,frame_max_us,traversal_count,traversal_us,measure_layout_count,measure_layout_us,draw_count,draw_us,retained_replay_count,retained_replay_us,surface_read_count,surface_read_us,surface_present_count,surface_present_us,host_redraw_requests"
-            .to_owned(),
-    ];
-    let mut method_log_lines = vec![
-        "step,t_inject_ms,action,latency_ms,result,call_count,call_us,field_op_count,field_op_us,array_op_count,array_op_us,branch_count,branch_us,object_alloc_count,object_alloc_us,builtin_call_count,builtin_call_us,render_callback_count,render_callback_us"
-            .to_owned(),
-    ];
-    let mut step_finished_at = started_at;
-    let mut failure: Option<WinedroidError> = None;
-
-    for (index, step) in script.steps.iter().enumerate() {
-        let due = step_finished_at + Duration::from_millis(step.delay_ms);
-        pump_session_until(host, wake_seconds, due)?;
-        if !host.is_alive() {
-            break;
-        }
-
-        let t_inject_ms = started_at.elapsed().as_millis() as u64;
-        let action_text = describe_automation_action(&step.action);
-        if opcode_log_path.is_some() {
-            reset_opcode_step_histogram();
-        }
-        if render_log_path.is_some() {
-            crate::render_metrics::reset();
-        }
-        if method_log_path.is_some() {
-            crate::method_metrics::reset();
-        }
-        let usage_before = if usage_log_path.is_some() {
-            capture_automation_usage()
-        } else {
-            None
-        };
-        let outcome = execute_automation_step(host, wake_seconds, &step.action);
-        let usage_after = if usage_log_path.is_some() {
-            capture_automation_usage()
-        } else {
-            None
-        };
-        let opcode_snapshot = opcode_log_path
-            .as_ref()
-            .and_then(|_| drain_opcode_step_histogram(256));
-        let render_snapshot = render_log_path
-            .as_ref()
-            .map(|_| crate::render_metrics::drain());
-        let method_snapshot = method_log_path
-            .as_ref()
-            .map(|_| crate::method_metrics::drain());
-        let usage_delta = match (usage_before, usage_after) {
-            (Some(before), Some(after)) => Some(after.delta_since(before)),
-            _ => None,
-        };
-
-        let (latency_ms, result_text) = match &outcome {
-            Ok(latency_ms) => (*latency_ms, "ok".to_owned()),
-            Err(error) => (0, format!("error: {error}")),
-        };
-        if outcome.is_err() || crate::trace::enabled("automation") {
-            println!(
-                "[automation] step {} t={t_inject_ms}ms {action_text} latency={latency_ms}ms -> {result_text}",
-                index + 1
-            );
-        }
-        log_lines.push(format!(
-            "{},{t_inject_ms},{action_text},{latency_ms},{result_text}",
-            index + 1
-        ));
-        if opcode_log_path.is_some() {
-            let (opcode_total, top_opcodes) = match opcode_snapshot {
-                Some(snapshot) => (
-                    snapshot.total,
-                    format_opcode_step_entries(&snapshot.entries),
-                ),
-                None => (0, String::new()),
-            };
-            opcode_log_lines.push(format!(
-                "{},{t_inject_ms},{action_text},{latency_ms},{result_text},{opcode_total},{}",
-                index + 1,
-                csv_field(&top_opcodes)
-            ));
-        }
-        if usage_log_path.is_some() {
-            let (user_us, system_us, instructions, cycles) = match usage_delta {
-                Some(delta) => (
-                    Some(delta.user_us),
-                    Some(delta.system_us),
-                    delta.instructions,
-                    delta.cycles,
-                ),
-                None => (None, None, None, None),
-            };
-            usage_log_lines.push(format!(
-                "{},{t_inject_ms},{action_text},{latency_ms},{result_text},{},{},{},{}",
-                index + 1,
-                optional_u64_csv_field(user_us),
-                optional_u64_csv_field(system_us),
-                optional_u64_csv_field(instructions),
-                optional_u64_csv_field(cycles),
-            ));
-        }
-        if let Some(metrics) = render_snapshot {
-            render_log_lines.push(format!(
-                "{},{t_inject_ms},{action_text},{latency_ms},{result_text},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-                index + 1,
-                metrics.frame_count,
-                metrics.work_frame_count,
-                metrics.dropped_frame_count,
-                metrics.jank_frame_count,
-                metrics.frame_total_us,
-                metrics.frame_max_us,
-                metrics.traversal_count,
-                metrics.traversal_us,
-                metrics.measure_layout_count,
-                metrics.measure_layout_us,
-                metrics.draw_count,
-                metrics.draw_us,
-                metrics.retained_replay_count,
-                metrics.retained_replay_us,
-                metrics.surface_read_count,
-                metrics.surface_read_us,
-                metrics.surface_present_count,
-                metrics.surface_present_us,
-                metrics.host_redraw_requests,
-            ));
-        }
-        if let Some(metrics) = method_snapshot {
-            method_log_lines.push(format!(
-                "{},{t_inject_ms},{action_text},{latency_ms},{result_text},{},{},{},{},{},{},{},{},{},{},{},{},{},{}",
-                index + 1,
-                metrics.call_count,
-                metrics.call_us,
-                metrics.field_op_count,
-                metrics.field_op_us,
-                metrics.array_op_count,
-                metrics.array_op_us,
-                metrics.branch_count,
-                metrics.branch_us,
-                metrics.object_alloc_count,
-                metrics.object_alloc_us,
-                metrics.builtin_call_count,
-                metrics.builtin_call_us,
-                metrics.render_callback_count,
-                metrics.render_callback_us,
-            ));
-        }
-
-        step_finished_at = Instant::now();
-
-        if let Err(error) = outcome {
-            failure = Some(WinedroidError::new(format!(
-                "automation step {} ({action_text}) failed: {error}",
-                index + 1
-            )));
-            break;
-        }
-    }
-
-    if let Some(log_path) = &log_path {
-        let body = format!("{}\n", log_lines.join("\n"));
-        fs::write(log_path, body).map_err(|error| {
-            WinedroidError::with_source(
-                format!("failed to write automation log `{}`", log_path.display()),
-                error,
-            )
-        })?;
-    }
-
-    if let Some(opcode_log_path) = &opcode_log_path {
-        let body = format!("{}\n", opcode_log_lines.join("\n"));
-        fs::write(opcode_log_path, body).map_err(|error| {
-            WinedroidError::with_source(
-                format!(
-                    "failed to write automation opcode log `{}`",
-                    opcode_log_path.display()
-                ),
-                error,
-            )
-        })?;
-    }
-
-    if let Some(usage_log_path) = &usage_log_path {
-        let body = format!("{}\n", usage_log_lines.join("\n"));
-        fs::write(usage_log_path, body).map_err(|error| {
-            WinedroidError::with_source(
-                format!(
-                    "failed to write automation usage log `{}`",
-                    usage_log_path.display()
-                ),
-                error,
-            )
-        })?;
-    }
-
-    if let Some(render_log_path) = &render_log_path {
-        let body = format!("{}\n", render_log_lines.join("\n"));
-        fs::write(render_log_path, body).map_err(|error| {
-            WinedroidError::with_source(
-                format!(
-                    "failed to write automation render log `{}`",
-                    render_log_path.display()
-                ),
-                error,
-            )
-        })?;
-    }
-
-    if let Some(method_log_path) = &method_log_path {
-        let body = format!("{}\n", method_log_lines.join("\n"));
-        fs::write(method_log_path, body).map_err(|error| {
-            WinedroidError::with_source(
-                format!(
-                    "failed to write automation method log `{}`",
-                    method_log_path.display()
-                ),
-                error,
-            )
-        })?;
-    }
-
-    crate::render_metrics::set_enabled(false);
-    crate::method_metrics::set_enabled(false);
-
-    if let Some(error) = failure {
-        return Err(error);
-    }
-
-    while host.is_alive() && !should_autoclose(started_at, autoclose_after) {
-        pump_session_once(host, wake_seconds)?;
-    }
-    Ok(())
+    runner_run_script(
+        &SessionAutomationHost(host),
+        script,
+        autoclose_after,
+        interval_nanos,
+        log_path,
+        opcode_log_path,
+        usage_log_path,
+        render_log_path,
+        method_log_path,
+    )
 }
 
-#[derive(Clone, Copy)]
-struct AutomationUsageSnapshot {
-    user_us: u64,
-    system_us: u64,
-    instructions: Option<u64>,
-    cycles: Option<u64>,
-}
-
-#[derive(Clone, Copy)]
-struct AutomationUsageDelta {
-    user_us: u64,
-    system_us: u64,
-    instructions: Option<u64>,
-    cycles: Option<u64>,
-}
-
-impl AutomationUsageSnapshot {
-    fn delta_since(self, before: Self) -> AutomationUsageDelta {
-        AutomationUsageDelta {
-            user_us: self.user_us.saturating_sub(before.user_us),
-            system_us: self.system_us.saturating_sub(before.system_us),
-            instructions: optional_saturating_sub(self.instructions, before.instructions),
-            cycles: optional_saturating_sub(self.cycles, before.cycles),
-        }
-    }
-}
-
-fn optional_saturating_sub(after: Option<u64>, before: Option<u64>) -> Option<u64> {
-    match (after, before) {
-        (Some(after), Some(before)) => Some(after.saturating_sub(before)),
-        _ => None,
-    }
-}
-
-fn optional_u64_csv_field(value: Option<u64>) -> String {
-    value.map(|value| value.to_string()).unwrap_or_default()
-}
-
-fn capture_getrusage_usage() -> Option<AutomationUsageSnapshot> {
-    let mut usage = MaybeUninit::<libc::rusage>::zeroed();
-    let result = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
-    if result != 0 {
-        return None;
-    }
-    let usage = unsafe { usage.assume_init() };
-    Some(AutomationUsageSnapshot {
-        user_us: timeval_to_micros(usage.ru_utime),
-        system_us: timeval_to_micros(usage.ru_stime),
-        instructions: None,
-        cycles: None,
-    })
-}
-
-fn timeval_to_micros(value: libc::timeval) -> u64 {
-    let seconds = u64::try_from(value.tv_sec).unwrap_or(0);
-    let micros = u64::try_from(value.tv_usec).unwrap_or(0);
-    seconds.saturating_mul(1_000_000).saturating_add(micros)
-}
-
-#[cfg(not(target_os = "macos"))]
-fn capture_automation_usage() -> Option<AutomationUsageSnapshot> {
-    capture_getrusage_usage()
-}
-
-#[cfg(target_os = "macos")]
-const RUSAGE_INFO_V4: libc::c_int = 4;
-
-#[cfg(target_os = "macos")]
-static MACH_TIMEBASE: OnceLock<Option<MachTimebaseInfo>> = OnceLock::new();
-
-#[cfg(target_os = "macos")]
-#[repr(C)]
-#[allow(dead_code)]
-struct RUsageInfoV4 {
-    ri_uuid: [u8; 16],
-    ri_user_time: u64,
-    ri_system_time: u64,
-    ri_pkg_idle_wkups: u64,
-    ri_interrupt_wkups: u64,
-    ri_pageins: u64,
-    ri_wired_size: u64,
-    ri_resident_size: u64,
-    ri_phys_footprint: u64,
-    ri_proc_start_abstime: u64,
-    ri_proc_exit_abstime: u64,
-    ri_child_user_time: u64,
-    ri_child_system_time: u64,
-    ri_child_pkg_idle_wkups: u64,
-    ri_child_interrupt_wkups: u64,
-    ri_child_pageins: u64,
-    ri_child_elapsed_abstime: u64,
-    ri_diskio_bytesread: u64,
-    ri_diskio_byteswritten: u64,
-    ri_cpu_time_qos_default: u64,
-    ri_cpu_time_qos_maintenance: u64,
-    ri_cpu_time_qos_background: u64,
-    ri_cpu_time_qos_utility: u64,
-    ri_cpu_time_qos_legacy: u64,
-    ri_cpu_time_qos_user_initiated: u64,
-    ri_cpu_time_qos_user_interactive: u64,
-    ri_billed_system_time: u64,
-    ri_serviced_system_time: u64,
-    ri_logical_writes: u64,
-    ri_lifetime_max_phys_footprint: u64,
-    ri_instructions: u64,
-    ri_cycles: u64,
-    ri_billed_energy: u64,
-    ri_serviced_energy: u64,
-    ri_interval_max_phys_footprint: u64,
-    ri_runnable_time: u64,
-}
-
-#[cfg(target_os = "macos")]
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct MachTimebaseInfo {
-    numer: u32,
-    denom: u32,
-}
-
-#[cfg(target_os = "macos")]
-extern "C" {
-    fn proc_pid_rusage(
-        pid: libc::c_int,
-        flavor: libc::c_int,
-        buffer: *mut libc::c_void,
-    ) -> libc::c_int;
-    fn mach_timebase_info(info: *mut MachTimebaseInfo) -> libc::c_int;
-}
-
-#[cfg(target_os = "macos")]
-fn capture_automation_usage() -> Option<AutomationUsageSnapshot> {
-    let mut info = MaybeUninit::<RUsageInfoV4>::zeroed();
-    let result = unsafe {
-        proc_pid_rusage(
-            libc::getpid(),
-            RUSAGE_INFO_V4,
-            info.as_mut_ptr().cast::<libc::c_void>(),
-        )
-    };
-    if result != 0 {
-        return capture_getrusage_usage();
-    }
-    let info = unsafe { info.assume_init() };
-    let user_us = mach_ticks_to_micros(info.ri_user_time)?;
-    let system_us = mach_ticks_to_micros(info.ri_system_time)?;
-    Some(AutomationUsageSnapshot {
-        user_us,
-        system_us,
-        instructions: Some(info.ri_instructions),
-        cycles: Some(info.ri_cycles),
-    })
-}
-
-#[cfg(target_os = "macos")]
-fn mach_ticks_to_micros(ticks: u64) -> Option<u64> {
-    let timebase = mach_timebase_info_cached()?;
-    let nanos = (ticks as u128).saturating_mul(timebase.numer as u128) / timebase.denom as u128;
-    Some((nanos / 1_000).min(u64::MAX as u128) as u64)
-}
-
-#[cfg(target_os = "macos")]
-fn mach_timebase_info_cached() -> Option<MachTimebaseInfo> {
-    *MACH_TIMEBASE.get_or_init(|| {
-        let mut info = MaybeUninit::<MachTimebaseInfo>::zeroed();
-        let result = unsafe { mach_timebase_info(info.as_mut_ptr()) };
-        if result != 0 {
-            return None;
-        }
-        let info = unsafe { info.assume_init() };
-        if info.denom == 0 {
-            return None;
-        }
-        Some(info)
-    })
-}
-
-fn csv_field(value: &str) -> String {
-    if value.contains(',') || value.contains('"') || value.contains('\n') {
-        format!("\"{}\"", value.replace('"', "\"\""))
-    } else {
-        value.to_owned()
-    }
-}
-
-fn format_opcode_step_entries(
-    entries: &[crate::dex_interpreter::OpcodeStepHistogramEntry],
-) -> String {
-    entries
-        .iter()
-        .map(|entry| format!("0x{:02x}:{}:{}", entry.opcode, entry.name, entry.count))
-        .collect::<Vec<_>>()
-        .join(";")
-}
-
-fn execute_automation_step(
-    host: &dyn SessionLoopHost,
-    wake_seconds: f64,
-    action: &AutomationAction,
-) -> Result<u64> {
-    match action {
-        AutomationAction::Tap { target, hold_ms } => {
-            let injected_at = Instant::now();
-            let (x, y) = resolve_automation_tap_target(target)?;
-            if *hold_ms > 0 {
-                session_touch_hold(host, x, y, *hold_ms)?;
-            } else {
-                click_rendered_point(host, x, y, "Host automation tap")?;
-            }
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-        AutomationAction::Scroll { delta_y, point } => {
-            let injected_at = Instant::now();
-            let Some((width, height)) = session_click_surface_size() else {
-                return Err(WinedroidError::new(
-                    "scroll has no active render surface size",
-                ));
-            };
-            let point = point.unwrap_or((width / 2, height / 2));
-            let changed = scroll_active_surface(
-                host,
-                *delta_y,
-                (point.0 as f64, point.1 as f64),
-                width,
-                height,
-            );
-            if crate::trace::enabled("click") {
-                println!("Host automation scroll");
-                println!("  delta y: {delta_y}");
-                println!("  point: {}:{}", point.0, point.1);
-                println!("  changed: {changed}");
-            }
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-        AutomationAction::WaitIdle { timeout_ms } => {
-            let injected_at = Instant::now();
-            let deadline = injected_at + Duration::from_millis(*timeout_ms);
-            loop {
-                drive_session_frame_for_wait(host)?;
-                if MAIN_THREAD_IDLE.with(|cell| cell.get()) && pending_idle_surface_refreshes() == 0
-                {
-                    break;
-                }
-                if Instant::now() >= deadline {
-                    return Err(WinedroidError::new(
-                        "waitidle timed out before the runtime settled",
-                    ));
-                }
-                host.pump_events(wake_seconds)?;
-            }
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-        AutomationAction::WaitText { text, timeout_ms } => {
-            let injected_at = Instant::now();
-            let deadline = injected_at + Duration::from_millis(*timeout_ms);
-            loop {
-                drive_session_frame_for_wait(host)?;
-                if active_surface_contains_text(text) {
-                    break;
-                }
-                if Instant::now() >= deadline {
-                    return Err(WinedroidError::new(format!(
-                        "waittext `{text}` timed out before it appeared"
-                    )));
-                }
-                host.pump_events(wake_seconds)?;
-            }
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-        AutomationAction::Assert { kind } => {
-            assert_automation_condition(kind)?;
-            Ok(0)
-        }
-        AutomationAction::Screenshot { path } => {
-            let target = path
-                .clone()
-                .unwrap_or_else(|| PathBuf::from("automation-screenshot.png"));
-            screenshot_active_surface(&target)?;
-            Ok(0)
-        }
-        AutomationAction::Dump { kind, path } => {
-            match kind {
-                DumpKind::Ui => dump_active_surface_ui(path.as_deref())?,
-                DumpKind::Bounds | DumpKind::Surface => dump_active_surface_bounds(),
-            }
-            Ok(0)
-        }
-        AutomationAction::Swipe {
-            start,
-            end,
-            duration_ms,
-            steps,
-        } => {
-            let injected_at = Instant::now();
-            session_touch_swipe(host, *start, *end, *duration_ms, *steps)?;
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-        AutomationAction::Pointer { .. } => Err(automation_not_implemented(
-            "pointer down/move/up",
-            "stateful automation pointer sessions",
-        )),
-        AutomationAction::Key { name } => {
-            let injected_at = Instant::now();
-            let (characters, key) = automation_key_event(name)?;
-            session_key_input(host, characters, key)?;
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-        AutomationAction::Text { text } => {
-            let injected_at = Instant::now();
-            session_key_input(host, text, InputKey::Text)?;
-            Ok(injected_at.elapsed().as_millis() as u64)
-        }
-    }
-}
-
-fn resolve_automation_tap_target(target: &TapTarget) -> Result<(u32, u32)> {
-    match target {
-        TapTarget::Point { x, y } => Ok((*x, *y)),
-        TapTarget::Text(text) => {
-            resolve_tap_node_center(&format!("text {text:?}"), |node| node.text == *text)
-        }
-        TapTarget::ViewId(view_id) => {
-            let expected = expected_tap_resource_id(view_id)?;
-            resolve_tap_node_center(&format!("id `{view_id}`"), move |node| match &expected {
-                TapResourceIdMatch::Exact(name) => node.resource_id == *name,
-                TapResourceIdMatch::Suffix(suffix) => node.resource_id.ends_with(suffix),
-            })
-        }
-    }
-}
-
-enum TapResourceIdMatch {
-    Exact(String),
-    Suffix(String),
-}
-
-fn expected_tap_resource_id(view_id: &str) -> Result<TapResourceIdMatch> {
-    let numeric = if let Some(hex) = view_id.strip_prefix("0x") {
-        Some(u32::from_str_radix(hex, 16).map_err(|_| {
-            WinedroidError::new(format!("tap id `{view_id}` is not a valid hex view id"))
-        })? as i32)
-    } else if view_id.chars().all(|c| c.is_ascii_digit()) {
-        Some(view_id.parse::<i64>().map_err(|_| {
-            WinedroidError::new(format!("tap id `{view_id}` is not a valid view id"))
-        })? as i32)
-    } else {
-        None
-    };
-
-    if let Some(numeric) = numeric {
-        let surface = ACTIVE_RENDER_SURFACE.with(|surface| surface.borrow().clone());
-        let name = surface
-            .as_ref()
-            .and_then(|surface| surface.resource_id_names.get(&numeric).cloned())
-            .unwrap_or_else(|| format!("0x{:08x}", numeric as u32));
-        return Ok(TapResourceIdMatch::Exact(name));
-    }
-
-    if view_id.contains(":id/") {
-        return Ok(TapResourceIdMatch::Exact(view_id.to_owned()));
-    }
-
-    Ok(TapResourceIdMatch::Suffix(format!(":id/{view_id}")))
-}
-
-fn resolve_tap_node_center(
-    description: &str,
-    matcher: impl Fn(&crate::host_window::UiDumpNode) -> bool,
-) -> Result<(u32, u32)> {
-    let Some((width, height)) = ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow()) else {
-        return Err(WinedroidError::new(format!(
-            "tap {description} has no active render surface"
-        )));
-    };
-    let Some(surface) = ACTIVE_RENDER_SURFACE.with(|surface| surface.borrow().clone()) else {
-        return Err(WinedroidError::new(format!(
-            "tap {description} has no active render surface"
-        )));
-    };
-    let surface = scrolled_render_surface(&surface, width, height);
-    let root = crate::host_window::build_activity_surface_dump_tree(width, height, &surface);
-
-    let Some(node) = find_topmost_dump_node(&root, &matcher) else {
-        return Err(WinedroidError::new(format!(
-            "tap {description} matched no on-screen node"
-        )));
-    };
-
-    Ok((
-        node.left.saturating_add(node.right) / 2,
-        node.top.saturating_add(node.bottom) / 2,
-    ))
-}
-
-fn find_topmost_dump_node<'a>(
-    node: &'a crate::host_window::UiDumpNode,
-    matcher: &impl Fn(&crate::host_window::UiDumpNode) -> bool,
-) -> Option<&'a crate::host_window::UiDumpNode> {
-    for child in node.children.iter().rev() {
-        if let Some(found) = find_topmost_dump_node(child, matcher) {
-            return Some(found);
-        }
-    }
-
-    if matcher(node) {
-        return Some(node);
-    }
-
-    None
-}
-
-fn drive_session_frame_for_wait(host: &dyn SessionSurfaceHost) -> Result<()> {
-    // cite: frameworks-base ViewRootImpl.java#scheduleTraversals, doTraversal
-    if refresh_idle_render_surface() {
-        let _ = drive_session_frame(host, 0)?;
-        return Ok(());
-    }
-
-    let _ = drive_session_frame_paced(host)?;
-    Ok(())
-}
-
-pub(in crate::host_window) fn automation_not_implemented(
-    what: &str,
-    primitive: &str,
-) -> WinedroidError {
-    WinedroidError::new(format!(
-        "automation `{what}` is not implemented yet\nnext missing primitive: {primitive}"
-    ))
-}
-
-pub(in crate::host_window) fn automation_key_event(
-    name: &KeyName,
-) -> Result<(&'static str, InputKey)> {
-    match name {
-        KeyName::Enter => Ok(("\r", InputKey::Enter)),
-        KeyName::Del => Ok(("", InputKey::DeleteBackward)),
-        KeyName::Tab => Ok(("\t", InputKey::Text)),
-        KeyName::Space => Ok((" ", InputKey::Text)),
-        KeyName::Back | KeyName::Home | KeyName::Menu | KeyName::VolumeUp | KeyName::VolumeDown => {
-            Err(automation_not_implemented(
-                "navigation/volume key events",
-                "Android navigation/volume KeyEvent dispatch",
-            ))
-        }
-    }
-}
-
-fn assert_automation_condition(kind: &AssertKind) -> Result<()> {
-    match kind {
-        AssertKind::Text(text) => {
-            if active_surface_contains_text(text) {
-                Ok(())
-            } else {
-                Err(WinedroidError::new(format!(
-                    "assert text `{text}` was not present on the surface"
-                )))
-            }
-        }
-        AssertKind::NoText(text) => {
-            if active_surface_contains_text(text) {
-                Err(WinedroidError::new(format!(
-                    "assert notext `{text}` was present on the surface"
-                )))
-            } else {
-                Ok(())
-            }
-        }
-        AssertKind::View(view_id) => {
-            if active_surface_contains_view(*view_id) {
-                Ok(())
-            } else {
-                Err(WinedroidError::new(format!(
-                    "assert view {view_id} was not present on the surface"
-                )))
-            }
-        }
-        AssertKind::Display(text) => {
-            if active_surface_has_exact_text(text) {
-                Ok(())
-            } else {
-                Err(WinedroidError::new(format!(
-                    "assert display `{text}` did not exactly match any text element"
-                )))
-            }
-        }
-    }
-}
-
+#[cfg(test)]
 fn active_surface_contains_text(needle: &str) -> bool {
-    active_surface_matches_text(|text| text.contains(needle))
-}
-
-fn active_surface_has_exact_text(needle: &str) -> bool {
-    active_surface_matches_text(|text| text == needle)
-}
-
-fn active_surface_matches_text(matches: impl Fn(&str) -> bool) -> bool {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
-        surface.borrow().as_ref().is_some_and(|surface| {
-            surface
-                .text_elements
-                .iter()
-                .any(|element| matches(&element.text))
-                || surface
-                    .overlays
-                    .iter()
-                    .flat_map(|overlay| overlay.items.iter())
-                    .any(|item| matches(&item.text))
-                || surface.dialogs.iter().any(|dialog| {
-                    dialog.title.as_deref().is_some_and(&matches)
-                        || dialog
-                            .text_elements
-                            .iter()
-                            .any(|element| matches(&element.text))
-                        || dialog.items.iter().any(|item| matches(&item.text))
-                        || dialog.buttons.iter().any(|button| matches(&button.text))
-                })
-                || surface
-                    .runtime_canvas_frames
-                    .iter()
-                    .any(|frame| canvas_ops_match_text(&frame.ops, &matches))
-        })
-    })
-}
-
-fn canvas_ops_match_text(
-    ops: &[crate::host_window::ActivityRuntimeCanvasOp],
-    matches: &impl Fn(&str) -> bool,
-) -> bool {
-    ops.iter().any(|op| match op {
-        crate::host_window::ActivityRuntimeCanvasOp::Text { text, .. } => matches(text),
-        crate::host_window::ActivityRuntimeCanvasOp::Bitmap { ops, .. }
-        | crate::host_window::ActivityRuntimeCanvasOp::RenderNode { ops, .. } => {
-            canvas_ops_match_text(ops, matches)
-        }
-        _ => false,
-    })
-}
-
-fn active_surface_contains_view(view_id: i32) -> bool {
-    ACTIVE_RENDER_SURFACE.with(|surface| {
-        surface.borrow().as_ref().is_some_and(|surface| {
-            surface
-                .text_elements
-                .iter()
-                .any(|element| element.view_id == Some(view_id))
-        })
-    })
+    let surface = SESSION.with(|s| s.active_render_surface.borrow().clone());
+    crate::automation::runner::surface_contains_text(surface.as_ref(), needle)
 }
 
 fn screenshot_active_surface(path: &Path) -> Result<()> {
-    let Some((width, height)) = ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow()) else {
+    let Some((width, height)) =
+        SessionState::with_active_render_surface_size(|size| *size.borrow())
+    else {
         return Err(WinedroidError::new(
             "automation screenshot has no active render surface size",
         ));
     };
-    let Some(surface) = ACTIVE_RENDER_SURFACE.with(|surface| surface.borrow().clone()) else {
+    let Some(surface) =
+        SessionState::with_active_render_surface(|surface| surface.borrow().clone())
+    else {
         return Err(WinedroidError::new(
             "automation screenshot has no active render surface",
         ));
@@ -2849,8 +2145,8 @@ fn screenshot_active_surface(path: &Path) -> Result<()> {
 }
 
 pub(in crate::host_window) fn dump_active_surface_bounds() {
-    let size = ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow());
-    let surface = ACTIVE_RENDER_SURFACE.with(|surface| surface.borrow().clone());
+    let size = SessionState::with_active_render_surface_size(|size| *size.borrow());
+    let surface = SessionState::with_active_render_surface(|surface| surface.borrow().clone());
     if let (Some((width, height)), Some(surface)) = (size, surface) {
         let surface = scrolled_render_surface(&surface, width, height);
         crate::host_window::trace_activity_surface_bounds(
@@ -2864,12 +2160,12 @@ pub(in crate::host_window) fn dump_active_surface_bounds() {
 }
 
 pub(in crate::host_window) fn active_surface_ui_dump() -> Option<String> {
-    let (width, height) = ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow())?;
-    let surface = ACTIVE_RENDER_SURFACE.with(|surface| surface.borrow().clone())?;
+    let (width, height) = SessionState::with_active_render_surface_size(|size| *size.borrow())?;
+    let surface = SessionState::with_active_render_surface(|surface| surface.borrow().clone())?;
     let surface = scrolled_render_surface(&surface, width, height);
-    let (package, _activity) = ACTIVE_RENDER_IDENTITY
-        .with(|identity| identity.borrow().clone())
-        .unwrap_or_else(|| ("unknown".to_owned(), "unknown".to_owned()));
+    let (package, _activity) =
+        SessionState::with_active_render_identity(|identity| identity.borrow().clone())
+            .unwrap_or_else(|| ("unknown".to_owned(), "unknown".to_owned()));
     Some(crate::host_window::activity_surface_ui_dump(
         width, height, &package, &surface,
     ))
@@ -2890,52 +2186,6 @@ pub(in crate::host_window) fn dump_active_surface_ui(path: Option<&Path>) -> Res
             print!("{dump}");
             Ok(())
         }
-    }
-}
-
-fn describe_automation_action(action: &AutomationAction) -> String {
-    match action {
-        AutomationAction::Tap { target, hold_ms } => {
-            let described = match target {
-                TapTarget::Point { x, y } => format!("tap {x}:{y}"),
-                TapTarget::Text(text) => format!("tap text {text:?}"),
-                TapTarget::ViewId(view_id) => format!("tap id {view_id}"),
-            };
-            if *hold_ms > 0 {
-                format!("{described} hold {hold_ms}ms")
-            } else {
-                described
-            }
-        }
-        AutomationAction::Swipe {
-            start,
-            end,
-            duration_ms,
-            ..
-        } => format!(
-            "swipe {}:{} {}:{} {duration_ms}ms",
-            start.0, start.1, end.0, end.1
-        ),
-        AutomationAction::Pointer {
-            kind,
-            pointer,
-            x,
-            y,
-            ..
-        } => format!("pointer {kind:?} ptr{pointer} {x}:{y}"),
-        AutomationAction::Scroll { delta_y, point } => match point {
-            Some((x, y)) => format!("scroll {delta_y} {x}:{y}"),
-            None => format!("scroll {delta_y}"),
-        },
-        AutomationAction::Key { name } => format!("key {name:?}"),
-        AutomationAction::Text { text } => format!("text {text:?}"),
-        AutomationAction::WaitIdle { timeout_ms } => format!("waitidle {timeout_ms}ms"),
-        AutomationAction::WaitText { text, timeout_ms } => {
-            format!("waittext {text:?} {timeout_ms}ms")
-        }
-        AutomationAction::Assert { kind } => format!("assert {kind:?}"),
-        AutomationAction::Screenshot { .. } => "screenshot".to_owned(),
-        AutomationAction::Dump { .. } => "dump".to_owned(),
     }
 }
 
@@ -2964,7 +2214,7 @@ pub(in crate::host_window) fn pump_session_once(
 pub(in crate::host_window) fn drain_idle_surface_refreshes(
     host: &dyn SessionSurfaceHost,
 ) -> Result<()> {
-    if ACTIVE_CLICK_HANDLER.with(|handler| handler.borrow().is_none()) {
+    if SessionState::with_active_click_handler(|handler| handler.borrow().is_none()) {
         return Ok(());
     }
 
@@ -3017,7 +2267,7 @@ pub(in crate::host_window) fn perform_session_auto_click_target(
     host: &dyn SessionSurfaceHost,
     target: RenderedClickTarget,
 ) -> Result<()> {
-    LAST_CLICK_RESULT.with(|result| {
+    SessionState::with_last_click_result(|result| {
         *result.borrow_mut() = None;
     });
 
@@ -3033,7 +2283,7 @@ pub(in crate::host_window) fn perform_session_auto_click_target(
         }
     }
 
-    let result = LAST_CLICK_RESULT.with(|result| result.borrow_mut().take());
+    let result = SessionState::with_last_click_result(|result| result.borrow_mut().take());
     match result {
         Some(NativeClickResult::Handled(_)) => Ok(()),
         Some(NativeClickResult::Error(error)) => Err(WinedroidError::new(format!(
@@ -3372,9 +2622,10 @@ fn parse_view_id(value: &str) -> std::result::Result<i32, std::num::ParseIntErro
 
 #[cfg(test)]
 mod scheduled_surface_tests {
+    use std::rc::Rc;
+
     use super::*;
-    use crate::host_window::FrameDriveOutcome;
-    use std::ffi::c_void;
+    use crate::host_window::{ActivityHostBridge, FrameDriveOutcome};
 
     struct TestHost {
         redraws: Cell<usize>,
@@ -3389,15 +2640,69 @@ mod scheduled_surface_tests {
         fn request_redraw(&self) {
             self.redraws.set(self.redraws.get() + 1);
         }
+    }
 
-        fn refresh_native_text(
+    impl ActivityHostBridge for TestCallbacks {
+        fn click_view_id(&self, _view_id: i32) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn click_preference(&self, _key: &str) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn click_touch(&self, _x: u32, _y: u32) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn touch_hold(&self, _x: u32, _y: u32, _hold_ms: u64) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn touch_swipe(
             &self,
-            _handler: &ActivityClickHandler,
-        ) -> Result<Vec<NativeTextUpdate>> {
-            Ok(vec![NativeTextUpdate {
-                view_id: 7,
-                text: "typed".to_owned(),
-            }])
+            _start: (u32, u32),
+            _end: (u32, u32),
+            _duration_ms: u64,
+            _steps: Option<u32>,
+        ) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn click_dialog_button(&self, _dialog_index: usize, _button_index: usize) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn click_dialog_item(&self, _dialog_index: usize, _item_index: usize) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn focus_view(&self, _view_id: i32) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn key_input(&self, _characters: &str, _key: InputKey) -> Result<i32> {
+            Ok(1)
+        }
+
+        fn read_surface(&self) -> Result<ActivitySurfaceState> {
+            self.read_surface_calls
+                .set(self.read_surface_calls.get() + 1);
+            Ok(test_surface("read"))
+        }
+
+        fn set_frame_interval(&self, _frame_interval_nanos: i64) -> Result<()> {
+            Ok(())
+        }
+
+        fn drive_frame(&self, _skipped_intervals: i64) -> Result<FrameDriveOutcome> {
+            self.drive_frame_calls.set(self.drive_frame_calls.get() + 1);
+            Ok(FrameDriveOutcome {
+                surface: Some(test_surface("driven")),
+                wants_more_frames: false,
+                main_thread_idle: true,
+                next_wake_delay_millis: None,
+            })
         }
     }
 
@@ -3407,13 +2712,14 @@ mod scheduled_surface_tests {
         let host = TestHost {
             redraws: Cell::new(0),
         };
-        let callbacks = TestCallbacks {
+        let callbacks = Rc::new(TestCallbacks {
             read_surface_calls: Cell::new(0),
             drive_frame_calls: Cell::new(0),
-        };
-        let handler = test_click_handler(&callbacks);
+        });
+        let handler =
+            ActivityClickHandler::new(Rc::clone(&callbacks) as Rc<dyn ActivityHostBridge>);
 
-        let refresh = refresh_after_click(&host, handler, PostInputRefresh::DeferToScheduledFrame)
+        let refresh = refresh_after_click(&host, &handler, PostInputRefresh::DeferToScheduledFrame)
             .expect("post-click refresh should defer");
 
         assert_eq!(callbacks.read_surface_calls.get(), 0);
@@ -3422,7 +2728,7 @@ mod scheduled_surface_tests {
             pending_idle_surface_refreshes(),
             DEFERRED_INPUT_FRAME_DRIVE_LIMIT
         );
-        assert_eq!(refresh.text_updates.len(), 1);
+        assert!(refresh.text_updates.is_empty());
         assert!(!refresh.surface_changed);
         assert!(!refresh.structure_changed);
         reset_scheduled_surface_test_state();
@@ -3435,16 +2741,17 @@ mod scheduled_surface_tests {
         let host = TestHost {
             redraws: Cell::new(0),
         };
-        let callbacks = TestCallbacks {
+        let callbacks = Rc::new(TestCallbacks {
             read_surface_calls: Cell::new(0),
             drive_frame_calls: Cell::new(0),
-        };
-        let handler = test_click_handler(&callbacks);
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        });
+        let handler =
+            ActivityClickHandler::new(Rc::clone(&callbacks) as Rc<dyn ActivityHostBridge>);
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(test_surface("old"));
         });
 
-        let refresh = refresh_after_click(&host, handler, PostInputRefresh::ReadCommittedSurface)
+        let refresh = refresh_after_click(&host, &handler, PostInputRefresh::ReadCommittedSurface)
             .expect("post-click refresh should read");
 
         assert_eq!(callbacks.read_surface_calls.get(), 1);
@@ -3455,7 +2762,7 @@ mod scheduled_surface_tests {
         );
         assert!(refresh.surface_changed);
         assert!(!refresh.structure_changed);
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             let surface = surface.borrow();
             assert_eq!(
                 surface.as_ref().map(|surface| surface.message.as_str()),
@@ -3486,11 +2793,12 @@ mod scheduled_surface_tests {
         let host = TestHost {
             redraws: Cell::new(0),
         };
-        let callbacks = TestCallbacks {
+        let callbacks = Rc::new(TestCallbacks {
             read_surface_calls: Cell::new(0),
             drive_frame_calls: Cell::new(0),
-        };
-        let handler = test_click_handler(&callbacks);
+        });
+        let handler =
+            ActivityClickHandler::new(Rc::clone(&callbacks) as Rc<dyn ActivityHostBridge>);
         let _guard = ActiveClickHandlerGuard::install(Some(handler));
 
         let wants_more = drive_session_frame(&host, 0).expect("frame drive should commit surface");
@@ -3499,7 +2807,7 @@ mod scheduled_surface_tests {
         assert_eq!(callbacks.drive_frame_calls.get(), 1);
         assert_eq!(callbacks.read_surface_calls.get(), 0);
         assert_eq!(host.redraws.get(), 0);
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             let surface = surface.borrow();
             assert_eq!(
                 surface.as_ref().map(|surface| surface.message.as_str()),
@@ -3510,133 +2818,15 @@ mod scheduled_surface_tests {
     }
 
     fn reset_scheduled_surface_test_state() {
-        PENDING_IDLE_SURFACE_REFRESHES.with(|refreshes| refreshes.set(0));
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_pending_idle_surface_refreshes(|refreshes| refreshes.set(0));
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = None;
         });
-        ACTIVE_RENDER_SURFACE_SIZE.with(|size| {
+        SessionState::with_active_render_surface_size(|size| {
             *size.borrow_mut() = Some((420, 760));
         });
-        NEXT_WAKE_DELAY_MS.with(|cell| cell.set(None));
-        MAIN_THREAD_IDLE.with(|cell| cell.set(false));
-    }
-
-    fn test_click_handler(callbacks: &TestCallbacks) -> ActivityClickHandler {
-        unsafe {
-            ActivityClickHandler::new(
-                (callbacks as *const TestCallbacks).cast(),
-                test_click_view_id,
-                test_click_preference,
-                test_click_touch,
-                test_touch_hold,
-                test_touch_swipe,
-                test_click_dialog_button,
-                test_click_dialog_item,
-                test_focus_view,
-                test_key_input,
-                test_read_view_text,
-                test_read_surface,
-                test_set_frame_interval,
-                test_drive_frame,
-            )
-        }
-    }
-
-    unsafe fn test_click_view_id(_context: *const c_void, _view_id: i32) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_click_preference(_context: *const c_void, _key: &str) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_click_touch(_context: *const c_void, _x: u32, _y: u32) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_touch_hold(
-        _context: *const c_void,
-        _x: u32,
-        _y: u32,
-        _hold_ms: u64,
-    ) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_touch_swipe(
-        _context: *const c_void,
-        _start: (u32, u32),
-        _end: (u32, u32),
-        _duration_ms: u64,
-        _steps: Option<u32>,
-    ) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_click_dialog_button(
-        _context: *const c_void,
-        _dialog_index: usize,
-        _button_index: usize,
-    ) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_click_dialog_item(
-        _context: *const c_void,
-        _dialog_index: usize,
-        _item_index: usize,
-    ) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_focus_view(_context: *const c_void, _view_id: i32) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_key_input(
-        _context: *const c_void,
-        _characters: &str,
-        _key: InputKey,
-    ) -> Result<i32> {
-        Ok(1)
-    }
-
-    unsafe fn test_read_view_text(
-        _context: *const c_void,
-        _view_id: i32,
-    ) -> Result<Option<String>> {
-        Ok(None)
-    }
-
-    unsafe fn test_read_surface(context: *const c_void) -> Result<ActivitySurfaceState> {
-        let callbacks = &*(context as *const TestCallbacks);
-        callbacks
-            .read_surface_calls
-            .set(callbacks.read_surface_calls.get() + 1);
-        Ok(test_surface("read"))
-    }
-
-    unsafe fn test_set_frame_interval(
-        _context: *const c_void,
-        _frame_interval_nanos: i64,
-    ) -> Result<()> {
-        Ok(())
-    }
-
-    unsafe fn test_drive_frame(
-        context: *const c_void,
-        _skipped_intervals: i64,
-    ) -> Result<FrameDriveOutcome> {
-        let callbacks = &*(context as *const TestCallbacks);
-        callbacks
-            .drive_frame_calls
-            .set(callbacks.drive_frame_calls.get() + 1);
-        Ok(FrameDriveOutcome {
-            surface: Some(test_surface("driven")),
-            wants_more_frames: false,
-            main_thread_idle: true,
-            next_wake_delay_millis: None,
-        })
+        SessionState::with_next_wake_delay_ms(|cell| cell.set(None));
+        SessionState::with_main_thread_idle(|cell| cell.set(false));
     }
 
     fn test_surface(message: &str) -> ActivitySurfaceState {
@@ -3673,14 +2863,14 @@ mod render_scroll_tests {
     fn scrolled_render_surface_moves_only_clipped_list_items() {
         reset_render_scroll_state();
         let surface = scrollable_surface();
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = 60;
         });
 
         let scrolled = scrolled_render_surface(&surface, 200, 200);
 
-        assert_eq!(scrolled.text_elements[0].y, 170);
-        assert_eq!(scrolled.text_elements[1].y, 20);
+        assert_eq!(scrolled.text_elements[0].y, 0);
+        assert_eq!(scrolled.text_elements[1].y, 150);
         assert_eq!(scrolled.text_elements[2].y, 40);
         reset_render_scroll_state();
     }
@@ -3688,10 +2878,10 @@ mod render_scroll_tests {
     #[test]
     fn pending_scroll_waits_for_a_scrollable_surface() {
         reset_render_scroll_state();
-        PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_pending_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = Some(40);
         });
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Main".to_owned(),
                 text_elements: Vec::new(),
@@ -3707,22 +2897,22 @@ mod render_scroll_tests {
 
         reconcile_active_render_scroll(200);
 
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             assert_eq!(*scroll_y.borrow(), 0);
         });
-        PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_pending_render_scroll_y(|scroll_y| {
             assert_eq!(*scroll_y.borrow(), Some(40));
         });
 
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(scrollable_surface());
         });
         reconcile_active_render_scroll(200);
 
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             assert_eq!(*scroll_y.borrow(), 40);
         });
-        PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_pending_render_scroll_y(|scroll_y| {
             assert_eq!(*scroll_y.borrow(), None);
         });
         reset_render_scroll_state();
@@ -3733,7 +2923,7 @@ mod render_scroll_tests {
         reset_render_scroll_state();
         let dialog = modal_dialog(Vec::new());
         let frame = activity_dialog_frame(420, 760, &dialog);
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Dialog".to_owned(),
                 text_elements: vec![text_element(ActivityTextKind::Button, 100, None)],
@@ -3766,7 +2956,7 @@ mod render_scroll_tests {
     #[test]
     fn active_dialog_scrim_consumes_background_clicks() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Dialog".to_owned(),
                 text_elements: vec![text_element(ActivityTextKind::Button, 100, None)],
@@ -3792,7 +2982,7 @@ mod render_scroll_tests {
     #[test]
     fn background_only_elements_do_not_hide_clickable_elements() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Calculator".to_owned(),
                 text_elements: vec![
@@ -3812,7 +3002,7 @@ mod render_scroll_tests {
                         editable: false,
                         cursor: None,
                         x: 8,
-                        y: 356,
+                        y: 303,
                         width: 101,
                         height: 101,
                         clip: None,
@@ -3837,7 +3027,7 @@ mod render_scroll_tests {
                         editable: false,
                         cursor: None,
                         x: 0,
-                        y: 198,
+                        y: 51,
                         width: 420,
                         height: 511,
                         clip: None,
@@ -3891,12 +3081,12 @@ mod render_scroll_tests {
             background_border_width: 0,
             elevation_px: 0,
         };
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Calculator".to_owned(),
                 text_elements: vec![
-                    stacked_button("(", 2131296676, 404),
-                    stacked_button("8", 2131296466, 303),
+                    stacked_button("(", 2131296676, 255),
+                    stacked_button("8", 2131296466, 356),
                 ],
                 runtime_canvas_frames: Vec::new(),
                 overlays: Vec::new(),
@@ -3919,7 +3109,7 @@ mod render_scroll_tests {
     #[test]
     fn runtime_canvas_root_receives_point_clicks() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Meditation Timer".to_owned(),
                 text_elements: vec![ActivityTextElement {
@@ -3972,9 +3162,9 @@ mod render_scroll_tests {
     #[test]
     fn aosp_view_on_touch_event_move_inside_projected_button_still_clicks() {
         reset_render_scroll_state();
-        let mut button = text_element(ActivityTextKind::Button, 20, None);
+        let mut button = text_element(ActivityTextKind::Button, 150, None);
         button.view_id = Some(7);
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Calculator".to_owned(),
                 text_elements: vec![button],
@@ -4009,7 +3199,7 @@ mod render_scroll_tests {
     #[test]
     fn aosp_view_on_touch_event_move_outside_projected_button_cancels_click() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Calculator".to_owned(),
                 text_elements: Vec::new(),
@@ -4040,7 +3230,7 @@ mod render_scroll_tests {
     #[test]
     fn aosp_scrollview_on_intercept_touch_event_routes_projected_vertical_drag_to_scroll() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(scrollable_surface());
         });
 
@@ -4069,7 +3259,7 @@ mod render_scroll_tests {
             height: 200,
             ops: Vec::new(),
         }];
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(surface);
         });
 
@@ -4090,7 +3280,7 @@ mod render_scroll_tests {
     #[test]
     fn aosp_window_manager_dialog_blocks_drag_from_underlying_runtime_viewroot() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Dialog".to_owned(),
                 text_elements: Vec::new(),
@@ -4144,15 +3334,15 @@ mod render_scroll_tests {
     #[test]
     fn aosp_view_on_touch_event_motion_state_keeps_slop_and_target_cancellation_sticky() {
         reset_render_scroll_state();
-        let mut seven = text_element(ActivityTextKind::Button, 20, None);
+        let mut seven = text_element(ActivityTextKind::Button, 150, None);
         seven.view_id = Some(1);
         seven.x = 8;
         seven.width = 101;
-        let mut eight = text_element(ActivityTextKind::Button, 20, None);
+        let mut eight = text_element(ActivityTextKind::Button, 150, None);
         eight.view_id = Some(2);
         eight.x = 109;
         eight.width = 101;
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Calculator".to_owned(),
                 text_elements: vec![seven, eight],
@@ -4242,7 +3432,7 @@ mod render_scroll_tests {
             window_background: None,
             resource_id_names: std::sync::Arc::new(std::collections::BTreeMap::new()),
         };
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(surface.clone());
         });
 
@@ -4259,7 +3449,7 @@ mod render_scroll_tests {
 
         assert_eq!(result, RenderScrollResult::ConsumedChanged);
         assert_eq!(scrolled.dialogs[0].item_scroll_offset, 1);
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             assert_eq!(*scroll_y.borrow(), 0);
         });
         reset_render_scroll_state();
@@ -4268,7 +3458,7 @@ mod render_scroll_tests {
     #[test]
     fn active_non_list_dialog_consumes_scroll_without_activity_scroll() {
         reset_render_scroll_state();
-        ACTIVE_RENDER_SURFACE.with(|active_surface| {
+        SessionState::with_active_render_surface(|active_surface| {
             *active_surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Support Us".to_owned(),
                 text_elements: vec![text_element(
@@ -4289,7 +3479,7 @@ mod render_scroll_tests {
         let result = adjust_active_dialog_item_scroll(48, (200.0, 380.0), 420, 760);
 
         assert_eq!(result, RenderScrollResult::ConsumedUnchanged);
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             assert_eq!(*scroll_y.borrow(), 0);
         });
         reset_render_scroll_state();
@@ -4299,8 +3489,8 @@ mod render_scroll_tests {
         ActivitySurfaceState {
             message: "Settings".to_owned(),
             text_elements: vec![
-                text_element(ActivityTextKind::ListItem, 110, Some(scroll_clip())),
-                text_element(ActivityTextKind::ListItem, -40, Some(scroll_clip())),
+                text_element(ActivityTextKind::ListItem, 60, Some(scroll_clip())),
+                text_element(ActivityTextKind::ListItem, 210, Some(scroll_clip())),
                 text_element(ActivityTextKind::Label, 40, None),
             ],
             runtime_canvas_frames: Vec::new(),
@@ -4359,7 +3549,7 @@ mod render_scroll_tests {
     fn scroll_clip() -> ActivityRect {
         ActivityRect {
             x: 0,
-            y: 20,
+            y: 80,
             width: 100,
             height: 100,
         }
@@ -4379,14 +3569,14 @@ mod render_scroll_tests {
     }
 
     fn reset_render_scroll_state() {
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = None;
         });
-        ACTIVE_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_active_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = 0;
         });
         reset_active_dialog_item_scroll();
-        PENDING_RENDER_SCROLL_Y.with(|scroll_y| {
+        SessionState::with_pending_render_scroll_y(|scroll_y| {
             *scroll_y.borrow_mut() = None;
         });
     }
@@ -4399,7 +3589,7 @@ mod surface_text_tests {
 
     #[test]
     fn surface_text_search_includes_runtime_canvas_text_ops() {
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = Some(ActivitySurfaceState {
                 message: "Compose".to_owned(),
                 text_elements: Vec::new(),
@@ -4438,7 +3628,7 @@ mod surface_text_tests {
         assert!(active_surface_contains_text("Create"));
         assert!(!active_surface_contains_text("Delete"));
 
-        ACTIVE_RENDER_SURFACE.with(|surface| {
+        SessionState::with_active_render_surface(|surface| {
             *surface.borrow_mut() = None;
         });
     }
@@ -4457,7 +3647,7 @@ mod screenshot_tests {
 
     #[test]
     fn save_writes_png_into_configured_dir_and_skips_without_one() {
-        SCREENSHOT_DIR.with(|dir| *dir.borrow_mut() = None);
+        SessionState::with_screenshot_dir(|dir| *dir.borrow_mut() = None);
         assert_eq!(
             save_screenshot_png(b"PNG").expect("save should not error"),
             None
@@ -4474,7 +3664,7 @@ mod screenshot_tests {
         fs::create_dir_all(&dir).expect("screenshot directory should exist");
         let screenshot_dir = crate::external_storage::ScreenshotDirectory::from_host_root(&dir)
             .expect("screenshot capability should open");
-        SCREENSHOT_DIR.with(|slot| *slot.borrow_mut() = Some(screenshot_dir));
+        SessionState::with_screenshot_dir(|slot| *slot.borrow_mut() = Some(screenshot_dir));
 
         let saved = save_screenshot_png(b"PNGDATA")
             .expect("save should succeed")
@@ -4485,7 +3675,7 @@ mod screenshot_tests {
             b"PNGDATA"
         );
 
-        SCREENSHOT_DIR.with(|slot| *slot.borrow_mut() = None);
+        SessionState::with_screenshot_dir(|slot| *slot.borrow_mut() = None);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -4510,7 +3700,7 @@ mod screenshot_tests {
         fs::rename(&visible, &moved).expect("visible root should move");
         std::os::unix::fs::symlink(&outside, &visible)
             .expect("replacement root should be a symlink");
-        SCREENSHOT_DIR.with(|slot| *slot.borrow_mut() = Some(screenshot_dir));
+        SessionState::with_screenshot_dir(|slot| *slot.borrow_mut() = Some(screenshot_dir));
 
         save_screenshot_png(b"PNGDATA").expect("save should succeed");
 
@@ -4522,7 +3712,7 @@ mod screenshot_tests {
             .unwrap()
             .path();
         assert_eq!(fs::read(saved).unwrap(), b"PNGDATA");
-        SCREENSHOT_DIR.with(|slot| *slot.borrow_mut() = None);
+        SessionState::with_screenshot_dir(|slot| *slot.borrow_mut() = None);
         fs::remove_file(&visible).ok();
         fs::remove_dir_all(&root).ok();
     }

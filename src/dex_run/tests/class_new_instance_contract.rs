@@ -276,14 +276,13 @@ fn art_class_initialization_is_reentrant_only_for_the_owning_guest_thread() {
     assert_eq!(execution.waiting_class_descriptor(), Some(class_descriptor));
     program
         .runtime
-        .borrow_mut()
         .store_parked_thread(&worker, execution)
         .expect("class initialization waiter should be stored");
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .class_initialization_waiters
             .get(class_descriptor)
             .map(Vec::len),
@@ -292,14 +291,13 @@ fn art_class_initialization_is_reentrant_only_for_the_owning_guest_thread() {
 
     program.finish_class_initialization(class_descriptor);
 
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.vm.borrow();
     assert!(runtime
-        .vm
         .class_initialization_waiters
         .get(class_descriptor)
         .is_none());
-    assert_eq!(runtime.vm.thread_resumes.len(), 1);
-    assert_eq!(runtime.vm.thread_resumes[0].thread, worker);
+    assert_eq!(runtime.thread_resumes.len(), 1);
+    assert_eq!(runtime.thread_resumes[0].thread, worker);
 }
 
 // cite: art class_linker.cc#ClassLinker::InitializeClass
@@ -328,15 +326,13 @@ fn art_parked_class_initialization_host_error_clears_all_continuations() {
         "{error}"
     );
 
-    let runtime = program.runtime.borrow();
-    assert!(runtime.vm.initializing_classes.is_empty());
-    assert!(runtime.vm.parked_runtime_actions.is_empty());
+    let runtime = program.runtime.vm.borrow();
+    assert!(runtime.initializing_classes.is_empty());
+    assert!(runtime.parked_runtime_actions.is_empty());
     assert!(!runtime
-        .vm
         .initialized_classes
         .contains("Lwinedroid/tests/NestedParkedHostErrorHelper;"));
     assert!(!runtime
-        .vm
         .initialized_classes
         .contains("Lwinedroid/tests/NestedParkedHostErrorTarget;"));
 }

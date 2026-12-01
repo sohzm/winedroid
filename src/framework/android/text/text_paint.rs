@@ -86,11 +86,7 @@ fn init_with_flags(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .fw_paint_init_with_flags(invocation)
-        .is_none()
-    {
+    if call.vm().paint_init_with_flags(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))

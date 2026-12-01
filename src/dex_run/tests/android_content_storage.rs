@@ -291,8 +291,8 @@ fn context_impl_get_external_files_dirs_returns_single_primary_volume_entry() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&array)),
         Some(vec![DexValue::Reference(std::rc::Rc::from(
@@ -458,6 +458,7 @@ fn cts_device_protected_context_uses_a_distinct_private_storage_root() {
     );
     let wrapper = program.allocate_object("Landroid/view/ContextThemeWrapper;".to_owned());
     program
+        .fw()
         .context_theme_wrapper_init(&test_invocation(vec![
             wrapper.clone(),
             device_context.clone(),
@@ -789,6 +790,7 @@ fn sqlite_open_helper_uses_its_context_storage_domain() {
 
     assert_eq!(
         program
+            .fw()
             .register_sqlite_database_name(
                 &credential_database,
                 &credential_context,
@@ -801,6 +803,7 @@ fn sqlite_open_helper_uses_its_context_storage_domain() {
     );
     assert_eq!(
         program
+            .fw()
             .register_sqlite_database_name(&device_database, &device_context, Some("timer.db"),)
             .expect("device database path should resolve"),
         fs::canonicalize(&device_data_dir)
@@ -808,6 +811,7 @@ fn sqlite_open_helper_uses_its_context_storage_domain() {
             .join("databases/timer.db")
     );
     assert!(program
+        .fw()
         .register_sqlite_database_name(
             &DexValue::Reference(std::rc::Rc::from("invalid-database")),
             &credential_context,
@@ -815,11 +819,13 @@ fn sqlite_open_helper_uses_its_context_storage_domain() {
         )
         .is_err());
     assert!(program
+        .fw()
         .sqlite_database_path(&DexValue::Reference(std::rc::Rc::from(
             "unregistered-database",
         )))
         .is_err());
     assert!(DexProgram::new(Vec::new())
+        .fw()
         .register_sqlite_database_name(
             &DexValue::Reference(std::rc::Rc::from("unbacked-database")),
             &bootstrap_context(),
@@ -847,6 +853,7 @@ fn sqlite_guest_vfs_uses_the_held_private_root_after_visible_replacement() {
             .expect("program should load guest filesystem");
     let database = DexValue::Reference(std::rc::Rc::from("capability-database"));
     program
+        .fw()
         .register_sqlite_database_name(
             &database,
             &DexValue::Reference(std::rc::Rc::from("Landroid/content/Context;.bootstrap")),
@@ -861,7 +868,7 @@ fn sqlite_guest_vfs_uses_the_held_private_root_after_visible_replacement() {
         .expect("replacement credential root symlink should be created");
 
     assert_eq!(
-        program.sqlite_execute_database_sql(
+        program.fw().sqlite_execute_database_sql(
             &database,
             "CREATE TABLE values_table(value INTEGER)",
             &[],
@@ -900,17 +907,21 @@ fn cts_sqlite_transactions_persist_through_guest_vfs_reopen() {
         .expect("program should load guest filesystem");
         let database = DexValue::Reference(std::rc::Rc::from("transaction-database"));
         program
+            .fw()
             .register_sqlite_database_name(&database, &bootstrap_context(), Some("state.db"))
             .expect("database path should register");
         program
+            .fw()
             .sqlite_execute_database_sql(&database, "CREATE TABLE values_table(value INTEGER)", &[])
             .expect("transaction table should be created");
         program
+            .fw()
             .sqlite_execute_database_sql(&database, "INSERT INTO values_table VALUES (0)", &[])
             .expect("transaction row should be created");
 
         assert_guest_vfs_transaction_void(&program, &begin, &database);
         program
+            .fw()
             .sqlite_execute_database_sql(&database, "UPDATE values_table SET value = 1", &[])
             .expect("committed update should execute");
         assert_guest_vfs_transaction_void(&program, &successful, &database);
@@ -918,6 +929,7 @@ fn cts_sqlite_transactions_persist_through_guest_vfs_reopen() {
 
         assert_guest_vfs_transaction_void(&program, &begin, &database);
         program
+            .fw()
             .sqlite_execute_database_sql(&database, "UPDATE values_table SET value = 2", &[])
             .expect("rolled back update should execute");
         assert_guest_vfs_transaction_void(&program, &end, &database);
@@ -929,9 +941,11 @@ fn cts_sqlite_transactions_persist_through_guest_vfs_reopen() {
                 .expect("reopened program should load guest filesystem");
         let database = DexValue::Reference(std::rc::Rc::from("reopened-transaction-database"));
         program
+            .fw()
             .register_sqlite_database_name(&database, &bootstrap_context(), Some("state.db"))
             .expect("reopened database path should register");
         let cursor = program
+            .fw()
             .sqlite_raw_query_result(&database, "SELECT value FROM values_table", &[])
             .expect("reopened transaction value should be readable");
         assert_eq!(cursor.rows, vec![vec![DexValue::Long(1)]]);
@@ -999,9 +1013,9 @@ fn builtin_context_component_callbacks_are_tracked_by_context() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .app
+            .borrow()
             .component_callbacks
             .get("reference:context"),
         Some(&vec![callback.clone()])
@@ -1015,9 +1029,9 @@ fn builtin_context_component_callbacks_are_tracked_by_context() {
     );
     assert!(program
         .runtime
-        .borrow()
         .framework
         .app
+        .borrow()
         .component_callbacks
         .get("reference:context")
         .is_none());
@@ -1229,9 +1243,9 @@ fn builtin_content_values_put_string_stores_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .content_values_entries
             .get(&("reference:content-values".to_owned(), "name".to_owned())),
         Some(&DexValue::String(std::rc::Rc::from("calculator")))
@@ -1239,9 +1253,9 @@ fn builtin_content_values_put_string_stores_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .content_values_entries
             .get(&("reference:content-values".to_owned(), "missing".to_owned())),
         Some(&DexValue::Null)
@@ -1286,9 +1300,9 @@ fn builtin_content_values_put_long_stores_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .content_values_entries
             .get(&(
                 "reference:content-values".to_owned(),
@@ -1299,9 +1313,9 @@ fn builtin_content_values_put_long_stores_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .content_values_entries
             .get(&("reference:content-values".to_owned(), "optional".to_owned())),
         Some(&DexValue::Null)

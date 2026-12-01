@@ -393,7 +393,7 @@ fn window_get_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_window_callback(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -403,7 +403,7 @@ fn window_set_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_window_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -413,7 +413,7 @@ fn window_get_attributes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .window_layout_params(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -423,7 +423,7 @@ fn window_set_attributes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_window_layout_params(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -440,7 +440,7 @@ fn window_set_decor_fits_system_windows(
         name: "decorFitsSystemWindows".to_owned(),
     };
     Ok(call
-        .program()
+        .vm()
         .write_window_boolean(invocation, &field)
         .map(|()| DexExecutionResult::Void))
 }
@@ -465,7 +465,7 @@ fn window_set_contrast_enforced(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_window_boolean(
             invocation,
             &contrast_enforced_field(call.method().name.as_str()),
@@ -478,7 +478,7 @@ fn window_is_contrast_enforced(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_window_boolean(
             invocation,
             &contrast_enforced_field(call.method().name.as_str()),
@@ -517,7 +517,7 @@ fn window_set_bar_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_window_color(invocation, &bar_color_field(call.method().name.as_str()))
         .map(|()| DexExecutionResult::Void))
 }
@@ -527,7 +527,7 @@ fn window_get_bar_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_window_color(invocation, &bar_color_field(call.method().name.as_str()))
         .map(DexExecutionResult::Int))
 }
@@ -537,7 +537,7 @@ fn window_find_view_by_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_find_view_by_id(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -549,7 +549,7 @@ fn window_get_insets_controller(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .window_insets_controller(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -559,7 +559,7 @@ fn window_set_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_set_content_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -600,7 +600,7 @@ fn controller_set_system_bars_appearance(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_window_insets_controller_system_bars_appearance(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -612,7 +612,7 @@ fn controller_get_system_bars_appearance(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_window_insets_controller_system_bars_appearance(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -652,7 +652,7 @@ fn display_get_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .display_write_size(invocation)
         .map(|()| DexExecutionResult::Void))
 }

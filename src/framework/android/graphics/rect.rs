@@ -71,8 +71,8 @@ fn init_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rect_set_empty(invocation)
+        .vm()
+        .rect_set_empty(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -81,8 +81,8 @@ fn init_coords(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rect_set(invocation)
+        .vm()
+        .rect_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -104,13 +104,13 @@ fn init_copy(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
             arguments: smallvec::smallvec![invocation.arguments[0].clone()],
         };
         return Ok(call
-            .program()
-            .fw_rect_set_empty(&empty)
+            .vm()
+            .rect_set_empty(&empty)
             .map(|()| DexExecutionResult::Void));
     }
     Ok(call
-        .program()
-        .fw_rect_set_from_rect(invocation)
+        .vm()
+        .rect_set_from_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -119,8 +119,8 @@ fn set_coords(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rect_set(invocation)
+        .vm()
+        .rect_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -129,8 +129,8 @@ fn set_from_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rect_set_from_rect(invocation)
+        .vm()
+        .rect_set_from_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -139,8 +139,8 @@ fn set_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rect_set_empty(invocation)
+        .vm()
+        .rect_set_empty(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -149,7 +149,7 @@ fn dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rect_dimension(invocation, call.method().name.as_str())
+        .vm()
+        .rect_dimension(invocation, call.method().name.as_str())
         .map(DexExecutionResult::Int))
 }

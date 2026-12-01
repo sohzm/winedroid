@@ -1,10 +1,9 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
-use crate::apk::ApkArchive;
+use crate::apk::CachedApk;
 #[cfg(test)]
 use crate::binary_xml::XmlEndElement;
-use crate::binary_xml::{self, XmlAttribute, XmlEvent, XmlStartElement, XmlValue};
+use crate::binary_xml::{XmlAttribute, XmlEvent, XmlStartElement, XmlValue};
 use crate::dex_run::DexViewSnapshot;
 use crate::error::{Result, WinedroidError};
 use crate::resource_table::{self, ResourceFile};
@@ -22,7 +21,7 @@ const ANDROID_VIEW_VISIBLE: i32 = 0;
 const ANDROID_VIEW_INVISIBLE: i32 = 4;
 const ANDROID_VIEW_GONE: i32 = 8;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LayoutRenderSummary {
     pub lines: Vec<String>,
     pub text_elements: Vec<LayoutTextElement>,
@@ -30,7 +29,7 @@ pub struct LayoutRenderSummary {
     pub scrollable_view_ids: BTreeSet<u32>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LayoutTextElement {
     pub text: String,
     pub kind: LayoutTextKind,
@@ -56,13 +55,11 @@ pub struct LayoutTextElement {
     pub clip: Option<LayoutFrame>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct LayoutDrawable {
     pub resource_id: u32,
     pub path: String,
-    pub data: Vec<u8>,
-    pub resources: Vec<u8>,
-    pub theme: LayoutTheme,
+    pub content: crate::ui::ActivityImageContent,
     pub tint_color: Option<u32>,
 }
 
@@ -73,17 +70,7 @@ pub enum LayoutDrawableTint {
     Attribute(u32),
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LayoutTheme {
-    pub styles: Vec<LayoutThemeStyle>,
-    pub config: resource_table::ResourceResolutionConfig,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LayoutThemeStyle {
-    pub resource_id: u32,
-    pub force: bool,
-}
+pub use crate::theme::{LayoutTheme, LayoutThemeStyle};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LayoutViewVisibility {
@@ -113,6 +100,7 @@ pub struct LayoutFrame {
 }
 
 mod content;
+mod drawable;
 mod measure;
 mod projection;
 mod resource;
@@ -2535,19 +2523,7 @@ pub(crate) mod tests {
         data: u32,
     }
 
-    pub(crate) fn vector_theme_color_resource_table(attribute_id: u32, color: u32) -> Vec<u8> {
-        style_resource_table(&[TestStyleResource {
-            name: "AppTheme",
-            parent: None,
-            entries: vec![TestStyleEntry {
-                name: attribute_id,
-                value_type: 0x1c,
-                data: color,
-            }],
-        }])
-    }
-
-    fn empty_test_apk(label: &str) -> (std::path::PathBuf, ApkArchive) {
+    fn empty_test_apk(label: &str) -> (std::path::PathBuf, std::sync::Arc<CachedApk>) {
         let unique = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .expect("system clock should be after Unix epoch")
@@ -2560,7 +2536,7 @@ pub(crate) mod tests {
         zip::ZipWriter::new(file)
             .finish()
             .expect("test APK should finish");
-        let apk = ApkArchive::open(&path).expect("test APK should open");
+        let apk = CachedApk::open(&path).expect("test APK should open");
         (path, apk)
     }
 
@@ -3141,5 +3117,170 @@ pub(crate) mod tests {
             .iter()
             .filter(|element| !element.text.is_empty())
             .all(|element| element.view_id.is_none()));
+    }
+
+    // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource
+    #[test]
+    fn shape_background_resource_falls_back_to_known_framework_color() {
+        let resources = configured_test_resource_table(
+            "drawable",
+            &["icon"],
+            &["res/drawable/icon.xml"],
+            &[(0x03, 0)],
+            &[(0x03, 0)],
+        );
+        let config =
+            resource_table::ResourceResolutionConfig::android_with_display(35, 0, 1000, 600);
+        let theme = LayoutTheme {
+            styles: Vec::new(),
+            config,
+        };
+        let (apk_path, mut apk) = empty_test_apk("framework-color-background");
+
+        let style = test_shape_drawable_style(&mut apk, &resources, 0x0106_000d, &theme)
+            .expect("framework color background should resolve without error");
+        drop(apk);
+        std::fs::remove_file(&apk_path).expect("test APK should be removed");
+
+        assert_eq!(style, None);
+    }
+
+    // cite: frameworks-base ResourcesImpl.java#loadDrawable, loadDrawableForCookie
+    // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource
+    #[test]
+    fn resources_impl_selected_display_drawable_retains_config_and_malformed_xml_errors() {
+        use std::io::Write;
+
+        let resources = configured_test_resource_table(
+            "drawable",
+            &["icon", "bad_shape"],
+            &[
+                "res/drawable/icon.png",
+                "res/drawable-land/icon.png",
+                "res/drawable/bad_shape.xml",
+                "res/drawable-land/bad_shape.xml",
+            ],
+            &[(0x03, 0), (0x03, 2)],
+            &[(0x03, 1), (0x03, 3)],
+        );
+        let config =
+            resource_table::ResourceResolutionConfig::android_with_display(35, 0, 1000, 600);
+        let theme = LayoutTheme {
+            styles: Vec::new(),
+            config,
+        };
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock should be after Unix epoch")
+            .as_nanos();
+        let apk_path = std::env::temp_dir().join(format!(
+            "winedroid-qualified-drawable-{}-{unique}.apk",
+            std::process::id()
+        ));
+        let apk_file = std::fs::File::create(&apk_path).expect("test APK should be created");
+        let mut zip = zip::ZipWriter::new(apk_file);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("res/drawable/icon.png", options)
+            .expect("default drawable entry should start");
+        zip.write_all(b"default")
+            .expect("default drawable should write");
+        zip.start_file("res/drawable-land/icon.png", options)
+            .expect("configured drawable entry should start");
+        zip.write_all(b"configured")
+            .expect("configured drawable should write");
+        zip.start_file("res/drawable/bad_shape.xml", options)
+            .expect("default shape entry should start");
+        zip.write_all(b"default")
+            .expect("default shape should write");
+        zip.start_file("res/drawable-land/bad_shape.xml", options)
+            .expect("configured shape entry should start");
+        zip.write_all(b"configured")
+            .expect("configured shape should write");
+        zip.finish().expect("test APK should finish");
+
+        let apk = CachedApk::open(&apk_path).expect("test APK should open");
+        let drawable = load_drawable_resource_from_apk(&apk, &resources, 0x7f01_0000, &theme)
+            .expect("configured drawable should load");
+
+        assert_eq!(drawable.path, "res/drawable-land/icon.png");
+        assert_eq!(
+            drawable.content,
+            crate::ui::ActivityImageContent::Raster(std::sync::Arc::from(b"configured".as_slice()))
+        );
+
+        let xml_error = load_drawable_resource_from_apk(&apk, &resources, 0x7f01_0001, &theme)
+            .expect_err("malformed configured xml drawable should propagate");
+        assert!(xml_error
+            .to_string()
+            .contains("res/drawable-land/bad_shape.xml"));
+
+        let error = test_shape_drawable_style(&apk, &resources, 0x7f01_0001, &theme)
+            .expect_err("malformed configured shape drawable should propagate");
+        drop(apk);
+        std::fs::remove_file(&apk_path).expect("test APK should be removed");
+
+        assert!(error
+            .to_string()
+            .contains("failed to parse shape background resource"));
+    }
+
+    // cite: frameworks-base ResourceTypes.cpp#ResTable::getResource, ResTable::resolveReference
+    // cite: frameworks-base ResourcesImpl.java#loadDrawableForCookie
+    #[test]
+    fn configured_drawable_file_alias_reaches_terminal_file_and_shape_classification() {
+        use std::io::Write;
+
+        let resources = configured_test_resource_table(
+            "drawable",
+            &["icon_alias", "icon"],
+            &["res/drawable/icon.xml", "res/drawable-land/icon.xml"],
+            &[(0x01, 0x7f01_0001), (0x03, 0)],
+            &[(0x01, 0x7f01_0001), (0x03, 1)],
+        );
+        let config =
+            resource_table::ResourceResolutionConfig::android_with_display(35, 0, 1000, 600);
+        let file =
+            resource_table::resolve_resource_file_for_config(&resources, 0x7f01_0000, config)
+                .expect("configured drawable alias should resolve")
+                .expect("configured drawable alias should exist");
+        let classified = is_drawable_file_resource(&resources, 0x7f01_0000, config)
+            .expect("configured drawable alias classification should resolve");
+
+        assert_eq!(file.resource_id, 0x7f01_0001);
+        assert_eq!(file.path, "res/drawable-land/icon.xml");
+        assert!(classified);
+
+        let unique = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("system clock should be after Unix epoch")
+            .as_nanos();
+        let apk_path = std::env::temp_dir().join(format!(
+            "winedroid-aliased-shape-{}-{unique}.apk",
+            std::process::id()
+        ));
+        let apk_file = std::fs::File::create(&apk_path).expect("test APK should be created");
+        let mut zip = zip::ZipWriter::new(apk_file);
+        let options = zip::write::SimpleFileOptions::default();
+        zip.start_file("res/drawable/icon.xml", options)
+            .expect("default drawable entry should start");
+        zip.write_all(b"default")
+            .expect("default drawable should write");
+        zip.start_file("res/drawable-land/icon.xml", options)
+            .expect("configured drawable entry should start");
+        zip.write_all(b"configured")
+            .expect("configured drawable should write");
+        zip.finish().expect("test APK should finish");
+
+        let theme = LayoutTheme {
+            styles: Vec::new(),
+            config,
+        };
+        let apk = CachedApk::open(&apk_path).expect("test APK should open");
+        let error = test_shape_drawable_style(&apk, &resources, 0x7f01_0000, &theme)
+            .expect_err("aliased malformed configured shape should propagate");
+        drop(apk);
+        std::fs::remove_file(&apk_path).expect("test APK should be removed");
+
+        assert!(error.to_string().contains("res/drawable-land/icon.xml"));
     }
 }

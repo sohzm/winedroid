@@ -178,7 +178,7 @@ fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 fn get_parent(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().read_view_parent(inv))
+        .and_then(|inv| call.vm().read_view_parent(inv))
         .unwrap_or(DexValue::Null);
     Ok(Some(DexExecutionResult::Value(value)))
 }
@@ -212,7 +212,7 @@ fn on_descendant_invalidated(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_parent_on_descendant_invalidated(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -222,7 +222,7 @@ fn view_manager_add_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_manager_add_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -232,7 +232,7 @@ fn view_manager_remove_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_manager_remove_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -244,7 +244,7 @@ fn view_manager_update_view_layout(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_manager_update_view_layout(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -260,7 +260,7 @@ fn get_current_window_metrics(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .current_window_metrics(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -270,7 +270,7 @@ fn layout_params_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .init_window_manager_layout_params(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -280,7 +280,7 @@ fn layout_params_set_title(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .window_manager_layout_params_set_title(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -290,7 +290,7 @@ fn layout_params_get_title(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .window_manager_layout_params_title(invocation)
         .map(DexExecutionResult::Value))
 }

@@ -313,7 +313,7 @@ fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 fn contains_key(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|invocation| call.program().bundle_contains_key(invocation))
+        .and_then(|invocation| call.vm().bundle_contains_key(invocation))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -321,7 +321,7 @@ fn contains_key(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
 fn size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|invocation| call.program().bundle_size(invocation))
+        .and_then(|invocation| call.vm().bundle_size(invocation))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -331,14 +331,14 @@ fn is_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .bundle_is_empty(invocation)
         .map(DexExecutionResult::Int))
 }
 
 fn put_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().write_bundle_string(invocation).is_none() {
+        if call.vm().write_bundle_string(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -350,7 +350,7 @@ fn get_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_bundle_string(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -371,7 +371,7 @@ fn get_scalar(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         _ => return Ok(None),
     };
     let Some(value) = call
-        .program()
+        .vm()
         .read_bundle_scalar(invocation, box_descriptor, default_value)
     else {
         return Ok(None);
@@ -396,7 +396,7 @@ fn put_scalar(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
             _ => return Ok(None),
         };
         if call
-            .program()
+            .vm()
             .write_bundle_scalar(invocation, box_descriptor)
             .is_none()
         {
@@ -411,7 +411,7 @@ fn put_typed_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_bundle_object(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -421,7 +421,7 @@ fn get_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .bundle_get(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -429,14 +429,14 @@ fn get_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
 fn key_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|invocation| call.program().bundle_key_set(invocation))
+        .and_then(|invocation| call.vm().bundle_key_set(invocation))
         .unwrap_or_else(|| DexValue::Reference(Rc::from("Ljava/util/Set;.empty")));
     Ok(Some(DexExecutionResult::Value(value)))
 }
 
 fn init_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().initialize_bundle(invocation).is_none() {
+        if call.vm().initialize_bundle(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -448,7 +448,7 @@ fn init_copy(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_bundle_copy(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -456,14 +456,14 @@ fn init_copy(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
 fn get_object_entry(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|invocation| call.program().bundle_get_object_entry(invocation))
+        .and_then(|invocation| call.vm().bundle_get_object_entry(invocation))
         .unwrap_or(DexValue::Null);
     Ok(Some(DexExecutionResult::Value(value)))
 }
 
 fn remove_entry(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().remove_bundle_entry(invocation).is_none() {
+        if call.vm().remove_bundle_entry(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -472,7 +472,7 @@ fn remove_entry(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
 
 fn put_all(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().bundle_put_all(invocation).is_none() {
+        if call.vm().bundle_put_all(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -484,7 +484,7 @@ fn put_char_sequence(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_bundle_char_sequence(invocation)
         .map(|()| DexExecutionResult::Void))
 }

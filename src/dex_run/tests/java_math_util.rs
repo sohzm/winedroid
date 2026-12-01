@@ -418,9 +418,9 @@ fn builtin_big_decimal_zero_to_string_returns_zero() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .text
+            .borrow()
             .math_context_values
             .get("object:20")
             .cloned(),

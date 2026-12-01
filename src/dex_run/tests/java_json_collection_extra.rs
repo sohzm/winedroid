@@ -274,9 +274,9 @@ fn builtin_json_object_put_int_stores_value_and_returns_object() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .json_entries
             .get(&("reference:json".to_owned(), "elapsed".to_owned())),
         Some(&DexValue::Int(7))
@@ -284,9 +284,9 @@ fn builtin_json_object_put_int_stores_value_and_returns_object() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .json_entries
             .get(&("reference:json".to_owned(), "country".to_owned())),
         Some(&DexValue::String(std::rc::Rc::from("US")))
@@ -294,9 +294,9 @@ fn builtin_json_object_put_int_stores_value_and_returns_object() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .json_entries
             .get(&("reference:json".to_owned(), "duration".to_owned())),
         Some(&DexValue::Long(42))

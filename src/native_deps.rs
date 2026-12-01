@@ -1,5 +1,43 @@
 use crate::abi::GuestAbi;
-use crate::inspect::NativeLibrary;
+use crate::elf::ElfSummary;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NativeLibrary {
+    pub(crate) abi: String,
+    pub(crate) name: String,
+    pub(crate) compressed_size: u64,
+    pub(crate) uncompressed_size: u64,
+    pub(crate) elf: ElfSummary,
+}
+
+impl NativeLibrary {
+    pub fn abi(&self) -> &str {
+        &self.abi
+    }
+
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub fn apk_path(&self) -> String {
+        format!("lib/{}/{}", self.abi, self.name)
+    }
+
+    pub fn needed_libraries(&self) -> &[String] {
+        &self.elf.needed_libraries
+    }
+
+    #[cfg(test)]
+    pub(crate) fn for_test(abi: &str, name: &str, elf: ElfSummary) -> Self {
+        Self {
+            abi: abi.to_owned(),
+            name: name.to_owned(),
+            compressed_size: 0,
+            uncompressed_size: 0,
+            elf,
+        }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NativeDependencyPlan {
@@ -95,7 +133,6 @@ fn display_list(values: &[String]) -> String {
 mod tests {
     use super::*;
     use crate::elf::{ElfClass, ElfEndian, ElfMachine, ElfSummary};
-    use crate::inspect::NativeLibrary;
 
     #[test]
     fn separates_app_system_and_missing_dependencies() {

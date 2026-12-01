@@ -95,7 +95,7 @@ fn set_orientation(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         name: "orientation".to_owned(),
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field_and_request_layout(invocation, &field)
         .map(|()| DexExecutionResult::Void))
 }
@@ -110,7 +110,7 @@ fn set_gravity(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         name: "gravity".to_owned(),
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field_and_request_layout(invocation, &field)
         .map(|()| DexExecutionResult::Void))
 }
@@ -132,7 +132,7 @@ fn layout_params_init_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_group_layout_params_size(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -144,7 +144,7 @@ fn layout_params_init_size_and_weight(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_linear_layout_params_size_and_weight(invocation)
         .map(|()| DexExecutionResult::Void))
 }

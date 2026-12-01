@@ -111,7 +111,7 @@ fn inflate_with_attach(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     let value = call
-        .program()
+        .vm()
         .layout_inflater_inflate_and_finish(invocation, 4, call.depth())?;
     Ok(Some(DexExecutionResult::Value(value)))
 }
@@ -121,7 +121,7 @@ fn inflate_without_attach(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     let value = call
-        .program()
+        .vm()
         .layout_inflater_inflate_and_finish(invocation, 3, call.depth())?;
     Ok(Some(DexExecutionResult::Value(value)))
 }

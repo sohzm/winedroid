@@ -176,8 +176,8 @@ fn add_on_global_layout_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_add_view_tree_observer_global_layout_listener(invocation)
+        .vm()
+        .add_view_tree_observer_global_layout_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -188,8 +188,8 @@ fn remove_on_global_layout_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_remove_view_tree_observer_global_layout_listener(invocation)
+        .vm()
+        .remove_view_tree_observer_global_layout_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -200,8 +200,8 @@ fn add_on_scroll_changed_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_add_view_tree_observer_scroll_changed_listener(invocation)
+        .vm()
+        .add_view_tree_observer_scroll_changed_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -212,8 +212,8 @@ fn remove_on_scroll_changed_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_remove_view_tree_observer_scroll_changed_listener(invocation)
+        .vm()
+        .remove_view_tree_observer_scroll_changed_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -222,8 +222,8 @@ fn add_on_pre_draw_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_add_view_tree_observer_pre_draw_listener(invocation)
+        .vm()
+        .add_view_tree_observer_pre_draw_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -232,8 +232,8 @@ fn remove_on_pre_draw_listener(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_remove_view_tree_observer_pre_draw_listener(invocation)
+        .vm()
+        .remove_view_tree_observer_pre_draw_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -242,8 +242,8 @@ fn add_on_draw_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_add_view_tree_observer_draw_listener(invocation)
+        .vm()
+        .add_view_tree_observer_draw_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -252,8 +252,8 @@ fn remove_on_draw_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_remove_view_tree_observer_draw_listener(invocation)
+        .vm()
+        .remove_view_tree_observer_draw_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -264,8 +264,8 @@ fn add_on_window_focus_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_add_view_tree_observer_window_focus_change_listener(invocation)
+        .vm()
+        .add_view_tree_observer_window_focus_change_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -276,8 +276,8 @@ fn remove_on_window_focus_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_remove_view_tree_observer_window_focus_change_listener(invocation)
+        .vm()
+        .remove_view_tree_observer_window_focus_change_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -288,8 +288,8 @@ fn add_on_touch_mode_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_add_view_tree_observer_touch_mode_change_listener(invocation)
+        .vm()
+        .add_view_tree_observer_touch_mode_change_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -300,7 +300,7 @@ fn remove_on_touch_mode_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_remove_view_tree_observer_touch_mode_change_listener(invocation)
+        .vm()
+        .remove_view_tree_observer_touch_mode_change_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }

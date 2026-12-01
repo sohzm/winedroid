@@ -93,6 +93,20 @@ impl DexFile {
             })
     }
 
+    // cite: art dex_file.cc#FindTypeId
+    pub fn find_type_index(&self, descriptor: &str) -> Option<u32> {
+        if let Ok(index) = self
+            .type_descriptors
+            .binary_search_by(|entry| entry.as_str().cmp(descriptor))
+        {
+            return u32::try_from(index).ok();
+        }
+        self.type_descriptors
+            .iter()
+            .position(|entry| entry == descriptor)
+            .and_then(|index| u32::try_from(index).ok())
+    }
+
     pub fn find_class(&self, descriptor: &str) -> Option<&DexClassDef> {
         self.class_by_descriptor
             .get(descriptor)

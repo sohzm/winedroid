@@ -172,7 +172,7 @@ fn bootstraps_autofill_callback_framework_metadata() {
         "Ljava/lang/Class;:{descriptor}"
     )))]);
     assert_eq!(
-        program.class_get_modifiers(&class),
+        program.fw().class_get_modifiers(&class),
         Some((JAVA_ACC_PUBLIC | JAVA_ACC_ABSTRACT | DEX_ACC_STATIC) as i32)
     );
 }

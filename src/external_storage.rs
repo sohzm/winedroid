@@ -263,6 +263,7 @@ impl ExternalStoragePolicy {
         true
     }
 
+    #[cfg(test)]
     pub fn manages_external_storage(&self) -> bool {
         // cite: frameworks-base Environment.java#isExternalStorageManager
         self.runtime_access.all_files_access

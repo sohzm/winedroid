@@ -109,15 +109,6 @@ impl DexProgram {
         method: &DexMethodId,
         invocation: Option<&DexInvocation>,
     ) -> Option<DexExecutionResult> {
-        self.invoke_builtin_method_hinted(None, method, invocation)
-    }
-
-    pub(super) fn invoke_builtin_method_hinted(
-        &self,
-        hint_key: Option<usize>,
-        method: &DexMethodId,
-        invocation: Option<&DexInvocation>,
-    ) -> Option<DexExecutionResult> {
         let method_metric_start = crate::method_metrics::start_timing();
         if let Ok(Some(result)) =
             self.invoke_registered_framework_method(method, invocation, 0, None)
@@ -125,6 +116,16 @@ impl DexProgram {
             crate::method_metrics::record_builtin_call_elapsed(method_metric_start);
             return Some(result);
         }
+        self.invoke_third_party_runtime_builtin_hinted(None, method, invocation)
+    }
+
+    pub(super) fn invoke_third_party_runtime_builtin_hinted(
+        &self,
+        hint_key: Option<usize>,
+        method: &DexMethodId,
+        invocation: Option<&DexInvocation>,
+    ) -> Option<DexExecutionResult> {
+        let method_metric_start = crate::method_metrics::start_timing();
         if let Some(key) = hint_key {
             let hint = self.caches.borrow().builtin_family_hints.get(&key).copied();
             if let Some(family) = hint {

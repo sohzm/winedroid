@@ -279,7 +279,7 @@ fn input_event_is_from_source(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .input_event_is_from_source(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -289,7 +289,7 @@ fn motion_event_action(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_action(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -299,7 +299,7 @@ fn motion_event_action_masked(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_action_masked(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -309,7 +309,7 @@ fn motion_event_meta_state(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_meta_state(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -319,7 +319,7 @@ fn motion_event_down_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_time(invocation, &down_time_field())
         .map(|v| DexExecutionResult::Value(DexValue::Long(v))))
 }
@@ -329,7 +329,7 @@ fn motion_event_event_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_time(invocation, &event_time_field())
         .map(|v| DexExecutionResult::Value(DexValue::Long(v))))
 }
@@ -341,7 +341,7 @@ fn motion_event_obtain_no_history(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_obtain_no_history(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -361,7 +361,7 @@ fn motion_event_x(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_axis_value(invocation, &x_field())
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
@@ -371,7 +371,7 @@ fn motion_event_y(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_axis_value(invocation, &y_field())
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
@@ -381,7 +381,7 @@ fn motion_event_pressure(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_pressure(invocation)
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
@@ -391,7 +391,7 @@ fn motion_event_source(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .motion_event_source(invocation)
         .map(DexExecutionResult::Int))
 }

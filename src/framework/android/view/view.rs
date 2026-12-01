@@ -1085,9 +1085,7 @@ fn perform_click(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let handled = call
-        .program()
-        .perform_view_click(invocation, call.depth())?;
+    let handled = call.vm().perform_view_click(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Int(handled)))
 }
 
@@ -1096,7 +1094,7 @@ fn measure(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .measure_view_with_dispatch(invocation, call.depth() + 1)?
         .map(|()| DexExecutionResult::Void))
 }
@@ -1106,7 +1104,7 @@ fn transform_matrix(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_transform_matrix(invocation, call.method().name.as_str())
         .map(|()| DexExecutionResult::Void))
 }
@@ -1116,7 +1114,7 @@ fn set_tag_keyed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_tag(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1126,7 +1124,7 @@ fn set_tag_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_default_view_tag(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1136,7 +1134,7 @@ fn get_tag_keyed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_tag(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1146,7 +1144,7 @@ fn get_tag_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_default_view_tag(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1154,7 +1152,7 @@ fn get_tag_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
 fn get_parent(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().read_view_parent(inv))
+        .and_then(|inv| call.vm().read_view_parent(inv))
         .unwrap_or(DexValue::Null);
     Ok(Some(DexExecutionResult::Value(value)))
 }
@@ -1186,7 +1184,7 @@ fn get_root_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_root(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1196,7 +1194,7 @@ fn get_root_window_insets(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_root_window_insets(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1235,7 +1233,7 @@ fn get_handler(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_handler(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1260,7 +1258,7 @@ fn add_on_attach_state_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .add_view_attach_state_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1272,7 +1270,7 @@ fn remove_on_attach_state_change_listener(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .remove_view_attach_state_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1280,7 +1278,7 @@ fn remove_on_attach_state_change_listener(
 fn is_attached_to_window(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().view_is_attached_to_window(inv))
+        .and_then(|inv| call.vm().view_is_attached_to_window(inv))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -1288,7 +1286,7 @@ fn is_attached_to_window(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
 fn is_hardware_accelerated(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().view_is_hardware_accelerated(inv))
+        .and_then(|inv| call.vm().view_is_hardware_accelerated(inv))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -1296,7 +1294,7 @@ fn is_hardware_accelerated(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
 fn has_window_focus(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().view_has_window_focus(inv))
+        .and_then(|inv| call.vm().view_has_window_focus(inv))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -1306,7 +1304,7 @@ fn layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_layout(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1316,7 +1314,7 @@ fn set_bound(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bound(invocation, call.method().name.as_str())
         .map(|()| DexExecutionResult::Void))
 }
@@ -1326,7 +1324,7 @@ fn set_measured_dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_set_measured_dimension(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1336,7 +1334,7 @@ fn on_measure(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_measure(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1346,7 +1344,7 @@ fn on_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_on_layout(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1356,7 +1354,7 @@ fn invalidate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_invalidated(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1366,7 +1364,7 @@ fn get_measured_dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_measured_dimension(invocation, call.method().name.as_str())
         .map(DexExecutionResult::Int))
 }
@@ -1376,7 +1374,7 @@ fn unschedule_drawable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_unschedule_drawable(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1405,7 +1403,7 @@ fn set_background(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_background(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1415,7 +1413,7 @@ fn set_background_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_background_color(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1433,7 +1431,7 @@ fn set_background_resource(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
     let background = if *resource_id == 0 {
         DexValue::Null
     } else {
-        call.program()
+        call.vm()
             .drawable_resource_value(u32::from_ne_bytes(resource_id.to_ne_bytes()))
     };
     call.write_field(
@@ -1449,7 +1447,7 @@ fn get_background(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_background(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1459,7 +1457,7 @@ fn set_minimum_width(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field_and_request_layout(invocation, &view_field("I", "minWidth"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -1469,7 +1467,7 @@ fn set_minimum_height(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field_and_request_layout(invocation, &view_field("I", "minHeight"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -1479,7 +1477,7 @@ fn set_background_tint_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_background_tint_list(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1489,7 +1487,7 @@ fn get_background_tint_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_background_tint_list(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1499,7 +1497,7 @@ fn set_background_tint_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_background_tint_mode(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1509,7 +1507,7 @@ fn get_background_tint_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_background_tint_mode(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1519,7 +1517,7 @@ fn set_outline_provider(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_outline_provider(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1529,7 +1527,7 @@ fn get_outline_provider(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_outline_provider(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1539,7 +1537,7 @@ fn set_content_description(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_content_description(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1549,7 +1547,7 @@ fn get_content_description(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_content_description(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1559,7 +1557,7 @@ fn set_tooltip_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_tooltip_text(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1569,14 +1567,14 @@ fn get_tooltip_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_tooltip_text(invocation)
         .map(DexExecutionResult::Value))
 }
 
 fn get_context(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().active_context_value(),
+        call.vm().active_context_value(),
     )))
 }
 
@@ -1598,7 +1596,7 @@ fn get_autofill_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_autofill_id(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1606,7 +1604,7 @@ fn get_autofill_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
 fn is_laid_out(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let value = call
         .invocation()
-        .and_then(|inv| call.program().read_view_is_laid_out(inv))
+        .and_then(|inv| call.vm().read_view_is_laid_out(inv))
         .unwrap_or(0);
     Ok(Some(DexExecutionResult::Int(value)))
 }
@@ -1615,7 +1613,7 @@ fn get_dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     let value = call
         .invocation()
         .and_then(|inv| {
-            call.program()
+            call.vm()
                 .read_view_dimension(inv, call.method().name.as_str())
         })
         .unwrap_or(0);
@@ -1627,7 +1625,7 @@ fn get_location_on_screen(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_location_into_array(invocation, true)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1637,7 +1635,7 @@ fn get_location_in_window(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_location_into_array(invocation, false)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1649,7 +1647,7 @@ fn get_window_visible_display_frame(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_window_visible_display_frame(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1659,7 +1657,7 @@ fn set_padding(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_padding(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1690,7 +1688,7 @@ fn set_window_insets_animation_callback(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_window_insets_animation_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1702,7 +1700,7 @@ fn set_view_translation_callback(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_translation_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1712,7 +1710,7 @@ fn set_on_click_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_click_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1722,7 +1720,7 @@ fn set_on_key_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_key_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1732,7 +1730,7 @@ fn set_on_touch_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_touch_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1742,7 +1740,7 @@ fn set_on_drag_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_drag_listener(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1765,7 +1763,7 @@ fn post_on_animation(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_view_runnable(invocation, Some(0))
         .map(|_| DexExecutionResult::Void))
 }
@@ -1775,7 +1773,7 @@ fn post(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_view_runnable(invocation, Some(0))
         .map(DexExecutionResult::Int))
 }
@@ -1785,7 +1783,7 @@ fn post_delayed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_view_runnable(invocation, None)
         .map(DexExecutionResult::Int))
 }
@@ -1795,7 +1793,7 @@ fn remove_callbacks(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .remove_view_callbacks(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -1805,7 +1803,7 @@ fn set_visibility(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_visibility(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1815,7 +1813,7 @@ fn get_visibility(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_visibility(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -1825,7 +1823,7 @@ fn is_shown(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_is_shown(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -1835,7 +1833,7 @@ fn set_system_ui_visibility(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_system_ui_visibility(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1845,7 +1843,7 @@ fn get_system_ui_visibility(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_system_ui_visibility(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -1855,7 +1853,7 @@ fn set_layout_params(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_layout_params(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1865,7 +1863,7 @@ fn get_layout_params(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_layout_params(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -1875,7 +1873,7 @@ fn set_focusable_bool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_focusable_bool(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1885,7 +1883,7 @@ fn set_focusable_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_focusable_mode(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1895,7 +1893,7 @@ fn get_focusable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(invocation, &view_field("I", "focusableMode"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -1905,7 +1903,7 @@ fn set_focusable_in_touch_mode(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "focusableInTouchMode"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -1920,7 +1918,7 @@ fn is_focus_flag(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         _ => return Ok(None),
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", field_name), 0)
         .map(DexExecutionResult::Int))
 }
@@ -1932,7 +1930,7 @@ fn set_default_focus_highlight_enabled(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "defaultFocusHighlightEnabled"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -1944,7 +1942,7 @@ fn get_default_focus_highlight_enabled(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(
             invocation,
             &view_field("Z", "defaultFocusHighlightEnabled"),
@@ -1958,7 +1956,7 @@ fn is_focused(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "focused"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -1968,7 +1966,7 @@ fn set_force_dark_allowed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "forceDarkAllowed"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -1978,7 +1976,7 @@ fn is_force_dark_allowed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "forceDarkAllowed"), 1)
         .map(DexExecutionResult::Int))
 }
@@ -1988,7 +1986,7 @@ fn set_over_scroll_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &view_field("I", "overScrollMode"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -1998,7 +1996,7 @@ fn get_over_scroll_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(invocation, &view_field("I", "overScrollMode"), 1)
         .map(DexExecutionResult::Int))
 }
@@ -2008,7 +2006,7 @@ fn set_layout_direction(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_layout_direction(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -2018,7 +2016,7 @@ fn set_keep_screen_on(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "keepScreenOn"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2028,7 +2026,7 @@ fn get_keep_screen_on(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "keepScreenOn"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2038,7 +2036,7 @@ fn set_requested_frame_rate(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_requested_frame_rate(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -2048,7 +2046,7 @@ fn set_alpha(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_render_node_float_property(
             invocation,
             &view_field("F", "alpha"),
@@ -2063,7 +2061,7 @@ fn get_alpha(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_float_field(invocation, &view_field("F", "alpha"), 1.0)
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
@@ -2073,7 +2071,7 @@ fn set_elevation(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_render_node_float_property(
             invocation,
             &view_field("F", "elevation"),
@@ -2088,7 +2086,7 @@ fn get_elevation(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_float_field(invocation, &view_field("F", "elevation"), 0.0)
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
@@ -2100,7 +2098,7 @@ fn set_important_for_accessibility(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &view_field("I", "importantForAccessibility"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2112,7 +2110,7 @@ fn get_important_for_accessibility(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(invocation, &view_field("I", "importantForAccessibility"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2122,7 +2120,7 @@ fn set_important_for_autofill(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &view_field("I", "importantForAutofill"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2132,7 +2130,7 @@ fn get_important_for_autofill(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(invocation, &view_field("I", "importantForAutofill"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2144,7 +2142,7 @@ fn set_important_for_content_capture(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &view_field("I", "importantForContentCapture"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2156,7 +2154,7 @@ fn get_important_for_content_capture(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(
             invocation,
             &view_field("I", "importantForContentCapture"),
@@ -2170,7 +2168,7 @@ fn set_clickable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "clickable"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2180,7 +2178,7 @@ fn is_clickable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "clickable"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2190,7 +2188,7 @@ fn set_long_clickable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "longClickable"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2200,7 +2198,7 @@ fn is_long_clickable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "longClickable"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2210,7 +2208,7 @@ fn set_scroll_container(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "scrollContainer"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2220,7 +2218,7 @@ fn is_scroll_container(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "scrollContainer"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2232,7 +2230,7 @@ fn set_save_from_parent_enabled(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_bool_field(invocation, &view_field("Z", "saveFromParentEnabled"))
         .map(|()| DexExecutionResult::Void))
 }
@@ -2242,7 +2240,7 @@ fn is_save_from_parent_enabled(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "saveFromParentEnabled"), 1)
         .map(DexExecutionResult::Int))
 }
@@ -2254,18 +2252,14 @@ fn set_system_gesture_exclusion_rects(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_system_gesture_exclusion_rects(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
 fn request_layout(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call
-            .program()
-            .write_view_layout_requested(invocation)
-            .is_none()
-        {
+        if call.vm().write_view_layout_requested(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -2277,7 +2271,7 @@ fn is_layout_requested(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_bool_field(invocation, &view_field("Z", "layoutRequested"), 0)
         .map(DexExecutionResult::Int))
 }
@@ -2287,7 +2281,7 @@ fn request_focus(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .request_view_focus(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -2297,7 +2291,7 @@ fn clear_focus(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .clear_view_focus(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -2352,7 +2346,7 @@ fn set_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_id(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -2362,7 +2356,7 @@ fn get_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_id(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -2372,7 +2366,7 @@ fn get_unique_drawing_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_unique_drawing_id(invocation)
         .map(|v| DexExecutionResult::Value(DexValue::Long(v))))
 }
@@ -2382,7 +2376,7 @@ fn get_drawing_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_drawing_time(invocation)
         .map(|v| DexExecutionResult::Value(DexValue::Long(v))))
 }
@@ -2392,7 +2386,7 @@ fn find_view_by_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_find_view_by_id(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -2402,7 +2396,7 @@ fn on_touch_event(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_on_touch_event(invocation)
         .map(DexExecutionResult::Int))
 }

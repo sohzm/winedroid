@@ -338,7 +338,7 @@ fn unpark(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .lock_support_unpark(invocation)
         .map(|()| DexExecutionResult::Void))
 }

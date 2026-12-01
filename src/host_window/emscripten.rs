@@ -3,12 +3,12 @@ use std::cell::RefCell;
 use crate::error::{Result, WinedroidError};
 use crate::frame_clock::FrameClock;
 use crate::host_window::session::{
-    apply_runtime_frame_interval, drive_session_frame, initial_render_scroll_y,
-    install_render_surface_state, interactive_pointer_release_action, refresh_idle_render_surface,
-    rendered_click_target_at, scroll_active_surface, scrolled_render_surface, session_key_input,
-    session_touch_swipe, ActiveClickHandlerGuard, ActiveRenderSurfaceGuard,
-    InteractivePointerMotionState, InteractivePointerReleaseAction, NativeTextUpdate,
-    RenderedClickTarget, SessionSurfaceHost, ACTIVE_RENDER_SURFACE, ACTIVE_RENDER_SURFACE_SIZE,
+    active_render_surface, active_render_surface_size, apply_runtime_frame_interval,
+    drive_session_frame, initial_render_scroll_y, install_render_surface_state,
+    interactive_pointer_release_action, refresh_idle_render_surface, rendered_click_target_at,
+    scroll_active_surface, scrolled_render_surface, session_key_input, session_touch_swipe,
+    ActiveClickHandlerGuard, ActiveRenderSurfaceGuard, InteractivePointerMotionState,
+    InteractivePointerReleaseAction, RenderedClickTarget, SessionSurfaceHost,
     FALLBACK_FRAMES_PER_SECOND,
 };
 use crate::host_window::{ActivityClickHandler, ActivityWindowRequest};
@@ -44,13 +44,6 @@ impl SessionSurfaceHost for BrowserHost {
         if let Err(error) = present_active_surface() {
             report_error("Browser render failed", &error);
         }
-    }
-
-    fn refresh_native_text(
-        &self,
-        _handler: &ActivityClickHandler,
-    ) -> Result<Vec<NativeTextUpdate>> {
-        Ok(Vec::new())
     }
 }
 
@@ -313,8 +306,7 @@ fn wake_runtime_frames() {
 fn present_active_surface() -> Result<()> {
     let (width, height) = active_surface_size()
         .ok_or_else(|| WinedroidError::new("browser renderer has no active surface size"))?;
-    let surface = ACTIVE_RENDER_SURFACE
-        .with(|surface| surface.borrow().clone())
+    let surface = active_render_surface()
         .ok_or_else(|| WinedroidError::new("browser renderer has no active surface"))?;
     let surface = scrolled_render_surface(&surface, width, height);
     let pixel_scale = unsafe { winedroid_web_device_pixel_ratio() }.clamp(1.0, 3.0) as f32;
@@ -343,7 +335,7 @@ fn present_active_surface() -> Result<()> {
 }
 
 fn active_surface_size() -> Option<(u32, u32)> {
-    ACTIVE_RENDER_SURFACE_SIZE.with(|size| *size.borrow())
+    active_render_surface_size()
 }
 
 fn clamped_point(point: (f64, f64), width: u32, height: u32) -> (u32, u32) {

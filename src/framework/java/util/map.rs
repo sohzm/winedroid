@@ -459,7 +459,7 @@ fn map_entry_get_key(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .map_entry_key(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -469,7 +469,7 @@ fn map_entry_get_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .map_entry_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -479,7 +479,7 @@ fn map_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_hash_map_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -489,7 +489,7 @@ fn map_contains_key(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .hash_map_contains_key(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -499,7 +499,7 @@ fn map_put(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_hash_map_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -508,11 +508,7 @@ fn map_put_all(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .initialize_hash_map_from_map(invocation)
-        .is_none()
-    {
+    if call.vm().initialize_hash_map_from_map(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -523,7 +519,7 @@ fn map_remove(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .remove_hash_map_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -532,7 +528,7 @@ fn map_clear(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call.program().clear_hash_map(invocation).is_none() {
+    if call.vm().clear_hash_map(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -543,7 +539,7 @@ fn map_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .hash_map_size(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -553,7 +549,7 @@ fn map_is_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .hash_map_is_empty(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -563,7 +559,7 @@ fn map_entry_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .map_entry_set(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -573,7 +569,7 @@ fn map_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .map_values(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -583,7 +579,7 @@ fn map_key_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .map_key_set(invocation)
         .map(DexExecutionResult::Value))
 }

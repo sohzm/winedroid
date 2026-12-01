@@ -42,8 +42,8 @@ fn put_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_content_values_string(invocation)
+        .vm()
+        .write_content_values_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -52,7 +52,7 @@ fn put_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_content_values_long(invocation)
+        .vm()
+        .write_content_values_long(invocation)
         .map(|()| DexExecutionResult::Void))
 }

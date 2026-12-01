@@ -410,7 +410,7 @@ fn init_delegate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_reader_delegate(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -419,7 +419,7 @@ fn file_reader_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().initialize_file_reader_from_file(invocation))
+    Ok(call.vm().initialize_file_reader_from_file(invocation))
 }
 
 fn reader_read_line(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -427,7 +427,7 @@ fn reader_read_line(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .reader_read_line(receiver)
         .map(DexExecutionResult::Value))
 }
@@ -437,7 +437,7 @@ fn string_reader_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_string_reader(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -447,7 +447,7 @@ fn string_reader_read_char(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_string_reader_char(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -457,7 +457,7 @@ fn string_reader_read_buffer(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_string_reader_buffer(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -467,7 +467,7 @@ fn string_reader_close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .close_string_reader(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -477,14 +477,14 @@ fn reader_read_char(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_reader_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .read_string_reader_char(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -494,14 +494,14 @@ fn reader_read_buffer(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_reader_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .read_string_reader_buffer(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -511,14 +511,14 @@ fn reader_close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_reader_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .close_string_reader(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -527,7 +527,7 @@ fn file_writer_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().initialize_file_writer_from_file(invocation))
+    Ok(call.vm().initialize_file_writer_from_file(invocation))
 }
 
 fn file_writer_write_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -535,7 +535,7 @@ fn file_writer_write_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_writer_write_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -544,22 +544,18 @@ fn writer_write_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .file_writer_write_string(invocation)
-        .is_some()
-    {
+    if call.vm().file_writer_write_string(invocation).is_some() {
         return Ok(Some(DexExecutionResult::Void));
     }
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .write_string_writer_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -569,14 +565,14 @@ fn writer_write_string_range(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .write_string_writer_string_range(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -586,14 +582,14 @@ fn writer_write_char(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .write_string_writer_char(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -603,14 +599,14 @@ fn writer_append(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .append_string_writer(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -620,14 +616,14 @@ fn writer_append_range(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .append_string_writer_range(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -637,14 +633,14 @@ fn writer_append_char(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
         return Ok(None);
     }
     Ok(call
-        .program()
+        .vm()
         .append_string_writer_char(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -654,7 +650,7 @@ fn writer_flush_or_close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .require_string_writer_receiver(invocation)
         .is_none()
     {
@@ -668,7 +664,7 @@ fn string_writer_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_string_writer(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -678,7 +674,7 @@ fn string_writer_write_string(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_string_writer_string(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -690,7 +686,7 @@ fn string_writer_write_string_range(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_string_writer_string_range(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -700,7 +696,7 @@ fn string_writer_write_char(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_string_writer_char(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -710,7 +706,7 @@ fn string_writer_append(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .append_string_writer(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -720,7 +716,7 @@ fn string_writer_append_range(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .append_string_writer_range(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -730,7 +726,7 @@ fn string_writer_append_char(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .append_string_writer_char(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -740,7 +736,7 @@ fn string_writer_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .string_writer_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }

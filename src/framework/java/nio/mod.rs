@@ -1,5 +1,6 @@
 pub(crate) mod buffers;
 pub(crate) mod charset;
+pub(crate) mod impls;
 
 use std::rc::Rc;
 

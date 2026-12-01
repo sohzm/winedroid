@@ -172,10 +172,36 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Landroid/view/View$OnTouchListener;)V",
                 handler: noop_void,
             },
+            // cite: frameworks-base PopupWindow.java#update
             MethodSpec {
                 name: "update",
                 proto: "()V",
-                handler: noop_void,
+                handler: update,
+            },
+            MethodSpec {
+                name: "update",
+                proto: "(II)V",
+                handler: update,
+            },
+            MethodSpec {
+                name: "update",
+                proto: "(IIII)V",
+                handler: update,
+            },
+            MethodSpec {
+                name: "update",
+                proto: "(IIIIZ)V",
+                handler: update,
+            },
+            MethodSpec {
+                name: "update",
+                proto: "(Landroid/view/View;II)V",
+                handler: update,
+            },
+            MethodSpec {
+                name: "update",
+                proto: "(Landroid/view/View;IIII)V",
+                handler: update,
             },
             // cite: frameworks-base PopupWindow.java#setOverlapAnchor
             MethodSpec {
@@ -213,7 +239,7 @@ fn set_background_drawable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_background(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -223,7 +249,7 @@ fn get_background(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_popup_window_background(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -233,7 +259,7 @@ fn set_input_method_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_input_method_mode(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -243,7 +269,7 @@ fn get_input_method_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_popup_window_input_method_mode(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -253,7 +279,7 @@ fn set_window_layout_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_window_layout_type(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -263,7 +289,7 @@ fn get_window_layout_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_popup_window_window_layout_type(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -273,7 +299,7 @@ fn set_is_clipped_to_screen(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_is_clipped_to_screen(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -283,7 +309,7 @@ fn set_epicenter_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_epicenter_bounds(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -293,7 +319,7 @@ fn get_epicenter_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_popup_window_epicenter_bounds(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -303,7 +329,7 @@ fn set_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_content_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -313,7 +339,7 @@ fn get_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_popup_window_content_view(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -323,7 +349,7 @@ fn get_max_available_height(call: &mut FrameworkCall<'_>) -> Result<Option<DexEx
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .popup_window_max_available_height(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -333,8 +359,18 @@ fn show(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .show_popup_window(invocation)
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn update(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .vm()
+        .update_popup_window(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -343,7 +379,7 @@ fn dismiss(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dismiss_popup_window(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -353,7 +389,7 @@ fn set_overlap_anchor(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_popup_window_overlap_anchor(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -363,7 +399,7 @@ fn is_showing(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .popup_window_is_showing(invocation)
         .map(DexExecutionResult::Int))
 }

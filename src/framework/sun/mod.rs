@@ -159,7 +159,7 @@ fn object_field_offset(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_object_field_offset(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -169,7 +169,7 @@ fn compare_and_swap_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_compare_and_swap_object(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -179,7 +179,7 @@ fn put_object_volatile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_put_object_volatile(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -189,7 +189,7 @@ fn get_object_volatile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_object_volatile(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -199,7 +199,7 @@ fn get_and_set_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_and_set_object(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -209,7 +209,7 @@ fn get_int_volatile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_int_volatile(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -219,7 +219,7 @@ fn put_int_volatile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_put_int_volatile(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -229,7 +229,7 @@ fn compare_and_swap_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_compare_and_swap_int(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -239,7 +239,7 @@ fn get_and_set_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_and_set_int(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -249,7 +249,7 @@ fn get_and_add_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_and_add_int(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -259,7 +259,7 @@ fn get_long_volatile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_long_volatile(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -269,7 +269,7 @@ fn put_long_volatile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_put_long_volatile(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -279,7 +279,7 @@ fn compare_and_swap_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_compare_and_swap_long(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -289,7 +289,7 @@ fn get_and_set_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_and_set_long(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -299,7 +299,7 @@ fn get_and_add_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .unsafe_get_and_add_long(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }

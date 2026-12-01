@@ -235,7 +235,7 @@ fn date_init_now(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     let Some(receiver) = call.arg(0) else {
         return Ok(None);
     };
-    let millis = call.program().current_wall_clock_millis();
+    let millis = call.vm().current_wall_clock_millis();
     if !call.write_field(receiver, &date_millis_field(), DexValue::Long(millis)) {
         return Ok(None);
     }
@@ -343,7 +343,7 @@ fn calendar_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
 
 fn random_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().initialize_random(invocation)?.is_none() {
+        if call.vm().initialize_random(invocation)?.is_none() {
             return Ok(None);
         }
     }
@@ -355,7 +355,7 @@ fn random_next_unbounded_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .random_next_unbounded_int(invocation)?
         .map(DexExecutionResult::Int))
 }
@@ -365,7 +365,7 @@ fn random_next_int(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .random_next_int(invocation)?
         .map(DexExecutionResult::Int))
 }

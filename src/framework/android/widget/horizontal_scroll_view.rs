@@ -58,7 +58,7 @@ fn full_scroll(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .horizontal_scroll_view_full_scroll(invocation)
         .map(DexExecutionResult::Int))
 }

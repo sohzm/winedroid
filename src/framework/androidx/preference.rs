@@ -29,7 +29,7 @@ pub(crate) fn get_default_shared_preferences(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .default_shared_preferences_reference_for_context(context)
         .map(DexExecutionResult::Value))
 }

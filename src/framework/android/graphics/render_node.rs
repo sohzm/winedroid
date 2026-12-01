@@ -365,8 +365,8 @@ fn init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_init(invocation)
+        .vm()
+        .render_node_init(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -375,8 +375,8 @@ fn set_clip_to_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_clip_to_bounds(invocation)
+        .vm()
+        .render_node_set_clip_to_bounds(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -385,8 +385,8 @@ fn begin_recording(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_begin_recording(invocation)
+        .vm()
+        .render_node_begin_recording(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -395,8 +395,8 @@ fn end_recording(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_end_recording(invocation)
+        .vm()
+        .render_node_end_recording(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -405,8 +405,8 @@ fn discard_display_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_discard_display_list(invocation)
+        .vm()
+        .render_node_discard_display_list(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -415,8 +415,8 @@ fn has_display_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_has_display_list(invocation)
+        .vm()
+        .render_node_has_display_list(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -425,8 +425,8 @@ fn get_position_dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_get_position_dimension(invocation, call.method().name.as_str())
+        .vm()
+        .render_node_get_position_dimension(invocation, call.method().name.as_str())
         .map(DexExecutionResult::Int))
 }
 
@@ -435,8 +435,8 @@ fn get_unique_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_get_unique_id(invocation)
+        .vm()
+        .render_node_get_unique_id(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
 
@@ -445,8 +445,8 @@ fn offset_left_and_right(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_offset_position(invocation, true)
+        .vm()
+        .render_node_offset_position(invocation, true)
         .map(DexExecutionResult::Int))
 }
 
@@ -455,8 +455,8 @@ fn offset_top_and_bottom(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_offset_position(invocation, false)
+        .vm()
+        .render_node_offset_position(invocation, false)
         .map(DexExecutionResult::Int))
 }
 
@@ -465,8 +465,8 @@ fn get_matrix(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_get_matrix(invocation)
+        .vm()
+        .render_node_get_matrix(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -478,8 +478,8 @@ fn get_float_property(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_get_float_property(invocation, property)
+        .vm()
+        .render_node_get_float_property(invocation, property)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
 
@@ -491,8 +491,8 @@ fn get_int_property(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_get_int_property(invocation, property)
+        .vm()
+        .render_node_get_int_property(invocation, property)
         .map(DexExecutionResult::Int))
 }
 
@@ -504,8 +504,8 @@ fn get_bool_property(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_get_bool_property(invocation, property)
+        .vm()
+        .render_node_get_bool_property(invocation, property)
         .map(DexExecutionResult::Int))
 }
 
@@ -514,8 +514,8 @@ fn set_use_compositing_layer(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_compositing_layer(invocation)
+        .vm()
+        .render_node_set_compositing_layer(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -527,8 +527,8 @@ fn set_float_property(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_float_property(invocation, property)
+        .vm()
+        .render_node_set_float_property(invocation, property)
         .map(DexExecutionResult::Int))
 }
 
@@ -540,8 +540,8 @@ fn set_int_property(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_int_property(invocation, property)
+        .vm()
+        .render_node_set_int_property(invocation, property)
         .map(DexExecutionResult::Int))
 }
 
@@ -550,8 +550,8 @@ fn set_clip_to_outline(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_clip_to_outline(invocation)
+        .vm()
+        .render_node_set_clip_to_outline(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -560,8 +560,8 @@ fn set_elevation(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_elevation(invocation)
+        .vm()
+        .render_node_set_elevation(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -570,8 +570,8 @@ fn set_alpha(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_alpha(invocation)
+        .vm()
+        .render_node_set_alpha(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -580,8 +580,8 @@ fn set_scale_x(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_scale_x(invocation)
+        .vm()
+        .render_node_set_scale_x(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -590,8 +590,8 @@ fn set_scale_y(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_scale_y(invocation)
+        .vm()
+        .render_node_set_scale_y(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -600,8 +600,8 @@ fn set_position(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_position(invocation)
+        .vm()
+        .render_node_set_position(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -610,8 +610,8 @@ fn set_pivot_x(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_pivot_x(invocation)
+        .vm()
+        .render_node_set_pivot_x(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -620,8 +620,8 @@ fn set_pivot_y(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_pivot_y(invocation)
+        .vm()
+        .render_node_set_pivot_y(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -632,8 +632,8 @@ fn set_has_overlapping_rendering(
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_has_overlapping_rendering(invocation)
+        .vm()
+        .render_node_set_has_overlapping_rendering(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -642,7 +642,7 @@ fn set_outline(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_render_node_set_outline(invocation)
+        .vm()
+        .render_node_set_outline(invocation)
         .map(DexExecutionResult::Int))
 }

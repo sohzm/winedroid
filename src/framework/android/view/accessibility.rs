@@ -117,9 +117,12 @@ fn get_enabled_accessibility_service_list(
     {
         return Ok(None);
     }
-    Ok(Some(DexExecutionResult::Value(
-        call.program().collections_empty_list(),
-    )))
+    let list = DexValue::Reference(std::rc::Rc::from("Ljava/util/List;:collections:emptyList"));
+    call.collections_mut()
+        .list_entries
+        .entry(call.value_identity_key(&list))
+        .or_default();
+    Ok(Some(DexExecutionResult::Value(list)))
 }
 
 fn get_recommended_timeout_millis(
@@ -132,47 +135,131 @@ fn get_recommended_timeout_millis(
 }
 
 fn add_state_change_listener(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .add_accessibility_state_change_listener(invocation)
-        .map(DexExecutionResult::Int))
+    if args.len() != 2
+        || !call.value_is_object_like(&args[0])
+        || !call.value_is_object_like(&args[1])
+    {
+        return Ok(None);
+    }
+
+    let manager_key = call.value_identity_key(&args[0]);
+    let listener = args[1].clone();
+    let listener_key = call.value_identity_key(&listener);
+    let mut view = call.view_mut();
+    let listeners = view
+        .accessibility_state_change_listeners
+        .entry(manager_key)
+        .or_default();
+
+    if !listeners
+        .iter()
+        .any(|registered| call.value_identity_key(registered) == listener_key)
+    {
+        listeners.push(listener);
+    }
+
+    Ok(Some(DexExecutionResult::Int(1)))
 }
 
 fn remove_state_change_listener(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .remove_accessibility_state_change_listener(invocation)
-        .map(DexExecutionResult::Int))
+    if args.len() != 2
+        || !call.value_is_object_like(&args[0])
+        || !call.value_is_object_like(&args[1])
+    {
+        return Ok(None);
+    }
+
+    let manager_key = call.value_identity_key(&args[0]);
+    let listener_key = call.value_identity_key(&args[1]);
+    let mut view = call.view_mut();
+    let Some(listeners) = view
+        .accessibility_state_change_listeners
+        .get_mut(&manager_key)
+    else {
+        return Ok(Some(DexExecutionResult::Int(0)));
+    };
+
+    let previous_len = listeners.len();
+    listeners.retain(|listener| call.value_identity_key(listener) != listener_key);
+    let removed = listeners.len() != previous_len;
+    if listeners.is_empty() {
+        view.accessibility_state_change_listeners
+            .remove(&manager_key);
+    }
+
+    Ok(Some(DexExecutionResult::Int(i32::from(removed))))
 }
 
 fn add_touch_exploration_listener(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .add_accessibility_touch_exploration_state_change_listener(invocation)
-        .map(DexExecutionResult::Int))
+    if args.len() != 2
+        || !call.value_is_object_like(&args[0])
+        || !call.value_is_object_like(&args[1])
+    {
+        return Ok(None);
+    }
+
+    let manager_key = call.value_identity_key(&args[0]);
+    let listener = args[1].clone();
+    let listener_key = call.value_identity_key(&listener);
+    let mut view = call.view_mut();
+    let listeners = view
+        .accessibility_touch_exploration_state_change_listeners
+        .entry(manager_key)
+        .or_default();
+
+    if !listeners
+        .iter()
+        .any(|registered| call.value_identity_key(registered) == listener_key)
+    {
+        listeners.push(listener);
+    }
+
+    Ok(Some(DexExecutionResult::Int(1)))
 }
 
 fn remove_touch_exploration_listener(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .remove_accessibility_touch_exploration_state_change_listener(invocation)
-        .map(DexExecutionResult::Int))
+    if args.len() != 2
+        || !call.value_is_object_like(&args[0])
+        || !call.value_is_object_like(&args[1])
+    {
+        return Ok(None);
+    }
+
+    let manager_key = call.value_identity_key(&args[0]);
+    let listener_key = call.value_identity_key(&args[1]);
+    let mut view = call.view_mut();
+    let Some(listeners) = view
+        .accessibility_touch_exploration_state_change_listeners
+        .get_mut(&manager_key)
+    else {
+        return Ok(Some(DexExecutionResult::Int(0)));
+    };
+
+    let previous_len = listeners.len();
+    listeners.retain(|listener| call.value_identity_key(listener) != listener_key);
+    let removed = listeners.len() != previous_len;
+    if listeners.is_empty() {
+        view.accessibility_touch_exploration_state_change_listeners
+            .remove(&manager_key);
+    }
+
+    Ok(Some(DexExecutionResult::Int(i32::from(removed))))
 }

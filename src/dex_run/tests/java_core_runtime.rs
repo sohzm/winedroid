@@ -470,8 +470,8 @@ fn builtin_throwable_string_constructors_store_message_when_invoked() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&empty_suppressed_array_key),
         Some(Vec::new())
@@ -495,8 +495,8 @@ fn builtin_throwable_string_constructors_store_message_when_invoked() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&suppressed_array_key),
         Some(vec![exception.clone()])
@@ -510,8 +510,8 @@ fn builtin_throwable_string_constructors_store_message_when_invoked() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&returned_suppressed_array_key),
         Some(vec![exception])
@@ -522,9 +522,9 @@ fn builtin_throwable_string_constructors_store_message_when_invoked() {
 fn builtin_system_current_time_millis_returns_boot_wall_clock_plus_uptime() {
     let program = DexProgram::new(Vec::new());
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.vm.boot_wall_clock_millis = 1_000_000;
-        runtime.vm.main_thread_uptime_millis = 123;
+        let mut runtime = program.runtime.vm.borrow_mut();
+        runtime.boot_wall_clock_millis = 1_000_000;
+        runtime.main_thread_uptime_millis = 123;
     }
     let method = DexMethodId {
         class_descriptor: "Ljava/lang/System;".to_owned(),
@@ -545,7 +545,7 @@ fn builtin_system_current_time_millis_returns_boot_wall_clock_plus_uptime() {
 #[test]
 fn builtin_system_nano_time_returns_monotonic_runtime_time() {
     let program = DexProgram::new(Vec::new());
-    program.runtime.borrow_mut().vm.main_thread_uptime_millis = 123;
+    program.runtime.vm.borrow_mut().main_thread_uptime_millis = 123;
     let method = DexMethodId {
         class_descriptor: "Ljava/lang/System;".to_owned(),
         name: "nanoTime".to_owned(),
@@ -566,9 +566,9 @@ fn builtin_system_nano_time_returns_monotonic_runtime_time() {
 fn builtin_instant_now_uses_runtime_wall_clock() {
     let program = DexProgram::new(Vec::new());
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.vm.boot_wall_clock_millis = 1_234_000;
-        runtime.vm.main_thread_uptime_millis = 567;
+        let mut runtime = program.runtime.vm.borrow_mut();
+        runtime.boot_wall_clock_millis = 1_234_000;
+        runtime.main_thread_uptime_millis = 567;
     }
     let now = DexMethodId {
         class_descriptor: "Ljava/time/Instant;".to_owned(),
@@ -766,8 +766,8 @@ fn builtin_system_arraycopy_copies_array_entries_with_overlap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&target)),
         Some(vec![
@@ -792,8 +792,8 @@ fn builtin_system_arraycopy_copies_array_entries_with_overlap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&overlap)),
         Some(vec![
@@ -2619,7 +2619,7 @@ fn builtin_decimal_format_symbols_return_root_separators() {
 #[test]
 fn builtin_system_clock_methods_return_runtime_uptime() {
     let program = DexProgram::new(Vec::new());
-    program.runtime.borrow_mut().vm.main_thread_uptime_millis = 456;
+    program.runtime.vm.borrow_mut().main_thread_uptime_millis = 456;
     let elapsed_realtime = DexMethodId {
         class_descriptor: "Landroid/os/SystemClock;".to_owned(),
         name: "elapsedRealtime".to_owned(),
@@ -2925,7 +2925,7 @@ fn builtin_thread_constructor_stores_target_and_name() {
         program.read_stored_instance_field(&thread, &target_field),
         Some(target.clone())
     );
-    assert_eq!(program.thread_target(&thread), Some(target.clone()));
+    assert_eq!(program.fw().thread_target(&thread), Some(target.clone()));
     assert_eq!(
         program.read_stored_instance_field(&thread, &name_field),
         Some(DexValue::String(std::rc::Rc::from("worker")))
@@ -3274,8 +3274,8 @@ fn builtin_handler_constructors_store_looper_and_post_delayed_queues_runnable() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .handler_loopers
             .get("reference:handler"),
         Some(&DexValue::Reference(std::rc::Rc::from(
@@ -3285,8 +3285,8 @@ fn builtin_handler_constructors_store_looper_and_post_delayed_queues_runnable() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .handler_loopers
             .get("reference:default-handler"),
         Some(&DexValue::Reference(std::rc::Rc::from(
@@ -3294,7 +3294,7 @@ fn builtin_handler_constructors_store_looper_and_post_delayed_queues_runnable() 
         )))
     );
     assert_eq!(
-        program.runtime.borrow().vm.handler_posts,
+        program.runtime.vm.borrow().handler_posts,
         vec![
             HandlerPost {
                 handler_key: "reference:handler".to_owned(),
@@ -3335,7 +3335,7 @@ fn builtin_handler_constructors_store_looper_and_post_delayed_queues_runnable() 
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.runtime.borrow().vm.handler_posts,
+        program.runtime.vm.borrow().handler_posts,
         vec![
             HandlerPost {
                 handler_key: "reference:handler".to_owned(),
@@ -3393,11 +3393,19 @@ fn aosp_messagequeue_androidx_androiduidispatcher_remove_callbacks_uses_runnable
     });
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.post_handler_runnable(handler_key.clone(), posted_dispatcher, 0, false);
-        runtime.post_handler_runnable(handler_key.clone(), other_runnable.clone(), 0, false);
-        runtime
+        program
+            .runtime
+            .post_handler_runnable(handler_key.clone(), posted_dispatcher, 0, false);
+        program.runtime.post_handler_runnable(
+            handler_key.clone(),
+            other_runnable.clone(),
+            0,
+            false,
+        );
+        program
+            .runtime
             .vm
+            .borrow_mut()
             .choreographer_frame_callbacks
             .push(remove_dispatcher.clone());
     }
@@ -3410,7 +3418,7 @@ fn aosp_messagequeue_androidx_androiduidispatcher_remove_callbacks_uses_runnable
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.runtime.borrow().vm.handler_posts,
+        program.runtime.vm.borrow().handler_posts,
         vec![HandlerPost {
             handler_key,
             runnable: other_runnable,
@@ -3421,7 +3429,7 @@ fn aosp_messagequeue_androidx_androiduidispatcher_remove_callbacks_uses_runnable
         }]
     );
     assert_eq!(
-        program.runtime.borrow().vm.choreographer_frame_callbacks,
+        program.runtime.vm.borrow().choreographer_frame_callbacks,
         vec![remove_dispatcher]
     );
 }

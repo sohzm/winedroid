@@ -1132,13 +1132,13 @@ fn builtin_string_split_comma_returns_stored_string_array() {
         panic!("split should return an array");
     };
 
-    assert_eq!(program.array_length(&array), Some(2));
+    assert_eq!(program.fw().array_length(&array), Some(2));
     assert_eq!(
-        program.read_array_value(&array, 0),
+        program.fw().read_array_value(&array, 0),
         Some(DexValue::String(std::rc::Rc::from("en-US")))
     );
     assert_eq!(
-        program.read_array_value(&array, 1),
+        program.fw().read_array_value(&array, 1),
         Some(DexValue::String(std::rc::Rc::from("fr-FR")))
     );
 }
@@ -1167,13 +1167,13 @@ fn builtin_string_split_single_argument_removes_trailing_empty_parts_per_libcore
         panic!("split should return an array");
     };
 
-    assert_eq!(program.array_length(&array), Some(2));
+    assert_eq!(program.fw().array_length(&array), Some(2));
     assert_eq!(
-        program.read_array_value(&array, 0),
+        program.fw().read_array_value(&array, 0),
         Some(DexValue::String(std::rc::Rc::from("a")))
     );
     assert_eq!(
-        program.read_array_value(&array, 1),
+        program.fw().read_array_value(&array, 1),
         Some(DexValue::String(std::rc::Rc::from("b")))
     );
 
@@ -1186,7 +1186,7 @@ fn builtin_string_split_single_argument_removes_trailing_empty_parts_per_libcore
     else {
         panic!("split should return an array");
     };
-    assert_eq!(program.array_length(&empty_array), Some(0));
+    assert_eq!(program.fw().array_length(&empty_array), Some(0));
 
     let no_match = test_invocation(vec![
         DexValue::String(std::rc::Rc::from("abc")),
@@ -1197,9 +1197,9 @@ fn builtin_string_split_single_argument_removes_trailing_empty_parts_per_libcore
     else {
         panic!("split should return an array");
     };
-    assert_eq!(program.array_length(&whole_array), Some(1));
+    assert_eq!(program.fw().array_length(&whole_array), Some(1));
     assert_eq!(
-        program.read_array_value(&whole_array, 0),
+        program.fw().read_array_value(&whole_array, 0),
         Some(DexValue::String(std::rc::Rc::from("abc")))
     );
 }

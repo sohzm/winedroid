@@ -224,13 +224,22 @@ fn builder_build(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
 fn builder_set_system_window_insets(
     call: &mut FrameworkCall<'_>,
 ) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
+    let Some(args) = call.args() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .window_insets_builder_set_insets(invocation, "systemWindowInsets")
-        .map(DexExecutionResult::Value))
+    if args.len() != 2
+        || !matches!(args[0], DexValue::Object(_) | DexValue::Reference(_))
+        || !matches!(args[1], DexValue::Object(_) | DexValue::Reference(_))
+    {
+        return Ok(None);
+    }
+    let field = DexFieldId {
+        class_descriptor: "Landroid/view/WindowInsets$Builder;".to_owned(),
+        type_descriptor: "Landroid/graphics/Insets;".to_owned(),
+        name: "systemWindowInsets".to_owned(),
+    };
+    call.write_field(&args[0], &field, args[1].clone());
+    Ok(Some(DexExecutionResult::Value(args[0].clone())))
 }
 
 fn type_mask(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -256,7 +265,7 @@ fn callback_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_view_int_field(invocation, &dispatch_mode_field())
         .map(|()| DexExecutionResult::Void))
 }
@@ -266,7 +275,7 @@ fn callback_get_dispatch_mode(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_view_int_field(invocation, &dispatch_mode_field(), 0)
         .map(DexExecutionResult::Int))
 }

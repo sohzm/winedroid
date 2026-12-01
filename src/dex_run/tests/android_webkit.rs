@@ -637,16 +637,19 @@ fn webview_engine_frame_records_a_canvas_bitmap() {
 
     let program = DexProgram::new(Vec::new());
     let web_view = program.fw_alloc_object(WEB_VIEW);
-    program.webview_ensure_session(&test_invocation(vec![web_view.clone()]));
+    {
+        let vm: &dyn crate::framework::vm::FrameworkVm = &program;
+        vm.webview_ensure_session(&test_invocation(vec![web_view.clone()]));
+    }
     program
         .runtime
-        .borrow_mut()
         .framework
         .view
+        .borrow_mut()
         .webview_sessions
         .get_value_mut(&web_view)
         .expect("web view session")
-        .frame = Some(crate::dex_run::runtime::WebViewFrame {
+        .frame = Some(crate::framework::state::WebViewFrame {
         width: 1,
         height: 1,
         png: PNG.to_vec(),
@@ -667,20 +670,18 @@ fn webview_engine_frame_records_a_canvas_bitmap() {
     );
     assert_eq!(program.fw_bitmap_encoded_image(&bitmap), Some(PNG.to_vec()));
 
-    let runtime = program.runtime.borrow();
-    let ops = runtime
-        .framework
-        .graphics
+    let graphics = program.runtime.framework.graphics.borrow();
+    let ops = graphics
         .canvas_draw_ops
         .get(&crate::dex_run::fw_value_identity_key(&canvas))
         .expect("draw ops for the engine canvas");
-    let crate::dex_run::runtime::CanvasDrawOp::Bitmap {
+    let crate::framework::state::CanvasDrawOp::Bitmap {
         bitmap: op_bitmap, ..
     } = ops.last().expect("bitmap op")
     else {
         panic!("expected a bitmap draw op, got {ops:?}");
     };
-    assert_eq!(op_bitmap, &bitmap);
+    assert_eq!(op_bitmap.clone(), bitmap);
 }
 
 fn bitmap_dimension_field(name: &str) -> DexFieldId {

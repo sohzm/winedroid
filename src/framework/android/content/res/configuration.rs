@@ -70,11 +70,7 @@ fn default_font_scale(_ctx: &FrameworkFieldContext<'_>, _receiver: &DexValue) ->
 
 fn init_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call
-            .program()
-            .configuration_init_default(invocation)
-            .is_none()
-        {
+        if call.vm().configuration_init_default(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -83,7 +79,7 @@ fn init_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
 
 fn copy_from(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     if let Some(invocation) = call.invocation() {
-        if call.program().configuration_copy_from(invocation).is_none() {
+        if call.vm().configuration_copy_from(invocation).is_none() {
             return Ok(None);
         }
     }
@@ -95,7 +91,7 @@ fn set_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .configuration_copy_from(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -105,7 +101,7 @@ fn update_from(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .configuration_update_from(invocation)
         .map(DexExecutionResult::Int))
 }

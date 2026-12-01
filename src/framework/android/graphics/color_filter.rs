@@ -43,7 +43,7 @@ fn blend_mode_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_blend_mode_color_filter_init(invocation)
+        .vm()
+        .blend_mode_color_filter_init(invocation)
         .map(|()| DexExecutionResult::Void))
 }

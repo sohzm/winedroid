@@ -1,6 +1,6 @@
 use crate::dex_interpreter::DexExecutionResult;
-use crate::dex_run::java_text;
 use crate::error::Result;
+use crate::framework::java::text::impls as java_text;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_INTERFACE, ACC_PUBLIC,
 };
@@ -304,7 +304,7 @@ fn input_stream_close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
     let Some(receiver) = call.arg(0) else {
         return Ok(None);
     };
-    if let Some(key) = call.program().resolve_input_stream_key(receiver) {
+    if let Some(key) = call.vm().resolve_input_stream_key(receiver) {
         call.io_net_mut().input_stream_values.remove(&key);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -314,9 +314,7 @@ fn file_input_stream_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .initialize_file_input_stream_from_file(invocation))
+    Ok(call.vm().initialize_file_input_stream_from_file(invocation))
 }
 
 fn file_output_stream_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -324,7 +322,7 @@ fn file_output_stream_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_file_output_stream_from_file(invocation))
 }
 
@@ -335,7 +333,7 @@ fn file_output_stream_get_channel(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .file_output_stream_channel(invocation)
         .map(DexExecutionResult::Value))
 }

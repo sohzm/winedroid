@@ -1,6 +1,3 @@
-use std::path::Path;
-
-use crate::config::WinedroidConfig;
 use crate::dex_run;
 use crate::error::Result;
 use crate::input::InputKey;
@@ -12,23 +9,27 @@ pub(crate) struct ActivityRuntimeWorker {
     runtime: dex_run::DexActivityRuntime,
 }
 
+pub(crate) struct DrivenFrameStatus {
+    pub(crate) wants_more_frames: bool,
+    pub(crate) main_thread_idle: bool,
+    pub(crate) next_wake_delay_millis: Option<i64>,
+}
+
+pub(crate) struct ActivitySurfaceSnapshot {
+    pub(crate) activity_start: dex_run::DexActivityStart,
+    pub(crate) dialog_content_layouts: Vec<i32>,
+    pub(crate) preference_snapshot: Vec<dex_run::DexPreferenceSnapshot>,
+}
+
+pub(crate) struct LayoutRegistrationBatch {
+    pub(crate) texts: Vec<(i32, String)>,
+    pub(crate) visibilities: Vec<(i32, i32)>,
+    pub(crate) on_click_handlers: Vec<(i32, String)>,
+}
+
 impl ActivityRuntimeWorker {
-    pub(crate) fn start(
-        apk_path: &Path,
-        activity_name: &str,
-        app_data_dir: Option<&Path>,
-        app_device_data_dir: Option<&Path>,
-        shared_storage_dir: Option<&Path>,
-        config: WinedroidConfig,
-    ) -> Result<Self> {
-        let runtime = dex_run::start_activity_on_create_runtime_with_app_data_and_config(
-            apk_path,
-            activity_name,
-            app_data_dir,
-            app_device_data_dir,
-            shared_storage_dir,
-            config,
-        )?;
+    pub(crate) fn start(spec: dex_run::ActivityRuntimeLaunchSpec) -> Result<Self> {
+        let runtime = dex_run::start_activity_on_create_runtime(spec)?;
 
         Ok(Self { runtime })
     }
@@ -136,58 +137,39 @@ impl ActivityRuntimeWorker {
         Ok(self.runtime.take_host_actions())
     }
 
-    pub(crate) fn register_view_text(&self, view_id: i32, text: &str) -> Result<()> {
-        self.runtime.register_view_text(view_id, text)
+    pub(crate) fn register_layout_state(&self, batch: LayoutRegistrationBatch) -> Result<()> {
+        for (view_id, text) in &batch.texts {
+            self.runtime.register_view_text(*view_id, text)?;
+        }
+        for (view_id, visibility) in &batch.visibilities {
+            self.runtime
+                .register_view_visibility(*view_id, *visibility)?;
+        }
+        for (view_id, method_name) in &batch.on_click_handlers {
+            self.runtime
+                .register_declared_on_click_handler(*view_id, method_name)?;
+        }
+        Ok(())
     }
 
-    pub(crate) fn register_view_visibility(&self, view_id: i32, visibility: i32) -> Result<()> {
-        self.runtime.register_view_visibility(view_id, visibility)
+    pub(crate) fn view_texts(&self, view_ids: Vec<i32>) -> Result<Vec<Option<String>>> {
+        view_ids
+            .into_iter()
+            .map(|view_id| self.runtime.view_text(view_id))
+            .collect()
     }
 
-    pub(crate) fn register_declared_on_click_handler(
-        &self,
-        view_id: i32,
-        method_name: &str,
-    ) -> Result<()> {
-        self.runtime
-            .register_declared_on_click_handler(view_id, method_name)
-    }
-
-    pub(crate) fn view_text(&self, view_id: i32) -> Result<Option<String>> {
-        self.runtime.view_text(view_id)
-    }
-
-    pub(crate) fn activity_overlays(&self) -> Result<Vec<dex_run::DexActivityOverlay>> {
-        Ok(self.runtime.activity_overlays())
-    }
-
-    pub(crate) fn dialog_overlays(&self) -> Result<Vec<dex_run::DexDialogOverlay>> {
-        Ok(self.runtime.dialog_overlays())
-    }
-
-    pub(crate) fn dialog_content_layouts(&self) -> Result<Vec<i32>> {
-        Ok(self.runtime.dialog_content_layouts())
-    }
-
-    pub(crate) fn preference_snapshot(&self) -> Result<Vec<dex_run::DexPreferenceSnapshot>> {
-        Ok(self.runtime.preference_snapshot())
-    }
-
-    pub(crate) fn finish_driven_frame_status(
-        &self,
-    ) -> Result<crate::activity_runtime::DrivenFrameStatus> {
+    pub(crate) fn finish_driven_frame_status(&self) -> Result<DrivenFrameStatus> {
         self.runtime.finish_driven_frame();
-        Ok(crate::activity_runtime::DrivenFrameStatus {
+        Ok(DrivenFrameStatus {
             wants_more_frames: self.runtime.wants_frames(),
             main_thread_idle: self.runtime.main_thread_idle(),
             next_wake_delay_millis: self.runtime.next_wake_delay_millis(),
         })
     }
 
-    pub(crate) fn surface_snapshot(
-        &self,
-    ) -> Result<crate::activity_runtime::ActivitySurfaceSnapshot> {
-        Ok(crate::activity_runtime::ActivitySurfaceSnapshot {
+    pub(crate) fn surface_snapshot(&self) -> Result<ActivitySurfaceSnapshot> {
+        Ok(ActivitySurfaceSnapshot {
             activity_start: self.runtime.activity_start(),
             dialog_content_layouts: self.runtime.dialog_content_layouts(),
             preference_snapshot: self.runtime.preference_snapshot(),

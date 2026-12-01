@@ -59,6 +59,7 @@ pub(crate) fn render_text_frame_lines(elements: &[LayoutTextElement]) -> Vec<Str
     lines
 }
 
+#[cfg(test)]
 pub(crate) fn collect_text_elements(
     node: &ViewNode,
     depth: usize,
@@ -71,7 +72,7 @@ pub(crate) fn collect_text_elements(
     collect_text_elements_cached(node, depth, frame, resources, theme, &mut cache, elements)
 }
 
-fn collect_text_elements_cached(
+pub(crate) fn collect_text_elements_cached(
     node: &ViewNode,
     depth: usize,
     frame: LayoutFrame,
@@ -160,12 +161,34 @@ pub(crate) fn collect_adapter_view_frames(
     }
 }
 
+#[cfg(test)]
 pub(crate) fn collect_adapter_rows_elements(
     adapter: &AdapterRowsRender,
     list_frame: LayoutFrame,
     window_height: u32,
     resources: Option<&[u8]>,
     theme: Option<&LayoutTheme>,
+    elements: &mut Vec<LayoutTextElement>,
+) -> Result<()> {
+    let mut cache = LayoutResolutionCache::default();
+    collect_adapter_rows_elements_cached(
+        adapter,
+        list_frame,
+        window_height,
+        resources,
+        theme,
+        &mut cache,
+        elements,
+    )
+}
+
+pub(crate) fn collect_adapter_rows_elements_cached(
+    adapter: &AdapterRowsRender,
+    list_frame: LayoutFrame,
+    window_height: u32,
+    resources: Option<&[u8]>,
+    theme: Option<&LayoutTheme>,
+    cache: &mut LayoutResolutionCache,
     elements: &mut Vec<LayoutTextElement>,
 ) -> Result<()> {
     if adapter.rows.is_empty() {
@@ -181,6 +204,7 @@ pub(crate) fn collect_adapter_rows_elements(
             &mut tree,
             &adapter.image_intrinsic_sizes,
             resources,
+            cache.table.as_deref(),
             config,
         )?;
         row_nodes.push(tree);
@@ -236,7 +260,15 @@ pub(crate) fn collect_adapter_rows_elements(
         elements.push(click_target);
 
         let mut row_elements = Vec::new();
-        collect_text_elements(row_node, 0, row_frame, resources, theme, &mut row_elements)?;
+        collect_text_elements_cached(
+            row_node,
+            0,
+            row_frame,
+            resources,
+            theme,
+            cache,
+            &mut row_elements,
+        )?;
         for element in &mut row_elements {
             element.view_id = None;
             element.clip = Some(viewport);
@@ -249,12 +281,13 @@ pub(crate) fn collect_adapter_rows_elements(
 
 // cite: frameworks-base ViewGroup.java#addView
 // cite: frameworks-base LinearLayout.java#VERTICAL
-pub(crate) fn collect_dynamic_children_elements(
+pub(crate) fn collect_dynamic_children_elements_cached(
     container: &crate::dex_run::DexDynamicViewGroup,
     list_frame: LayoutFrame,
     window_height: u32,
     resources: Option<&[u8]>,
     theme: Option<&LayoutTheme>,
+    cache: &mut LayoutResolutionCache,
     elements: &mut Vec<LayoutTextElement>,
 ) -> Result<()> {
     if container.children.is_empty() {
@@ -301,7 +334,7 @@ pub(crate) fn collect_dynamic_children_elements(
         if let Some(click_id) = row.click_id {
             elements.push(row_click_target(click_id as u32, row_frame));
         }
-        collect_text_elements(row_node, 0, row_frame, resources, theme, elements)?;
+        collect_text_elements_cached(row_node, 0, row_frame, resources, theme, cache, elements)?;
     }
 
     Ok(())
@@ -402,12 +435,15 @@ fn apply_row_image_intrinsic_sizes(
     node: &mut ViewNode,
     sizes: &BTreeMap<u32, (u32, u32)>,
     resources: Option<&[u8]>,
+    table: Option<&resource_table::ResourceTable>,
     config: resource_table::ResourceResolutionConfig,
 ) -> Result<()> {
     if (node.name.ends_with("ImageView") || node.name.ends_with("ImageButton"))
         && node_intrinsic_image_size(node).is_none()
     {
-        if let Some(resource_id) = image_drawable_resource_id(node, resources, config)? {
+        if let Some(resource_id) =
+            image_drawable_resource_id_with_table(node, resources, table, config)?
+        {
             if let Some(&(width, height)) = sizes.get(&resource_id) {
                 set_node_attribute(
                     node,
@@ -428,7 +464,7 @@ fn apply_row_image_intrinsic_sizes(
     }
 
     for child in &mut node.children {
-        apply_row_image_intrinsic_sizes(child, sizes, resources, config)?;
+        apply_row_image_intrinsic_sizes(child, sizes, resources, table, config)?;
     }
 
     Ok(())

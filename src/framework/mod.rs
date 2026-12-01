@@ -1,11 +1,18 @@
 pub(crate) mod android;
 pub(crate) mod androidx;
+pub(crate) mod bootstrap;
 pub(crate) mod call;
+pub(crate) mod constants;
+pub(crate) mod helpers;
 pub(crate) mod java;
 pub(crate) mod javax;
+pub(crate) mod model;
 pub(crate) mod org;
+pub(crate) mod pre_dispatch;
+pub(crate) mod prelude;
 pub(crate) mod state;
 pub(crate) mod sun;
+pub(crate) mod vm;
 
 use std::sync::OnceLock;
 
@@ -14,6 +21,7 @@ use crate::error::Result;
 use crate::fxhash::FxHashMap;
 
 pub(crate) use call::{FrameworkCall, FrameworkFieldContext};
+pub(crate) use pre_dispatch::method_has_host_observer;
 
 pub(crate) const ACC_PUBLIC: u32 = 0x0001;
 pub(crate) const ACC_STATIC: u32 = 0x0008;
@@ -315,6 +323,32 @@ mod tests {
         }
     }
 
+    fn registry_is_assignable(from: &str, target: &str) -> bool {
+        if from == target || target == "Ljava/lang/Object;" {
+            return true;
+        }
+        let registry = FrameworkRegistry::global();
+        let mut stack = vec![from];
+        let mut visited = std::collections::HashSet::new();
+        while let Some(desc) = stack.pop() {
+            if !visited.insert(desc) {
+                continue;
+            }
+            if desc == target {
+                return true;
+            }
+            if let Some(spec) = registry.class(desc) {
+                if let Some(superclass) = spec.superclass {
+                    stack.push(superclass);
+                }
+                for interface in spec.interfaces {
+                    stack.push(interface);
+                }
+            }
+        }
+        false
+    }
+
     // cite: frameworks-base SpannableString.java#SpannableString
     // cite: frameworks-base StaticLayout.java#StaticLayout
     // cite: frameworks-base BoringLayout.java#BoringLayout, Metrics
@@ -322,36 +356,71 @@ mod tests {
     // cite: frameworks-base ForegroundColorSpan.java#ForegroundColorSpan
     #[test]
     fn android_text_pilot_classes_expose_complete_aosp_hierarchy() {
-        let program = crate::dex_run::DexProgram::new_empty_for_test();
+        assert!(registry_is_assignable(
+            "Landroid/text/SpannableString;",
+            "Landroid/text/SpannableStringInternal;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/SpannableString;",
+            "Landroid/text/Spannable;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/SpannableString;",
+            "Landroid/text/Spanned;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/SpannableString;",
+            "Landroid/text/GetChars;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/SpannableString;",
+            "Ljava/lang/CharSequence;"
+        ));
 
-        let spannable = program.fw_alloc_object("Landroid/text/SpannableString;");
-        assert!(program.fw_value_matches_type(&spannable, "Landroid/text/SpannableStringInternal;"));
-        assert!(program.fw_value_matches_type(&spannable, "Landroid/text/Spannable;"));
-        assert!(program.fw_value_matches_type(&spannable, "Landroid/text/Spanned;"));
-        assert!(program.fw_value_matches_type(&spannable, "Landroid/text/GetChars;"));
-        assert!(program.fw_value_matches_type(&spannable, "Ljava/lang/CharSequence;"));
+        assert!(registry_is_assignable(
+            "Landroid/text/StaticLayout;",
+            "Landroid/text/Layout;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/StaticLayout;",
+            "Ljava/lang/Object;"
+        ));
 
-        let static_layout = program.fw_alloc_object("Landroid/text/StaticLayout;");
-        assert!(program.fw_value_matches_type(&static_layout, "Landroid/text/Layout;"));
-        assert!(program.fw_value_matches_type(&static_layout, "Ljava/lang/Object;"));
+        assert!(registry_is_assignable(
+            "Landroid/text/BoringLayout;",
+            "Landroid/text/Layout;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/BoringLayout;",
+            "Landroid/text/TextUtils$EllipsizeCallback;"
+        ));
 
-        let boring = program.fw_alloc_object("Landroid/text/BoringLayout;");
-        assert!(program.fw_value_matches_type(&boring, "Landroid/text/Layout;"));
-        assert!(
-            program.fw_value_matches_type(&boring, "Landroid/text/TextUtils$EllipsizeCallback;")
-        );
+        assert!(registry_is_assignable(
+            "Landroid/text/BoringLayout$Metrics;",
+            "Landroid/graphics/Paint$FontMetricsInt;"
+        ));
 
-        let metrics = program.fw_alloc_object("Landroid/text/BoringLayout$Metrics;");
-        assert!(program.fw_value_matches_type(&metrics, "Landroid/graphics/Paint$FontMetricsInt;"));
+        assert!(registry_is_assignable(
+            "Landroid/text/TextPaint;",
+            "Landroid/graphics/Paint;"
+        ));
 
-        let paint = program.fw_alloc_object("Landroid/text/TextPaint;");
-        assert!(program.fw_value_matches_type(&paint, "Landroid/graphics/Paint;"));
-
-        let fg = program.fw_alloc_object("Landroid/text/style/ForegroundColorSpan;");
-        assert!(program.fw_value_matches_type(&fg, "Landroid/text/style/CharacterStyle;"));
-        assert!(program.fw_value_matches_type(&fg, "Landroid/text/style/UpdateAppearance;"));
-        assert!(program.fw_value_matches_type(&fg, "Landroid/text/ParcelableSpan;"));
-        assert!(program.fw_value_matches_type(&fg, "Landroid/os/Parcelable;"));
+        assert!(registry_is_assignable(
+            "Landroid/text/style/ForegroundColorSpan;",
+            "Landroid/text/style/CharacterStyle;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/style/ForegroundColorSpan;",
+            "Landroid/text/style/UpdateAppearance;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/style/ForegroundColorSpan;",
+            "Landroid/text/ParcelableSpan;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/text/style/ForegroundColorSpan;",
+            "Landroid/os/Parcelable;"
+        ));
     }
 
     // cite: frameworks-base Matrix.java#Matrix, reset, setTranslate, preTranslate, postTranslate, setValues, getValues
@@ -400,35 +469,73 @@ mod tests {
     // cite: frameworks-base SQLiteCursor.java#SQLiteCursor
     #[test]
     fn migrated_framework_clusters_expose_complete_aosp_hierarchies() {
-        let program = crate::dex_run::DexProgram::new_empty_for_test();
+        assert!(registry_is_assignable(
+            "Landroid/graphics/RecordingCanvas;",
+            "Landroid/graphics/BaseRecordingCanvas;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/graphics/RecordingCanvas;",
+            "Landroid/graphics/Canvas;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/graphics/RecordingCanvas;",
+            "Landroid/graphics/BaseCanvas;"
+        ));
 
-        let recording = program.fw_alloc_object("Landroid/graphics/RecordingCanvas;");
-        assert!(program.fw_value_matches_type(&recording, "Landroid/graphics/BaseRecordingCanvas;"));
-        assert!(program.fw_value_matches_type(&recording, "Landroid/graphics/Canvas;"));
-        assert!(program.fw_value_matches_type(&recording, "Landroid/graphics/BaseCanvas;"));
+        assert!(registry_is_assignable(
+            "Landroid/graphics/drawable/RippleDrawable;",
+            "Landroid/graphics/drawable/LayerDrawable;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/graphics/drawable/RippleDrawable;",
+            "Landroid/graphics/drawable/Drawable;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/graphics/drawable/RippleDrawable;",
+            "Landroid/graphics/drawable/Drawable$Callback;"
+        ));
 
-        let ripple = program.fw_alloc_object("Landroid/graphics/drawable/RippleDrawable;");
-        assert!(program.fw_value_matches_type(&ripple, "Landroid/graphics/drawable/LayerDrawable;"));
-        assert!(program.fw_value_matches_type(&ripple, "Landroid/graphics/drawable/Drawable;"));
-        assert!(
-            program.fw_value_matches_type(&ripple, "Landroid/graphics/drawable/Drawable$Callback;")
-        );
+        assert!(registry_is_assignable(
+            "Landroid/widget/EditText;",
+            "Landroid/widget/TextView;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/widget/EditText;",
+            "Landroid/view/View;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/widget/EditText;",
+            "Landroid/view/ViewTreeObserver$OnPreDrawListener;"
+        ));
 
-        let edit = program.fw_alloc_object("Landroid/widget/EditText;");
-        assert!(program.fw_value_matches_type(&edit, "Landroid/widget/TextView;"));
-        assert!(program.fw_value_matches_type(&edit, "Landroid/view/View;"));
-        assert!(program
-            .fw_value_matches_type(&edit, "Landroid/view/ViewTreeObserver$OnPreDrawListener;"));
+        assert!(registry_is_assignable(
+            "Landroid/widget/ImageButton;",
+            "Landroid/widget/ImageView;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/widget/ImageButton;",
+            "Landroid/view/View;"
+        ));
 
-        let image_button = program.fw_alloc_object("Landroid/widget/ImageButton;");
-        assert!(program.fw_value_matches_type(&image_button, "Landroid/widget/ImageView;"));
-        assert!(program.fw_value_matches_type(&image_button, "Landroid/view/View;"));
-
-        let cursor = program.fw_alloc_object("Landroid/database/sqlite/SQLiteCursor;");
-        assert!(program.fw_value_matches_type(&cursor, "Landroid/database/AbstractWindowedCursor;"));
-        assert!(program.fw_value_matches_type(&cursor, "Landroid/database/AbstractCursor;"));
-        assert!(program.fw_value_matches_type(&cursor, "Landroid/database/CrossProcessCursor;"));
-        assert!(program.fw_value_matches_type(&cursor, "Landroid/database/Cursor;"));
-        assert!(program.fw_value_matches_type(&cursor, "Ljava/io/Closeable;"));
+        assert!(registry_is_assignable(
+            "Landroid/database/sqlite/SQLiteCursor;",
+            "Landroid/database/AbstractWindowedCursor;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/database/sqlite/SQLiteCursor;",
+            "Landroid/database/AbstractCursor;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/database/sqlite/SQLiteCursor;",
+            "Landroid/database/CrossProcessCursor;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/database/sqlite/SQLiteCursor;",
+            "Landroid/database/Cursor;"
+        ));
+        assert!(registry_is_assignable(
+            "Landroid/database/sqlite/SQLiteCursor;",
+            "Ljava/io/Closeable;"
+        ));
     }
 }

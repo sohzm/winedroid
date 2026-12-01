@@ -53,8 +53,8 @@ fn init_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_initialize_rectf(invocation)
+        .vm()
+        .initialize_rectf(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -63,8 +63,8 @@ fn set_coords(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rectf_set(invocation)
+        .vm()
+        .rectf_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -73,7 +73,7 @@ fn dimension(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_rectf_dimension(invocation, call.method().name.as_str())
+        .vm()
+        .rectf_dimension(invocation, call.method().name.as_str())
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }

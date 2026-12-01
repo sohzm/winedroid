@@ -67,7 +67,7 @@ fn thread_local_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .read_thread_local_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -77,11 +77,7 @@ fn thread_local_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .write_thread_local_value(invocation)
-        .is_none()
-    {
+    if call.vm().write_thread_local_value(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -92,11 +88,7 @@ fn thread_local_remove(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .remove_thread_local_value(invocation)
-        .is_none()
-    {
+    if call.vm().remove_thread_local_value(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -110,8 +102,8 @@ fn iterable_iterator(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         ))));
     };
     Ok(call
-        .program()
+        .vm()
         .collection_iterator(&invocation.arguments[0])
-        .or_else(|| call.program().abstract_list_snapshot_iterator(invocation))
+        .or_else(|| call.vm().abstract_list_snapshot_iterator(invocation))
         .map(DexExecutionResult::Value))
 }

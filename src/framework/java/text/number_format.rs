@@ -115,7 +115,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
 ];
 
 fn new_number_format(call: &FrameworkCall<'_>, state: NumberFormatState) -> DexValue {
-    let id = call.program().next_heap_object_id();
+    let id = call.vm().alloc_object_id();
     let reference = DexValue::Reference(Rc::from(format!("Ljava/text/NumberFormat;:{id}")));
     let key = call.value_identity_key(&reference);
     call.text_mut().number_format_values.insert(key, state);

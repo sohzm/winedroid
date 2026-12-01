@@ -64,8 +64,8 @@ fn get_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_text_view_text(invocation)
+        .vm()
+        .read_text_view_text(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -74,7 +74,7 @@ fn set_selection(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_text_view_selection_from_invocation(invocation)
+        .vm()
+        .write_text_view_selection_from_invocation(invocation)
         .map(|()| DexExecutionResult::Void))
 }

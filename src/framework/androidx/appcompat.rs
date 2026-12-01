@@ -180,9 +180,9 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
 ];
 
 fn set_support_action_bar(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    if let Err(error) = call.program().install_support_toolbar_action_bar() {
+    if let Err(error) = call.vm().install_support_toolbar_action_bar() {
         return Ok(Some(DexExecutionResult::Throw(
-            call.program().resource_not_found_exception(error),
+            call.vm().resource_not_found_exception(error),
         )));
     }
     Ok(Some(DexExecutionResult::Void))
@@ -199,7 +199,7 @@ fn set_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .record_content_layout(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -209,7 +209,7 @@ fn find_view_by_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .appcompat_delegate_find_view_by_id(invocation)
         .map(DexExecutionResult::Value))
 }

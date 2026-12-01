@@ -1,6 +1,6 @@
 use crate::dex_interpreter::DexExecutionResult;
-use crate::dex_run::runtime::WebSettingsField;
 use crate::error::Result;
+use crate::framework::state::WebSettingsField;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, MethodSpec, StaticFieldSpec, StaticFieldValue, ACC_ABSTRACT,
     ACC_PUBLIC,

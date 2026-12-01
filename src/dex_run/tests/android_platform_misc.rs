@@ -490,9 +490,9 @@ fn builtin_accessibility_manager_tracks_state_listeners() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .accessibility_state_change_listeners
             .get(&map_identity_key(&manager))
             .cloned(),
@@ -505,9 +505,9 @@ fn builtin_accessibility_manager_tracks_state_listeners() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .accessibility_touch_exploration_state_change_listeners
             .get(&map_identity_key(&manager))
             .cloned(),
@@ -1438,7 +1438,9 @@ fn accessibility_manager_enabled_service_list_is_empty_without_service() {
             &method,
             Some(&test_invocation(vec![manager, DexValue::Int(-1)]))
         ),
-        Some(DexExecutionResult::Value(program.collections_empty_list()))
+        Some(DexExecutionResult::Value(
+            program.fw().collections_empty_list()
+        ))
     );
 }
 

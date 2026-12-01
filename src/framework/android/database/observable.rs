@@ -102,7 +102,7 @@ fn content_observer_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .fw_initialize_content_observer(invocation)
         .map(|()| DexExecutionResult::Void))
 }

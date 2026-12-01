@@ -166,7 +166,7 @@ fn inflate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .inflate_popup_menu(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -188,7 +188,7 @@ fn show(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .show_popup_menu(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -198,7 +198,7 @@ fn dismiss(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .dismiss_popup_menu(invocation)
         .map(|()| DexExecutionResult::Void))
 }

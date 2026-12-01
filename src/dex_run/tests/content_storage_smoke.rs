@@ -234,9 +234,9 @@ fn builtin_bundle_stores_keys_and_values() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&set)),
         Some(&vec![key.clone()])
@@ -299,9 +299,9 @@ fn builtin_bundle_put_all_copies_source_entries() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .collections
+        .borrow_mut()
         .bundle_entries
         .insert((map_identity_key(&source), key.clone()), parcelable.clone());
 
@@ -372,9 +372,9 @@ fn builtin_bundle_put_bundle_stores_nested_bundle_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .bundle_entries
             .get(&(map_identity_key(&bundle), "nested".to_owned())),
         Some(&nested)
@@ -396,9 +396,9 @@ fn builtin_bundle_put_bundle_stores_nested_bundle_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .bundle_entries
             .get(&(map_identity_key(&bundle), "nested".to_owned())),
         Some(&DexValue::Null)
@@ -1314,9 +1314,11 @@ fn builtin_sqlite_program_bind_string_accepts_sqlite_query_receiver() {
     );
 
     let bind_args = program
+        .fw()
         .sqlite_bound_query_args(&database, "SELECT ? AS value", &query)
         .expect("query bind args should read SQLiteQuery bindString values");
     let cursor = program
+        .fw()
         .sqlite_raw_query_result(&database, "SELECT ? AS value", &bind_args)
         .expect("bound query should execute");
 
@@ -1549,11 +1551,11 @@ fn aosp_sqlite_thread_ownership_reports_unimplemented_connection_wait_explicitly
             },
         ),
         Some(DexValue::String(std::rc::Rc::from(
-            super::super::sqlite::SQLITE_CONNECTION_WAIT_MESSAGE
+            crate::framework::state::SQLITE_CONNECTION_WAIT_MESSAGE
         )))
     );
     assert_eq!(
-        program.runtime.borrow().vm.current_guest_thread,
+        program.runtime.vm.borrow().current_guest_thread,
         DexValue::Reference(std::rc::Rc::from("Ljava/lang/Thread;:main"))
     );
     assert_eq!(sqlite_in_transaction(&program, &methods, &database), 1);
@@ -1585,16 +1587,13 @@ fn aosp_activity_thread_main_loop_uses_main_guest_thread_and_restores_worker() {
     let worker = program.allocate_object("Ljava/lang/Thread;".to_owned());
 
     program.with_current_guest_thread(worker.clone(), || {
-        program.runtime.borrow_mut().post_handler_runnable(
-            "reference:main-handler".to_owned(),
-            probe,
-            0,
-            false,
-        );
+        program
+            .runtime
+            .post_handler_runnable("reference:main-handler".to_owned(), probe, 0, false);
         program
             .dispatch_pending_main_loop(420, 760, 0)
             .expect("nested main loop should dispatch probe");
-        assert_eq!(program.runtime.borrow().vm.current_guest_thread, worker);
+        assert_eq!(program.runtime.vm.borrow().current_guest_thread, worker);
     });
 
     assert_eq!(
@@ -1604,7 +1603,7 @@ fn aosp_activity_thread_main_loop_uses_main_guest_thread_and_restores_worker() {
         )))
     );
     assert_eq!(
-        program.runtime.borrow().vm.current_guest_thread,
+        program.runtime.vm.borrow().current_guest_thread,
         DexValue::Reference(std::rc::Rc::from("Ljava/lang/Thread;:main"))
     );
 }
@@ -1649,7 +1648,10 @@ fn aosp_parked_thread_resume_keeps_sqlite_transaction_owner() {
         thread: map_identity_key(&worker),
     };
     assert!(program
+        .runtime
+        .framework
         .sqlite_sessions
+        .sessions
         .borrow()
         .get(&worker_key)
         .is_some_and(|session| session.transaction.is_some()));
@@ -1663,7 +1665,10 @@ fn aosp_parked_thread_resume_keeps_sqlite_transaction_owner() {
     );
     assert_eq!(sqlite_in_transaction(&program, &methods, &database), 0);
     assert!(program
+        .runtime
+        .framework
         .sqlite_sessions
+        .sessions
         .borrow()
         .get(&worker_key)
         .is_some_and(|session| session.transaction.is_none()));
@@ -1731,9 +1736,11 @@ fn sqlite_commit_failure_rolls_back_and_releases_the_session() {
     let methods = SqliteTransactionMethods::new();
     let database = sqlite_transaction_database(&program);
     program
+        .fw()
         .sqlite_execute_database_sql(&database, "PRAGMA foreign_keys=ON", &[])
         .expect("foreign keys should enable");
     program
+        .fw()
         .sqlite_execute_database_sql(
             &database,
             "CREATE TABLE parent(id INTEGER PRIMARY KEY)",
@@ -1741,7 +1748,7 @@ fn sqlite_commit_failure_rolls_back_and_releases_the_session() {
         )
         .expect("parent table should exist");
     program
-        .sqlite_execute_database_sql(
+        .fw().sqlite_execute_database_sql(
             &database,
             "CREATE TABLE child(parent_id INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)",
             &[],
@@ -1750,6 +1757,7 @@ fn sqlite_commit_failure_rolls_back_and_releases_the_session() {
 
     assert_sqlite_transaction_void(&program, &methods.begin, &database);
     program
+        .fw()
         .sqlite_execute_database_sql(&database, "INSERT INTO child VALUES (9)", &[])
         .expect("deferred constraint insert should execute");
     assert_sqlite_transaction_void(&program, &methods.successful, &database);
@@ -1760,9 +1768,12 @@ fn sqlite_commit_failure_rolls_back_and_releases_the_session() {
         "Landroid/database/sqlite/SQLiteException;",
     );
     assert_eq!(sqlite_in_transaction(&program, &methods, &database), 0);
-    let key = program.sqlite_session_key(&database);
+    let key = program.fw().sqlite_session_key(&database);
     assert!(program
+        .runtime
+        .framework
         .sqlite_sessions
+        .sessions
         .borrow()
         .get(&key)
         .expect("SQLite session should remain reusable")
@@ -1847,10 +1858,8 @@ fn builtin_sqlite_pragma_table_info_uses_executed_schema() {
         panic!("rawQueryWithFactory should return a cursor");
     };
     let cursor_key = map_identity_key(&cursor);
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.storage.borrow();
     let cursor_state = runtime
-        .framework
-        .storage
         .sqlite_cursors
         .get(&cursor_key)
         .expect("PRAGMA query should create cursor state");
@@ -1939,10 +1948,8 @@ fn builtin_sqlite_master_query_returns_recorded_views() {
         panic!("rawQueryWithFactory should return a cursor");
     };
     let cursor_key = map_identity_key(&cursor);
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.storage.borrow();
     let cursor_state = runtime
-        .framework
-        .storage
         .sqlite_cursors
         .get(&cursor_key)
         .expect("sqlite_master query should create cursor state");
@@ -1993,6 +2000,7 @@ fn builtin_sqlite_temp_table_persists_for_database_object() {
             .as_nanos()
     ));
     program
+        .fw()
         .register_sqlite_database_path(&writer_database, &database_path)
         .unwrap();
 
@@ -2042,10 +2050,8 @@ fn builtin_sqlite_temp_table_persists_for_database_object() {
         panic!("rawQueryWithFactory should return a cursor");
     };
     let cursor_key = map_identity_key(&cursor);
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.storage.borrow();
     let cursor_state = runtime
-        .framework
-        .storage
         .sqlite_cursors
         .get(&cursor_key)
         .expect("temp table query should create cursor state");
@@ -2400,9 +2406,11 @@ fn sqlite_transaction_database(program: &SqliteTestFixture) -> DexValue {
     let database = DexValue::Reference(std::rc::Rc::from("database"));
     program.register_database(&database);
     program
+        .fw()
         .sqlite_execute_database_sql(&database, "CREATE TABLE test (num INTEGER)", &[])
         .expect("transaction table should exist");
     program
+        .fw()
         .sqlite_execute_database_sql(&database, "INSERT INTO test (num) VALUES (0)", &[])
         .expect("transaction row should exist");
     database
@@ -2523,7 +2531,10 @@ fn assert_sqlite_exec_sql_error(
 fn evict_sqlite_database_sessions(program: &DexProgram, database: &DexValue) {
     let database_key = map_identity_key(database);
     program
+        .runtime
+        .framework
         .sqlite_sessions
+        .sessions
         .borrow_mut()
         .retain(|session, _| session.database != database_key);
 }
@@ -2542,12 +2553,14 @@ fn sqlite_in_transaction(
 
 fn sqlite_set_transaction_num(program: &DexProgram, database: &DexValue, value: i64) {
     program
+        .fw()
         .sqlite_execute_database_sql(database, &format!("UPDATE test SET num = {value}"), &[])
         .expect("transaction update should execute");
 }
 
 fn sqlite_transaction_num(program: &DexProgram, database: &DexValue) -> i64 {
     let result = program
+        .fw()
         .sqlite_raw_query_result(database, "SELECT num FROM test", &[])
         .expect("transaction value query should execute");
     let value = result
@@ -2588,6 +2601,7 @@ impl SqliteTestFixture {
 
     fn register_database(&self, database: &DexValue) {
         self.program
+            .fw()
             .register_sqlite_database_name(
                 database,
                 &DexValue::Reference(std::rc::Rc::from("Landroid/content/Context;.bootstrap")),

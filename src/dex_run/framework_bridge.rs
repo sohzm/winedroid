@@ -1,1299 +1,13 @@
-use std::cell::{Ref, RefMut};
-
 use crate::config::DisplaySize;
 use crate::dex::{DexFieldId, DexMethodId};
 use crate::dex_interpreter::{DexExecutionResult, DexInvocation, DexValue};
 use crate::error::Result;
 use crate::framework::{FrameworkCall, FrameworkRegistry};
+use std::rc::Rc;
 
-use super::runtime::{
-    AppState, CollectionState, GraphicsState, IoNetState, ResourcesState, StorageState, TextState,
-    ViewState,
-};
-use super::{dex_value_is_object_like, map_identity_key, value_class_descriptor, DexProgram};
+use super::{map_identity_key, value_class_descriptor, DexProgram};
 
-pub(crate) fn fw_value_is_object_like(value: &DexValue) -> bool {
-    dex_value_is_object_like(value)
-}
-
-pub(crate) fn fw_value_identity_key(value: &DexValue) -> String {
-    map_identity_key(value)
-}
-
-pub(crate) fn fw_value_class_descriptor(value: &DexValue) -> Option<&str> {
-    value_class_descriptor(value)
-}
-
-#[allow(dead_code)]
 impl DexProgram {
-    #[cfg(test)]
-    pub(crate) fn new_empty_for_test() -> Self {
-        Self::new(Vec::new())
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fw_value_matches_type(&self, value: &DexValue, descriptor: &str) -> bool {
-        self.value_matches_type(value, descriptor)
-    }
-    #[cfg(test)]
-    pub(crate) fn fw_webview_draw_engine_frame(
-        &self,
-        view: &DexValue,
-        canvas: &DexValue,
-    ) -> Option<DexValue> {
-        self.webview_draw_engine_frame(view, canvas)
-    }
-
-    #[cfg(test)]
-    pub(crate) fn fw_bitmap_encoded_image(&self, bitmap: &DexValue) -> Option<Vec<u8>> {
-        self.runtime
-            .borrow()
-            .framework
-            .graphics
-            .bitmap_encoded_images
-            .get(&map_identity_key(bitmap))
-            .cloned()
-    }
-
-    pub(crate) fn fw_alloc_object(&self, class_descriptor: &str) -> DexValue {
-        self.allocate_object(class_descriptor.to_owned())
-    }
-
-    pub(crate) fn fw_alloc_filled_array(
-        &self,
-        class_descriptor: &str,
-        values: Vec<DexValue>,
-    ) -> DexValue {
-        self.allocate_filled_array(class_descriptor.to_owned(), values)
-    }
-
-    pub(crate) fn fw_read_field(&self, object: &DexValue, field: &DexFieldId) -> Option<DexValue> {
-        self.read_stored_instance_field(object, field)
-    }
-
-    pub(crate) fn fw_write_field(
-        &self,
-        object: &DexValue,
-        field: &DexFieldId,
-        value: DexValue,
-    ) -> bool {
-        self.write_stored_instance_field(object, field, value)
-    }
-
-    pub(crate) fn fw_remove_field(&self, object: &DexValue, field: &DexFieldId) {
-        self.remove_stored_instance_field(object, field);
-    }
-
-    pub(crate) fn fw_paint_init_with_flags(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_init_with_flags(invocation)
-    }
-
-    pub(crate) fn fw_layout_alignment_values(&self) -> DexValue {
-        self.layout_alignment_values()
-    }
-
-    pub(crate) fn fw_boring_layout_is_boring(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.boring_layout_is_boring(invocation)
-    }
-
-    pub(crate) fn fw_initialize_boring_layout(&self, invocation: &DexInvocation) -> Option<()> {
-        self.initialize_boring_layout(invocation)
-    }
-
-    pub(crate) fn fw_static_layout_builder_obtain(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_obtain(invocation)
-    }
-
-    pub(crate) fn fw_static_layout_builder_set_object(
-        &self,
-        invocation: &DexInvocation,
-        field_name: &str,
-        type_descriptor: &str,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_set_object(invocation, field_name, type_descriptor)
-    }
-
-    pub(crate) fn fw_static_layout_builder_set_nullable_object(
-        &self,
-        invocation: &DexInvocation,
-        field_name: &str,
-        type_descriptor: &str,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_set_nullable_object(invocation, field_name, type_descriptor)
-    }
-
-    pub(crate) fn fw_static_layout_builder_set_int(
-        &self,
-        invocation: &DexInvocation,
-        field_name: &str,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_set_int(invocation, field_name)
-    }
-
-    pub(crate) fn fw_static_layout_builder_set_bool(
-        &self,
-        invocation: &DexInvocation,
-        field_name: &str,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_set_bool(invocation, field_name)
-    }
-
-    pub(crate) fn fw_static_layout_builder_set_line_spacing(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_set_line_spacing(invocation)
-    }
-
-    pub(crate) fn fw_static_layout_builder_set_indents(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_set_indents(invocation)
-    }
-
-    pub(crate) fn fw_static_layout_builder_build(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.static_layout_builder_build(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_is_fallback_line_spacing_enabled(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.text_layout_is_fallback_line_spacing_enabled(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_count(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.text_layout_get_line_count(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_desired_width(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<f32> {
-        self.text_layout_get_desired_width(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_height(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.text_layout_get_height(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_start(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.text_layout_get_line_start(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_end(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.text_layout_get_line_end(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_top(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.text_layout_get_line_top(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_for_offset(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.text_layout_get_line_for_offset(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_for_vertical(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.text_layout_get_line_for_vertical(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_metric(
-        &self,
-        invocation: &DexInvocation,
-        metric: &str,
-    ) -> Option<i32> {
-        self.text_layout_get_line_metric(invocation, metric)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_baseline(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.text_layout_get_line_baseline(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_bottom(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.text_layout_get_line_bottom(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_line_left(&self, invocation: &DexInvocation) -> Option<f32> {
-        self.text_layout_get_line_left(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_primary_horizontal(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<f32> {
-        self.text_layout_get_primary_horizontal(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_offset_for_horizontal(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.text_layout_get_offset_for_horizontal(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_ellipsis_count(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.text_layout_get_ellipsis_count(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_text(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.text_layout_get_text(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_draw(&self, invocation: &DexInvocation) -> Option<()> {
-        self.text_layout_draw(invocation)
-    }
-
-    pub(crate) fn fw_text_layout_get_paint(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.text_layout_get_paint(invocation)
-    }
-
-    pub(crate) fn fw_parse_uri(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.parse_uri(invocation)
-    }
-
-    pub(crate) fn fw_uri_component(
-        &self,
-        invocation: &DexInvocation,
-        component: &str,
-    ) -> Option<DexValue> {
-        self.uri_component(invocation, component)
-    }
-
-    pub(crate) fn fw_uri_path_segments(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.uri_path_segments(invocation)
-    }
-
-    pub(crate) fn fw_uri_query_pairs(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<Vec<(String, String)>> {
-        self.uri_query_pairs(invocation)
-    }
-
-    pub(crate) fn fw_uri_to_string(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.uri_to_string(invocation)
-    }
-
-    pub(crate) fn fw_write_content_values_string(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_content_values_string(invocation)
-    }
-
-    pub(crate) fn fw_write_content_values_long(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_content_values_long(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_contains(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.shared_preferences_contains(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_get_boolean(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.shared_preferences_get_boolean(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_get_string(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_get_string(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_get_int(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.shared_preferences_get_int(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_get_long(&self, invocation: &DexInvocation) -> Option<i64> {
-        self.shared_preferences_get_long(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_edit(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_edit(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_put_boolean(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_editor_put_boolean(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_put_string(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_editor_put_string(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_put_int(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_editor_put_int(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_put_long(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_editor_put_long(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_remove(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_editor_remove(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_clear(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.shared_preferences_editor_clear(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_apply(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.shared_preferences_editor_apply(invocation)
-    }
-
-    pub(crate) fn fw_shared_preferences_editor_commit(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.shared_preferences_editor_commit(invocation)
-    }
-
-    pub(crate) fn fw_bitmap_create_bitmap(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.bitmap_create_bitmap(invocation)
-    }
-
-    pub(crate) fn fw_bitmap_prepare_to_draw(&self, invocation: &DexInvocation) -> Option<()> {
-        self.bitmap_prepare_to_draw(invocation)
-    }
-
-    pub(crate) fn fw_bitmap_get_dimension(
-        &self,
-        invocation: &DexInvocation,
-        name: &str,
-    ) -> Option<i32> {
-        self.bitmap_get_dimension(invocation, name)
-    }
-
-    pub(crate) fn fw_bitmap_get_config(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.bitmap_get_config(invocation)
-    }
-
-    pub(crate) fn fw_initialize_line_break_config_builder(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.initialize_line_break_config_builder(invocation)
-    }
-
-    pub(crate) fn fw_line_break_config_builder_set_int(
-        &self,
-        invocation: &DexInvocation,
-        field_name: &str,
-    ) -> Option<DexValue> {
-        self.line_break_config_builder_set_int(invocation, field_name)
-    }
-
-    pub(crate) fn fw_line_break_config_builder_build(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.line_break_config_builder_build(invocation)
-    }
-
-    pub(crate) fn fw_char_sequence_text(&self, value: &DexValue) -> Option<String> {
-        self.char_sequence_text(value)
-    }
-
-    pub(crate) fn fw_text(&self) -> Ref<'_, TextState> {
-        Ref::map(self.runtime.borrow(), |runtime| &runtime.framework.text)
-    }
-
-    pub(crate) fn fw_text_mut(&self) -> RefMut<'_, TextState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.text
-        })
-    }
-
-    pub(crate) fn fw_collections(&self) -> Ref<'_, CollectionState> {
-        Ref::map(self.runtime.borrow(), |runtime| {
-            &runtime.framework.collections
-        })
-    }
-
-    pub(crate) fn fw_collections_mut(&self) -> RefMut<'_, CollectionState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.collections
-        })
-    }
-
-    pub(crate) fn fw_graphics(&self) -> Ref<'_, GraphicsState> {
-        Ref::map(self.runtime.borrow(), |runtime| &runtime.framework.graphics)
-    }
-
-    pub(crate) fn fw_graphics_mut(&self) -> RefMut<'_, GraphicsState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.graphics
-        })
-    }
-
-    pub(crate) fn fw_view(&self) -> Ref<'_, ViewState> {
-        Ref::map(self.runtime.borrow(), |runtime| &runtime.framework.view)
-    }
-
-    pub(crate) fn fw_view_mut(&self) -> RefMut<'_, ViewState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.view
-        })
-    }
-
-    pub(crate) fn fw_app(&self) -> Ref<'_, AppState> {
-        Ref::map(self.runtime.borrow(), |runtime| &runtime.framework.app)
-    }
-
-    pub(crate) fn fw_app_mut(&self) -> RefMut<'_, AppState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.app
-        })
-    }
-
-    pub(crate) fn fw_resources(&self) -> Ref<'_, ResourcesState> {
-        Ref::map(self.runtime.borrow(), |runtime| {
-            &runtime.framework.resources
-        })
-    }
-
-    pub(crate) fn fw_resources_mut(&self) -> RefMut<'_, ResourcesState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.resources
-        })
-    }
-
-    pub(crate) fn fw_storage(&self) -> Ref<'_, StorageState> {
-        Ref::map(self.runtime.borrow(), |runtime| &runtime.framework.storage)
-    }
-
-    pub(crate) fn fw_storage_mut(&self) -> RefMut<'_, StorageState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.storage
-        })
-    }
-
-    pub(crate) fn fw_io_net(&self) -> Ref<'_, IoNetState> {
-        Ref::map(self.runtime.borrow(), |runtime| &runtime.framework.io_net)
-    }
-
-    pub(crate) fn fw_io_net_mut(&self) -> RefMut<'_, IoNetState> {
-        RefMut::map(self.runtime.borrow_mut(), |runtime| {
-            &mut runtime.framework.io_net
-        })
-    }
-
-    pub(crate) fn fw_display_size(&self) -> DisplaySize {
-        self.display_size()
-    }
-
-    pub(crate) fn fw_rect_set(&self, invocation: &DexInvocation) -> Option<()> {
-        self.rect_set(invocation)
-    }
-
-    pub(crate) fn fw_rect_set_from_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.rect_set_from_rect(invocation)
-    }
-
-    pub(crate) fn fw_rect_set_empty(&self, invocation: &DexInvocation) -> Option<()> {
-        self.rect_set_empty(invocation)
-    }
-
-    pub(crate) fn fw_rect_dimension(&self, invocation: &DexInvocation, name: &str) -> Option<i32> {
-        self.rect_dimension(invocation, name)
-    }
-
-    pub(crate) fn fw_initialize_rectf(&self, invocation: &DexInvocation) -> Option<()> {
-        self.initialize_rectf(invocation)
-    }
-
-    pub(crate) fn fw_rectf_set(&self, invocation: &DexInvocation) -> Option<()> {
-        self.rectf_set(invocation)
-    }
-
-    pub(crate) fn fw_rectf_dimension(&self, invocation: &DexInvocation, name: &str) -> Option<f32> {
-        self.rectf_dimension(invocation, name)
-    }
-
-    pub(crate) fn fw_insets_of(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.android_graphics_insets_of(invocation)
-    }
-
-    pub(crate) fn fw_blend_mode_color_filter_init(&self, invocation: &DexInvocation) -> Option<()> {
-        self.blend_mode_color_filter_init(invocation)
-    }
-
-    pub(crate) fn fw_outline_set_round_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.outline_set_round_rect(invocation)
-    }
-
-    pub(crate) fn fw_outline_set_path(&self, invocation: &DexInvocation) -> Option<()> {
-        self.outline_set_path(invocation)
-    }
-
-    pub(crate) fn fw_outline_set_alpha(&self, invocation: &DexInvocation) -> Option<()> {
-        self.outline_set_alpha(invocation)
-    }
-
-    pub(crate) fn fw_initialize_matrix(&self, invocation: &DexInvocation) -> Option<()> {
-        self.initialize_matrix(invocation)
-    }
-
-    pub(crate) fn fw_matrix_reset(&self, invocation: &DexInvocation) -> Option<()> {
-        self.matrix_reset(invocation)
-    }
-
-    pub(crate) fn fw_matrix_translate(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.matrix_translate(invocation)
-    }
-
-    pub(crate) fn fw_matrix_set_translate(&self, invocation: &DexInvocation) -> Option<()> {
-        self.matrix_set_translate(invocation)
-    }
-
-    pub(crate) fn fw_matrix_set_values(&self, invocation: &DexInvocation) -> Option<()> {
-        self.matrix_set_values(invocation)
-    }
-
-    pub(crate) fn fw_matrix_get_values(&self, invocation: &DexInvocation) -> Option<()> {
-        self.matrix_get_values(invocation)
-    }
-
-    pub(crate) fn fw_path_set_fill_type(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_set_fill_type(invocation)
-    }
-
-    pub(crate) fn fw_path_get_fill_type(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.path_get_fill_type(invocation)
-    }
-
-    pub(crate) fn fw_path_transform(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_transform(invocation)
-    }
-
-    pub(crate) fn fw_path_compute_bounds(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_compute_bounds(invocation)
-    }
-
-    pub(crate) fn fw_path_is_empty(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.path_is_empty(invocation)
-    }
-
-    pub(crate) fn fw_path_rewind(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_rewind(invocation)
-    }
-
-    pub(crate) fn fw_path_move_to(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_move_to(invocation)
-    }
-
-    pub(crate) fn fw_path_line_to(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_line_to(invocation)
-    }
-
-    pub(crate) fn fw_path_r_line_to(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_r_line_to(invocation)
-    }
-
-    pub(crate) fn fw_path_quad_to(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_quad_to(invocation)
-    }
-
-    pub(crate) fn fw_path_cubic_to(
-        &self,
-        invocation: &DexInvocation,
-        relative: bool,
-    ) -> Option<()> {
-        self.path_cubic_to(invocation, relative)
-    }
-
-    pub(crate) fn fw_path_add_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_add_rect(invocation)
-    }
-
-    pub(crate) fn fw_path_op(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.path_op(invocation)
-    }
-
-    pub(crate) fn fw_path_add_round_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_add_round_rect(invocation)
-    }
-
-    pub(crate) fn fw_path_close(&self, invocation: &DexInvocation) -> Option<()> {
-        self.path_close(invocation)
-    }
-
-    pub(crate) fn fw_canvas_init_with_bitmap(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_init_with_bitmap(invocation)
-    }
-
-    pub(crate) fn fw_canvas_translate(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_translate(invocation)
-    }
-
-    pub(crate) fn fw_canvas_scale(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_scale(invocation)
-    }
-
-    pub(crate) fn fw_canvas_rotate(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_rotate(invocation)
-    }
-
-    pub(crate) fn fw_canvas_save(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.canvas_save(invocation)
-    }
-
-    pub(crate) fn fw_canvas_save_layer(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.canvas_save_layer(invocation)
-    }
-
-    pub(crate) fn fw_canvas_restore(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_restore(invocation)
-    }
-
-    pub(crate) fn fw_canvas_set_z_enabled(
-        &self,
-        invocation: &DexInvocation,
-        enabled: bool,
-    ) -> Option<()> {
-        self.canvas_set_z_enabled(invocation, enabled)
-    }
-
-    pub(crate) fn fw_canvas_concat_matrix(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_concat_matrix(invocation)
-    }
-
-    pub(crate) fn fw_canvas_clip_rect_region_op(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.canvas_clip_rect_region_op(invocation)
-    }
-
-    pub(crate) fn fw_canvas_clip_path_region_op(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.canvas_clip_path_region_op(invocation)
-    }
-
-    pub(crate) fn fw_canvas_is_hardware_accelerated(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.canvas_is_hardware_accelerated(invocation)
-    }
-
-    pub(crate) fn fw_canvas_get_clip_bounds(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.canvas_get_clip_bounds(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_line(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_line(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_rect(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_circle(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_circle(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_round_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_round_rect(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_path(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_path(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_bitmap_rect(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_bitmap_rect(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_bitmap_at(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_bitmap_at(invocation)
-    }
-
-    pub(crate) fn fw_canvas_draw_render_node(&self, invocation: &DexInvocation) -> Option<()> {
-        self.canvas_draw_render_node(invocation)
-    }
-
-    pub(crate) fn fw_render_node_init(&self, invocation: &DexInvocation) -> Option<()> {
-        self.render_node_init(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_clip_to_bounds(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.render_node_set_clip_to_bounds(invocation)
-    }
-
-    pub(crate) fn fw_render_node_begin_recording(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.render_node_begin_recording(invocation)
-    }
-
-    pub(crate) fn fw_render_node_end_recording(&self, invocation: &DexInvocation) -> Option<()> {
-        self.render_node_end_recording(invocation)
-    }
-
-    pub(crate) fn fw_render_node_discard_display_list(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.render_node_discard_display_list(invocation)
-    }
-
-    pub(crate) fn fw_render_node_has_display_list(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.render_node_has_display_list(invocation)
-    }
-
-    pub(crate) fn fw_render_node_get_position_dimension(
-        &self,
-        invocation: &DexInvocation,
-        name: &str,
-    ) -> Option<i32> {
-        self.render_node_get_position_dimension(invocation, name)
-    }
-
-    pub(crate) fn fw_render_node_get_unique_id(&self, invocation: &DexInvocation) -> Option<i64> {
-        self.render_node_get_unique_id(invocation)
-    }
-
-    pub(crate) fn fw_render_node_offset_position(
-        &self,
-        invocation: &DexInvocation,
-        horizontal: bool,
-    ) -> Option<i32> {
-        self.render_node_offset_position(invocation, horizontal)
-    }
-
-    pub(crate) fn fw_render_node_get_matrix(&self, invocation: &DexInvocation) -> Option<()> {
-        self.render_node_get_matrix(invocation)
-    }
-
-    pub(crate) fn fw_render_node_get_float_property(
-        &self,
-        invocation: &DexInvocation,
-        property: &str,
-    ) -> Option<f32> {
-        self.render_node_get_float_property(invocation, property)
-    }
-
-    pub(crate) fn fw_render_node_get_int_property(
-        &self,
-        invocation: &DexInvocation,
-        property: &str,
-    ) -> Option<i32> {
-        self.render_node_get_int_property(invocation, property)
-    }
-
-    pub(crate) fn fw_render_node_get_bool_property(
-        &self,
-        invocation: &DexInvocation,
-        property: &str,
-    ) -> Option<i32> {
-        self.render_node_get_bool_property(invocation, property)
-    }
-
-    pub(crate) fn fw_render_node_set_compositing_layer(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.render_node_set_compositing_layer(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_float_property(
-        &self,
-        invocation: &DexInvocation,
-        property: &str,
-    ) -> Option<i32> {
-        self.render_node_set_float_property(invocation, property)
-    }
-
-    pub(crate) fn fw_render_node_set_int_property(
-        &self,
-        invocation: &DexInvocation,
-        property: &str,
-    ) -> Option<i32> {
-        self.render_node_set_int_property(invocation, property)
-    }
-
-    pub(crate) fn fw_render_node_set_clip_to_outline(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.render_node_set_clip_to_outline(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_elevation(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_elevation(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_alpha(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_alpha(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_scale_x(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_scale_x(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_scale_y(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_scale_y(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_position(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_position(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_pivot_x(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_pivot_x(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_pivot_y(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_pivot_y(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_has_overlapping_rendering(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.render_node_set_has_overlapping_rendering(invocation)
-    }
-
-    pub(crate) fn fw_render_node_set_outline(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.render_node_set_outline(invocation)
-    }
-
-    pub(crate) fn fw_paint_style_values(&self) -> DexValue {
-        self.paint_style_values()
-    }
-
-    pub(crate) fn fw_paint_cap_values(&self) -> DexValue {
-        self.paint_cap_values()
-    }
-
-    pub(crate) fn fw_paint_join_values(&self) -> DexValue {
-        self.paint_join_values()
-    }
-
-    pub(crate) fn fw_paint_init_default(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_init_default(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_text_bounds(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_get_text_bounds(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_flags(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.paint_get_flags(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_color(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.paint_get_color(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_color_long(&self, invocation: &DexInvocation) -> Option<i64> {
-        self.paint_get_color_long(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_alpha(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.paint_get_alpha(invocation)
-    }
-
-    pub(crate) fn fw_paint_is_filter_bitmap(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.paint_is_filter_bitmap(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_text_size(&self, invocation: &DexInvocation) -> Option<f32> {
-        self.paint_get_text_size(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_text_scale_x(&self, invocation: &DexInvocation) -> Option<f32> {
-        self.paint_get_text_scale_x(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_letter_spacing(&self, invocation: &DexInvocation) -> Option<f32> {
-        self.paint_get_letter_spacing(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_text_locale(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.paint_get_text_locale(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_stroke_width(&self, invocation: &DexInvocation) -> Option<f32> {
-        self.paint_get_stroke_width(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_stroke_miter(&self, invocation: &DexInvocation) -> Option<f32> {
-        self.paint_get_stroke_miter(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_stroke_cap(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.paint_get_stroke_cap(invocation)
-    }
-
-    pub(crate) fn fw_paint_get_stroke_join(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.paint_get_stroke_join(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_flags(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_flags(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_hinting(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_hinting(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_color(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_color(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_color_long(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_color_long(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_alpha(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_alpha(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_text_size(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_text_size(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_text_scale_x(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_text_scale_x(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_letter_spacing(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_letter_spacing(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_stroke_width(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_stroke_width(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_stroke_miter(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_stroke_miter(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_stroke_cap(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_stroke_cap(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_stroke_join(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_stroke_join(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_shader(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.paint_set_shader(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_style(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_style(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_blend_mode(&self, invocation: &DexInvocation) -> Option<()> {
-        self.paint_set_blend_mode(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_color_filter(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.paint_set_color_filter(invocation)
-    }
-
-    pub(crate) fn fw_paint_set_typeface(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.paint_set_typeface(invocation)
-    }
-
-    pub(crate) fn fw_drawable_set_bounds_from_rect(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.drawable_set_bounds_from_rect(invocation)
-    }
-
-    pub(crate) fn fw_drawable_set_hotspot(&self, invocation: &DexInvocation) -> Option<()> {
-        self.drawable_set_hotspot(invocation)
-    }
-
-    pub(crate) fn fw_drawable_set_state(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.drawable_set_state(invocation)
-    }
-
-    pub(crate) fn fw_drawable_set_visible(&self, invocation: &DexInvocation) -> Option<i32> {
-        self.drawable_set_visible(invocation)
-    }
-
-    pub(crate) fn fw_bitmap_drawable_get_bitmap(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.bitmap_drawable_get_bitmap(invocation)
-    }
-
-    pub(crate) fn fw_request_layout_traversal(&self) {
-        self.runtime.borrow_mut().request_layout_traversal();
-    }
-
-    pub(crate) fn fw_add_view_tree_observer_global_layout_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.add_view_tree_observer_global_layout_listener(invocation)
-    }
-
-    pub(crate) fn fw_remove_view_tree_observer_global_layout_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.remove_view_tree_observer_global_layout_listener(invocation)
-    }
-
-    pub(crate) fn fw_add_view_tree_observer_scroll_changed_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.add_view_tree_observer_scroll_changed_listener(invocation)
-    }
-
-    pub(crate) fn fw_remove_view_tree_observer_scroll_changed_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.remove_view_tree_observer_scroll_changed_listener(invocation)
-    }
-
-    pub(crate) fn fw_add_view_tree_observer_pre_draw_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.add_view_tree_observer_pre_draw_listener(invocation)
-    }
-
-    pub(crate) fn fw_remove_view_tree_observer_pre_draw_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.remove_view_tree_observer_pre_draw_listener(invocation)
-    }
-
-    pub(crate) fn fw_add_view_tree_observer_draw_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.add_view_tree_observer_draw_listener(invocation)
-    }
-
-    pub(crate) fn fw_remove_view_tree_observer_draw_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.remove_view_tree_observer_draw_listener(invocation)
-    }
-
-    pub(crate) fn fw_add_view_tree_observer_window_focus_change_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.add_view_tree_observer_window_focus_change_listener(invocation)
-    }
-
-    pub(crate) fn fw_remove_view_tree_observer_window_focus_change_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.remove_view_tree_observer_window_focus_change_listener(invocation)
-    }
-
-    pub(crate) fn fw_add_view_tree_observer_touch_mode_change_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.add_view_tree_observer_touch_mode_change_listener(invocation)
-    }
-
-    pub(crate) fn fw_remove_view_tree_observer_touch_mode_change_listener(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.remove_view_tree_observer_touch_mode_change_listener(invocation)
-    }
-
-    pub(crate) fn fw_set_text_view_text_and_dispatch(
-        &self,
-        invocation: &DexInvocation,
-        depth: usize,
-    ) -> Result<()> {
-        self.set_text_view_text_and_dispatch(invocation, depth)
-    }
-
-    pub(crate) fn fw_set_text_view_text_resource_and_dispatch(
-        &self,
-        invocation: &DexInvocation,
-        depth: usize,
-    ) -> Result<()> {
-        self.set_text_view_text_resource_and_dispatch(invocation, depth)
-    }
-
-    pub(crate) fn fw_read_text_view_text(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        self.read_text_view_text(invocation)
-    }
-
-    pub(crate) fn fw_text_view_get_paint(&self, invocation: &DexInvocation) -> Option<DexValue> {
-        super::text_view_get_paint(invocation)
-    }
-
-    pub(crate) fn fw_read_text_view_selection_start(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.read_text_view_selection_start(invocation)
-    }
-
-    pub(crate) fn fw_read_text_view_selection_end(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.read_text_view_selection_end(invocation)
-    }
-
-    pub(crate) fn fw_write_text_view_selection_from_invocation(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.write_text_view_selection_from_invocation(invocation)
-    }
-
-    pub(crate) fn fw_write_text_view_cursor_visible(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.write_text_view_cursor_visible(invocation)
-    }
-
-    pub(crate) fn fw_read_text_view_cursor_visible(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<i32> {
-        self.read_text_view_cursor_visible(invocation)
-    }
-
-    pub(crate) fn fw_write_text_view_width(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_view_int_field_and_request_layout(invocation, &super::text_view_width_field())
-    }
-
-    pub(crate) fn fw_write_text_view_text_size(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_text_view_text_size(invocation)
-    }
-
-    pub(crate) fn fw_write_text_view_text_color(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_text_view_text_color(invocation)
-    }
-
-    pub(crate) fn fw_write_text_view_text_appearance(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<()> {
-        self.write_text_view_text_appearance(invocation)
-    }
-
-    pub(crate) fn fw_write_text_view_text_watcher(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_text_view_text_watcher(invocation)
-    }
-
-    pub(crate) fn fw_write_view_listener_field(
-        &self,
-        invocation: &DexInvocation,
-        class_descriptor: &str,
-        type_descriptor: &str,
-        field_name: &str,
-    ) -> Option<()> {
-        self.write_view_listener_field(invocation, class_descriptor, type_descriptor, field_name)
-    }
-
-    pub(crate) fn fw_write_view_visibility(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_view_visibility(invocation)
-    }
-
-    pub(crate) fn fw_write_image_view_resource(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_image_view_resource(invocation)
-    }
-
-    pub(crate) fn fw_write_image_view_drawable(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_image_view_drawable(invocation)
-    }
-
-    pub(crate) fn fw_read_image_view_drawable(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.read_image_view_drawable(invocation)
-    }
-
-    pub(crate) fn fw_write_image_view_tint_list(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_image_view_tint_list(invocation)
-    }
-
-    pub(crate) fn fw_read_image_view_tint_list(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.read_image_view_tint_list(invocation)
-    }
-
-    pub(crate) fn fw_write_image_view_tint_mode(&self, invocation: &DexInvocation) -> Option<()> {
-        self.write_image_view_tint_mode(invocation)
-    }
-
-    pub(crate) fn fw_read_image_view_tint_mode(
-        &self,
-        invocation: &DexInvocation,
-    ) -> Option<DexValue> {
-        self.read_image_view_tint_mode(invocation)
-    }
-
     pub(super) fn invoke_registered_framework_method(
         &self,
         method: &DexMethodId,
@@ -1306,7 +20,8 @@ impl DexProgram {
                 return Ok(None);
             };
             return Ok(
-                super::reflection::object_get_class(invocation).map(DexExecutionResult::Value)
+                crate::framework::java::lang::reflect_impl::object_get_class(invocation)
+                    .map(DexExecutionResult::Value),
             );
         }
 
@@ -1318,6 +33,7 @@ impl DexProgram {
                 return Ok(None);
             };
             return Ok(self
+                .fw()
                 .clone_array_object(invocation)
                 .map(DexExecutionResult::Value));
         }
@@ -1371,5 +87,1188 @@ impl DexProgram {
         let method = dispatched_method.as_ref().unwrap_or(method);
         let mut call = FrameworkCall::new(self, method, invocation, depth, caller_class);
         handler(&mut call)
+    }
+}
+
+impl crate::framework::vm::FrameworkVm for DexProgram {
+    fn framework(&self) -> &crate::framework::state::FrameworkState {
+        &self.runtime.framework
+    }
+
+    fn target_sdk_version(&self) -> i32 {
+        self.target_sdk_version
+    }
+
+    fn next_object_id_peek(&self) -> u64 {
+        self.runtime.heap.borrow().next_object_id
+    }
+
+    fn alloc_object_id(&self) -> u64 {
+        let mut heap = self.runtime.heap.borrow_mut();
+        let id = heap.next_object_id;
+        heap.next_object_id += 1;
+        id
+    }
+
+    fn allocate_object(&self, class_descriptor: String) -> DexValue {
+        DexProgram::allocate_object(self, class_descriptor)
+    }
+
+    fn allocate_array(&self, class_descriptor: String, size: i32) -> Option<DexValue> {
+        DexProgram::allocate_array(self, class_descriptor, size)
+    }
+
+    fn allocate_filled_array(&self, class_descriptor: String, values: Vec<DexValue>) -> DexValue {
+        DexProgram::allocate_filled_array(self, class_descriptor, values)
+    }
+
+    fn allocate_generated_exception(
+        &self,
+        exception: crate::dex_interpreter::DexGeneratedException,
+    ) -> DexValue {
+        DexProgram::allocate_generated_exception(self, exception)
+    }
+
+    fn read_stored_instance_field(
+        &self,
+        object: &DexValue,
+        field: &DexFieldId,
+    ) -> Option<DexValue> {
+        DexProgram::read_stored_instance_field(self, object, field)
+    }
+
+    fn write_stored_instance_field(
+        &self,
+        object: &DexValue,
+        field: &DexFieldId,
+        value: DexValue,
+    ) -> bool {
+        DexProgram::write_stored_instance_field(self, object, field, value)
+    }
+
+    fn remove_stored_instance_field(&self, object: &DexValue, field: &DexFieldId) -> bool {
+        DexProgram::remove_stored_instance_field(self, object, field)
+    }
+
+    fn read_bootstrap_instance_field(
+        &self,
+        object: &DexValue,
+        field: &DexFieldId,
+    ) -> Option<DexValue> {
+        DexProgram::read_bootstrap_instance_field(self, object, field)
+    }
+
+    fn field_signature(&self, field: &DexFieldId) -> std::rc::Rc<str> {
+        DexProgram::field_signature(self, field)
+    }
+
+    fn raw_fields_of_owner(&self, owner_key: &str) -> Option<Vec<(String, DexValue)>> {
+        let heap = self.runtime.heap.borrow();
+        let fields = heap.fields_of(owner_key)?;
+        Some(
+            fields
+                .iter()
+                .map(|(sig, val)| (sig.to_owned(), val.clone()))
+                .collect(),
+        )
+    }
+
+    fn raw_fields_of_value(&self, value: &DexValue) -> Option<Vec<(String, DexValue)>> {
+        let heap = self.runtime.heap.borrow();
+        let fields = match value {
+            DexValue::Object(obj) => heap.instance_fields.fields_of_object(obj.id),
+            DexValue::Reference(r) => heap.reference_fields.fields_of_reference(r),
+            _ => None,
+        }?;
+        Some(
+            fields
+                .iter()
+                .map(|(sig, val)| (sig.to_owned(), val.clone()))
+                .collect(),
+        )
+    }
+
+    fn get_raw_field(&self, owner_key: &str, signature: &str) -> Option<DexValue> {
+        self.runtime.heap.borrow().field(owner_key, signature)
+    }
+
+    fn set_raw_field(&self, owner_key: &str, signature: &str, value: DexValue) {
+        self.runtime.set_field(owner_key, signature, value);
+    }
+
+    fn update_raw_field(
+        &self,
+        owner_key: &str,
+        signature: &str,
+        value: DexValue,
+    ) -> Option<DexValue> {
+        self.runtime
+            .heap
+            .borrow_mut()
+            .insert_field((owner_key.to_owned(), signature.to_owned()), value)
+    }
+
+    fn snapshot_owners_with_any_field(
+        &self,
+        field_signatures: &[&str],
+    ) -> Vec<(String, Vec<(String, DexValue)>)> {
+        let heap = self.runtime.heap.borrow();
+        heap.iter_owners_with_any_field(field_signatures)
+            .map(|(owner, fields)| {
+                let key = match owner {
+                    super::vm_heap::OwnerRef::Object(id) => format!("object:{id}"),
+                    super::vm_heap::OwnerRef::Reference(r) => format!("reference:{r}"),
+                };
+                (
+                    key,
+                    fields
+                        .iter()
+                        .map(|(sig, val)| (sig.to_owned(), val.clone()))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn snapshot_reference_fields(&self) -> Vec<(String, Vec<(String, DexValue)>)> {
+        let heap = self.runtime.heap.borrow();
+        heap.iter_reference_fields()
+            .map(|(reference, fields)| {
+                (
+                    format!("reference:{reference}"),
+                    fields
+                        .iter()
+                        .map(|(sig, val)| (sig.to_owned(), val.clone()))
+                        .collect(),
+                )
+            })
+            .collect()
+    }
+
+    fn default_field_value(&self, field: &DexFieldId) -> Option<DexValue> {
+        super::default_field_value(field)
+    }
+
+    fn bootstrap_static_field(&self, field: &DexFieldId) -> Option<DexValue> {
+        super::bootstrap_static_field(field)
+    }
+
+    fn read_stored_static_field(&self, field: &DexFieldId) -> Option<DexValue> {
+        DexProgram::read_stored_static_field(self, field)
+    }
+
+    fn field_id(&self, dex_file_index: usize, field_index: u32) -> Result<std::rc::Rc<DexFieldId>> {
+        DexProgram::field_id(self, dex_file_index, field_index)
+    }
+
+    fn array_len(&self, array: &DexValue) -> Option<usize> {
+        let heap = self.runtime.heap.borrow();
+        heap.array_entries.get_by_value(array).map(|a| a.len())
+    }
+
+    fn array_get(&self, array: &DexValue, index: usize) -> Option<DexValue> {
+        let heap = self.runtime.heap.borrow();
+        heap.array_entries.get_by_value(array)?.get_value(index)
+    }
+
+    fn array_set(&self, array: &DexValue, index: usize, value: DexValue) -> bool {
+        let mut heap = self.runtime.heap.borrow_mut();
+        heap.array_entries.set_value_for_array(array, index, value)
+    }
+
+    fn array_set_normalized(&self, array: &DexValue, index: usize, value: DexValue) -> bool {
+        let class_descriptor = value_class_descriptor(array).unwrap_or("");
+        let Some(value) = crate::framework::helpers::normalize_array_value_for_descriptor(
+            class_descriptor,
+            value,
+        ) else {
+            return false;
+        };
+        let mut heap = self.runtime.heap.borrow_mut();
+        heap.array_entries.set_value_for_array(array, index, value)
+    }
+
+    fn array_to_vec(&self, array: &DexValue) -> Option<Vec<DexValue>> {
+        let heap = self.runtime.heap.borrow();
+        Some(heap.array_entries.get_by_value(array)?.to_dex_values())
+    }
+
+    fn array_replace_values(&self, array: &DexValue, values: Vec<DexValue>) -> bool {
+        let mut heap = self.runtime.heap.borrow_mut();
+        let Some(arr) = heap.array_entries.get_by_value_mut(array) else {
+            return false;
+        };
+        if arr.len() != values.len() {
+            return false;
+        }
+        for (idx, val) in values.into_iter().enumerate() {
+            if arr.set_value(idx, val).is_none() {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn array_fill_range(&self, array: &DexValue, from: usize, to: usize, value: DexValue) -> bool {
+        let mut heap = self.runtime.heap.borrow_mut();
+        let Some(arr) = heap.array_entries.get_by_value_mut(array) else {
+            return false;
+        };
+        if from > to || to > arr.len() {
+            return false;
+        }
+        match (&mut *arr, &value) {
+            (super::vm_heap::RuntimeArray::Int(slice), DexValue::Int(v)) => {
+                slice[from..to].fill(*v);
+                return true;
+            }
+            (super::vm_heap::RuntimeArray::Int(slice), DexValue::Float(v)) => {
+                slice[from..to].fill(v.to_bits() as i32);
+                return true;
+            }
+            (super::vm_heap::RuntimeArray::Long(slice), DexValue::Long(v)) => {
+                slice[from..to].fill(*v);
+                return true;
+            }
+            (super::vm_heap::RuntimeArray::Object { .. }, DexValue::Int(v)) => {
+                arr.fill_int_range(from..to, *v);
+                return true;
+            }
+            (super::vm_heap::RuntimeArray::Object { .. }, DexValue::Long(v)) => {
+                arr.fill_long_range(from..to, *v);
+                return true;
+            }
+            (super::vm_heap::RuntimeArray::Object { .. }, other) => {
+                if arr.fill_object_range(from..to, other.clone()) {
+                    return true;
+                }
+            }
+            _ => {}
+        }
+        for index in from..to {
+            if !heap
+                .array_entries
+                .set_value_for_array(array, index, value.clone())
+            {
+                return false;
+            }
+        }
+        true
+    }
+
+    fn array_slice_values(
+        &self,
+        array: &DexValue,
+        from: usize,
+        to: usize,
+    ) -> Option<Vec<DexValue>> {
+        let heap = self.runtime.heap.borrow();
+        let arr = heap.array_entries.get_by_value(array)?;
+        arr.slice_to_dex_values(from..to)
+    }
+
+    fn array_equals(&self, left: &DexValue, right: &DexValue) -> Option<bool> {
+        let heap = self.runtime.heap.borrow();
+        let a = heap.array_entries.get_by_value(left)?;
+        let b = heap.array_entries.get_by_value(right)?;
+        Some(a.equals(b))
+    }
+
+    fn array_copy_range(
+        &self,
+        src: &DexValue,
+        src_pos: usize,
+        dst: &DexValue,
+        dst_pos: usize,
+        len: usize,
+    ) -> bool {
+        let Some(src_end) = src_pos.checked_add(len) else {
+            return false;
+        };
+        let Some(dst_end) = dst_pos.checked_add(len) else {
+            return false;
+        };
+        let dst_descriptor = value_class_descriptor(dst).unwrap_or("");
+        let mut heap = self.runtime.heap.borrow_mut();
+        if src == dst {
+            let Some(arr) = heap.array_entries.get_by_value_mut(dst) else {
+                return false;
+            };
+            if src_end > arr.len() || dst_end > arr.len() {
+                return false;
+            }
+            match arr {
+                super::vm_heap::RuntimeArray::Int(slice) => {
+                    slice.copy_within(src_pos..src_end, dst_pos);
+                    return true;
+                }
+                super::vm_heap::RuntimeArray::Long(slice) => {
+                    slice.copy_within(src_pos..src_end, dst_pos);
+                    return true;
+                }
+                super::vm_heap::RuntimeArray::Object { .. } => {
+                    if dst_descriptor.starts_with("[L") || dst_descriptor.starts_with("[[") {
+                        arr.copy_within(src_pos..src_end, dst_pos);
+                        return true;
+                    }
+                    let Some(copied) = arr.slice_to_dex_values(src_pos..src_end) else {
+                        return false;
+                    };
+                    for (offset, val) in copied.into_iter().enumerate() {
+                        let Some(val) =
+                            crate::framework::helpers::normalize_array_value_for_descriptor(
+                                dst_descriptor,
+                                val,
+                            )
+                        else {
+                            return false;
+                        };
+                        if arr.set_value(dst_pos + offset, val).is_none() {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+            }
+        }
+        enum CopiedSlice {
+            Int(Vec<i32>),
+            Long(Vec<i64>),
+            Object(Vec<DexValue>),
+        }
+        let copied = {
+            let Some(src_arr) = heap.array_entries.get_by_value(src) else {
+                return false;
+            };
+            if src_end > src_arr.len() {
+                return false;
+            }
+            match src_arr {
+                super::vm_heap::RuntimeArray::Int(v) => {
+                    CopiedSlice::Int(v[src_pos..src_end].to_vec())
+                }
+                super::vm_heap::RuntimeArray::Long(v) => {
+                    CopiedSlice::Long(v[src_pos..src_end].to_vec())
+                }
+                super::vm_heap::RuntimeArray::Object { .. } => {
+                    let Some(slice) = src_arr.slice_to_dex_values(src_pos..src_end) else {
+                        return false;
+                    };
+                    CopiedSlice::Object(slice)
+                }
+            }
+        };
+        let Some(dst_arr) = heap.array_entries.get_by_value_mut(dst) else {
+            return false;
+        };
+        if dst_end > dst_arr.len() {
+            return false;
+        }
+        match (copied, dst_arr) {
+            (CopiedSlice::Int(src), super::vm_heap::RuntimeArray::Int(dst)) => {
+                dst[dst_pos..dst_end].copy_from_slice(&src);
+                true
+            }
+            (CopiedSlice::Long(src), super::vm_heap::RuntimeArray::Long(dst)) => {
+                dst[dst_pos..dst_end].copy_from_slice(&src);
+                true
+            }
+            (CopiedSlice::Int(src), dst_arr) => {
+                for (offset, val) in src.into_iter().enumerate() {
+                    let Some(val) = crate::framework::helpers::normalize_array_value_for_descriptor(
+                        dst_descriptor,
+                        DexValue::Int(val),
+                    ) else {
+                        return false;
+                    };
+                    if dst_arr.set_value(dst_pos + offset, val).is_none() {
+                        return false;
+                    }
+                }
+                true
+            }
+            (CopiedSlice::Long(src), dst_arr) => {
+                for (offset, val) in src.into_iter().enumerate() {
+                    let Some(val) = crate::framework::helpers::normalize_array_value_for_descriptor(
+                        dst_descriptor,
+                        DexValue::Long(val),
+                    ) else {
+                        return false;
+                    };
+                    if dst_arr.set_value(dst_pos + offset, val).is_none() {
+                        return false;
+                    }
+                }
+                true
+            }
+            (CopiedSlice::Object(src), dst_arr) => {
+                for (offset, val) in src.into_iter().enumerate() {
+                    let Some(val) = crate::framework::helpers::normalize_array_value_for_descriptor(
+                        dst_descriptor,
+                        val,
+                    ) else {
+                        return false;
+                    };
+                    if dst_arr.set_value(dst_pos + offset, val).is_none() {
+                        return false;
+                    }
+                }
+                true
+            }
+        }
+    }
+
+    fn array_sort_primitive_range(&self, array: &DexValue, from: usize, to: usize) -> bool {
+        let mut heap = self.runtime.heap.borrow_mut();
+        let Some(arr) = heap.array_entries.get_by_value_mut(array) else {
+            return false;
+        };
+        if from > to || to > arr.len() {
+            return false;
+        }
+        match arr {
+            super::vm_heap::RuntimeArray::Int(slice) => {
+                slice[from..to].sort_unstable();
+                true
+            }
+            super::vm_heap::RuntimeArray::Object { .. } => arr.sort_int_range(from..to),
+            super::vm_heap::RuntimeArray::Long(_) => false,
+        }
+    }
+
+    fn array_copy_of_int(&self, array: &DexValue, new_len: usize) -> Option<DexValue> {
+        let copied = {
+            let heap = self.runtime.heap.borrow();
+            let original = heap.array_entries.get_by_value(array)?;
+            let mut copied = vec![0i32; new_len];
+            let copy_len = new_len.min(original.len());
+            match original {
+                super::vm_heap::RuntimeArray::Int(src) => {
+                    copied[..copy_len].copy_from_slice(&src[..copy_len]);
+                }
+                _ => {
+                    for (index, slot) in copied.iter_mut().take(copy_len).enumerate() {
+                        *slot = original.get_int(index).unwrap_or(0);
+                    }
+                }
+            }
+            copied
+        };
+        Some(
+            self.allocate_runtime_array("[I".to_owned(), super::vm_heap::RuntimeArray::Int(copied)),
+        )
+    }
+
+    fn array_copy_of_long(&self, array: &DexValue, new_len: usize) -> Option<DexValue> {
+        let copied = {
+            let heap = self.runtime.heap.borrow();
+            let original = heap.array_entries.get_by_value(array)?;
+            let mut copied = vec![0i64; new_len];
+            let copy_len = new_len.min(original.len());
+            match original {
+                super::vm_heap::RuntimeArray::Long(src) => {
+                    copied[..copy_len].copy_from_slice(&src[..copy_len]);
+                }
+                _ => {
+                    for (index, slot) in copied.iter_mut().take(copy_len).enumerate() {
+                        *slot = original.get_long(index).unwrap_or(0);
+                    }
+                }
+            }
+            copied
+        };
+        Some(
+            self.allocate_runtime_array(
+                "[J".to_owned(),
+                super::vm_heap::RuntimeArray::Long(copied),
+            ),
+        )
+    }
+
+    fn array_insert_by_key(&self, key: String, values: Vec<DexValue>) {
+        self.runtime
+            .heap
+            .borrow_mut()
+            .array_entries
+            .insert(key, values);
+    }
+
+    fn array_to_vec_by_key(&self, key: &str) -> Option<Vec<DexValue>> {
+        self.runtime
+            .heap
+            .borrow()
+            .array_entries
+            .get(key)
+            .map(super::vm_heap::RuntimeArray::to_dex_values)
+    }
+
+    fn array_find_matching_key_value(
+        &self,
+        predicate: &dyn Fn(&str) -> bool,
+        index: usize,
+    ) -> Option<DexValue> {
+        self.runtime
+            .heap
+            .borrow()
+            .array_entries
+            .find_matching_key(predicate)?
+            .get_value(index)
+    }
+
+    fn insert_annotation_element(&self, object_key: String, name: String, value: DexValue) {
+        self.runtime
+            .heap
+            .borrow_mut()
+            .annotation_elements
+            .insert((object_key, name), value);
+    }
+
+    fn get_annotation_element(&self, object_key: &str, name: &str) -> Option<DexValue> {
+        self.runtime
+            .heap
+            .borrow()
+            .annotation_elements
+            .get(&(object_key.to_owned(), name.to_owned()))
+            .cloned()
+    }
+
+    fn insert_unsafe_field_offset(&self, offset: i64, field: DexFieldId) {
+        self.runtime
+            .heap
+            .borrow_mut()
+            .unsafe_field_offsets
+            .insert(offset, field);
+    }
+
+    fn get_unsafe_field_offset(&self, offset: i64) -> Option<DexFieldId> {
+        self.runtime
+            .heap
+            .borrow()
+            .unsafe_field_offsets
+            .get(&offset)
+            .cloned()
+    }
+
+    fn read_static_field(&self, field: &DexFieldId) -> Option<DexValue> {
+        self.runtime.heap.borrow().static_fields.get(field).cloned()
+    }
+
+    fn write_static_field(&self, field: &DexFieldId, value: DexValue) {
+        self.runtime
+            .heap
+            .borrow_mut()
+            .static_fields
+            .insert(field, value);
+    }
+
+    fn vm_current_guest_thread(&self) -> DexValue {
+        self.runtime.vm.borrow().current_guest_thread.clone()
+    }
+
+    fn main_thread_uptime_millis(&self) -> i64 {
+        self.runtime.vm.borrow().main_thread_uptime_millis
+    }
+
+    fn advance_main_thread_uptime(&self, at_least: i64) -> i64 {
+        let mut vm = self.runtime.vm.borrow_mut();
+        let next = vm.main_thread_uptime_millis.max(at_least);
+        vm.main_thread_uptime_millis = next;
+        next
+    }
+
+    fn boot_wall_clock_millis(&self) -> i64 {
+        self.runtime.vm.borrow().boot_wall_clock_millis
+    }
+
+    fn current_monotonic_time_nanos(&self) -> i64 {
+        self.runtime.current_monotonic_time_nanos()
+    }
+
+    fn current_wall_clock_millis(&self) -> i64 {
+        self.runtime.current_wall_clock_millis()
+    }
+
+    fn frame_interval_millis_ceil(&self) -> i64 {
+        self.runtime.frame_interval_millis_ceil()
+    }
+
+    fn vm_post_handler_runnable(
+        &self,
+        handler_key: String,
+        runnable: DexValue,
+        delay_millis: i64,
+        at_front: bool,
+    ) {
+        self.runtime
+            .post_handler_runnable(handler_key, runnable, delay_millis, at_front);
+    }
+
+    fn vm_post_choreographer_frame_callback(&self, callback: DexValue, delay_millis: i64) {
+        self.runtime
+            .post_choreographer_frame_callback(callback, delay_millis);
+    }
+
+    fn vm_remove_choreographer_frame_callback(&self, callback: &DexValue) {
+        self.runtime.remove_choreographer_frame_callback(callback);
+    }
+
+    fn post_choreographer_runnable_callback(
+        &self,
+        callback_type: i32,
+        action: DexValue,
+        token: DexValue,
+        delay_millis: i64,
+    ) {
+        self.runtime.post_choreographer_runnable_callback(
+            callback_type,
+            action,
+            token,
+            delay_millis,
+        );
+    }
+
+    fn remove_choreographer_runnable_callbacks(
+        &self,
+        callback_type: i32,
+        action: &DexValue,
+        token: &DexValue,
+    ) {
+        self.runtime
+            .remove_choreographer_runnable_callbacks(callback_type, action, token);
+    }
+
+    fn unpark_thread(&self, thread: &DexValue) -> Option<bool> {
+        self.runtime.unpark_thread(thread)
+    }
+
+    fn remove_handler_runnables(&self, handler_key: &str, runnable: Option<&DexValue>) {
+        let mut vm = self.runtime.vm.borrow_mut();
+        match runnable {
+            Some(runnable) => {
+                let runnable_key = map_identity_key(runnable);
+                vm.handler_posts.retain(|post| {
+                    post.handler_key != handler_key
+                        || map_identity_key(&post.runnable) != runnable_key
+                });
+            }
+            None => {
+                vm.handler_posts
+                    .retain(|post| post.handler_key != handler_key);
+            }
+        }
+    }
+
+    fn set_handler_looper(&self, handler_key: String, looper: DexValue) {
+        self.runtime
+            .vm
+            .borrow_mut()
+            .handler_loopers
+            .insert(handler_key, looper);
+    }
+
+    fn vm_handler_looper(&self, handler_key: &str) -> Option<DexValue> {
+        self.runtime
+            .vm
+            .borrow()
+            .handler_loopers
+            .get(handler_key)
+            .cloned()
+    }
+
+    fn post_main_thread_activity_launch(&self, class_descriptor: String) {
+        self.runtime
+            .post_main_thread_task(super::runtime::MainThreadTask::LaunchActivity {
+                class_descriptor,
+            });
+    }
+
+    fn post_main_thread_invalidate_options_menu(&self, activity: DexValue) {
+        let activity_key = map_identity_key(&activity);
+        let mut vm = self.runtime.vm.borrow_mut();
+        let already_posted = vm.main_thread_tasks.iter().any(|task| {
+            matches!(
+                task,
+                super::runtime::MainThreadTask::InvalidateOptionsMenu { activity: existing }
+                    if map_identity_key(existing) == activity_key
+            )
+        });
+        if !already_posted {
+            vm.main_thread_tasks
+                .push(super::runtime::MainThreadTask::InvalidateOptionsMenu { activity });
+        }
+    }
+
+    fn post_main_thread_start_thread(&self, thread: DexValue) {
+        self.runtime
+            .post_main_thread_task(super::runtime::MainThreadTask::StartThread { thread });
+    }
+
+    fn dispatch_pending_main_loop(&self, width: u32, height: u32, depth: usize) -> Result<usize> {
+        DexProgram::dispatch_pending_main_loop(self, width, height, depth)
+    }
+
+    fn activity_run_on_ui_thread(&self, invocation: &DexInvocation, depth: usize) -> Result<()> {
+        DexProgram::activity_run_on_ui_thread(self, invocation, depth)
+    }
+
+    fn dispatch_object_value_method(
+        &self,
+        receiver: &DexValue,
+        method_name: &str,
+        proto: crate::dex::DexProto,
+        arguments: Vec<DexValue>,
+        label: &str,
+        depth: usize,
+    ) -> Result<DexValue> {
+        DexProgram::dispatch_object_value_method(
+            self,
+            receiver,
+            method_name,
+            proto,
+            arguments,
+            label,
+            depth,
+        )
+    }
+
+    fn invoke_virtual_to_string(
+        &self,
+        receiver: &DexValue,
+        depth: usize,
+    ) -> Result<Option<DexExecutionResult>> {
+        let Some(receiver_descriptor) = value_class_descriptor(receiver) else {
+            return Ok(None);
+        };
+        let to_string = DexMethodId {
+            class_descriptor: "Ljava/lang/Object;".to_owned(),
+            name: "toString".to_owned(),
+            proto: crate::dex::DexProto {
+                shorty: "L".to_owned(),
+                return_type: "Ljava/lang/String;".to_owned(),
+                parameters: Vec::new(),
+            },
+        };
+        let Some(resolved) =
+            self.resolve_exact_method_in_class_hierarchy(receiver_descriptor, &to_string)?
+        else {
+            return Ok(None);
+        };
+        let args = [receiver.clone()];
+        let result = self.execute_method(None, &resolved, Some(&args), depth + 1)?;
+        Ok(Some(result))
+    }
+
+    fn is_activity_class(&self, class_descriptor: &str) -> bool {
+        DexProgram::is_activity_class(self, class_descriptor)
+    }
+
+    fn execute_method(
+        &self,
+        apk_path: Option<&std::path::Path>,
+        resolved: &crate::framework::vm::ResolvedMethod,
+        initial_arguments: Option<&[DexValue]>,
+        depth: usize,
+    ) -> Result<DexExecutionResult> {
+        DexProgram::execute_method(self, apk_path, resolved, initial_arguments, depth)
+    }
+
+    fn resolve_exact_method(
+        &self,
+        method: &DexMethodId,
+    ) -> Result<Option<std::rc::Rc<crate::framework::vm::ResolvedMethod>>> {
+        DexProgram::resolve_exact_method(self, method)
+    }
+
+    fn resolve_exact_method_in_class_hierarchy(
+        &self,
+        class_descriptor: &str,
+        method: &DexMethodId,
+    ) -> Result<Option<std::rc::Rc<crate::framework::vm::ResolvedMethod>>> {
+        DexProgram::resolve_exact_method_in_class_hierarchy(self, class_descriptor, method)
+    }
+
+    fn resolve_named_method(
+        &self,
+        class_descriptor: &str,
+        method_name: &str,
+    ) -> Result<crate::framework::vm::ResolvedMethod> {
+        DexProgram::resolve_named_method(self, class_descriptor, method_name)
+    }
+
+    fn resolve_named_method_in_hierarchy(
+        &self,
+        class_descriptor: &str,
+        method_name: &str,
+    ) -> Result<crate::framework::vm::ResolvedMethod> {
+        DexProgram::resolve_named_method_in_hierarchy(self, class_descriptor, method_name)
+    }
+
+    fn invoke_builtin_method(
+        &self,
+        method: &DexMethodId,
+        invocation: Option<&DexInvocation>,
+    ) -> Option<DexExecutionResult> {
+        DexProgram::invoke_builtin_method(self, method, invocation)
+    }
+
+    fn invoke_builtin_method_in_hierarchy_at_depth(
+        &self,
+        method: &DexMethodId,
+        invocation: &DexInvocation,
+        depth: usize,
+        caller_class: Option<&str>,
+    ) -> Result<Option<DexExecutionResult>> {
+        DexProgram::invoke_builtin_method_in_hierarchy_at_depth(
+            self,
+            method,
+            invocation,
+            depth,
+            caller_class,
+        )
+    }
+
+    fn invoke_registered_framework_method(
+        &self,
+        method: &DexMethodId,
+        invocation: Option<&DexInvocation>,
+        depth: usize,
+        caller_class: Option<&str>,
+    ) -> Result<Option<DexExecutionResult>> {
+        DexProgram::invoke_registered_framework_method(
+            self,
+            method,
+            invocation,
+            depth,
+            caller_class,
+        )
+    }
+
+    fn superclass_descriptor(&self, class_descriptor: &str) -> Option<String> {
+        DexProgram::superclass_descriptor(self, class_descriptor)
+    }
+
+    fn class_interface_descriptors(&self, class_descriptor: &str) -> Vec<String> {
+        if let Some(cached) = self
+            .caches
+            .borrow()
+            .interface_descriptors
+            .get(class_descriptor)
+            .cloned()
+        {
+            return cached;
+        }
+        let interfaces = if let Some(loaded_class) = self.load_class(class_descriptor) {
+            loaded_class.class_def.interface_descriptors.clone()
+        } else {
+            crate::framework::bootstrap::bootstrap_direct_interface_descriptors(class_descriptor)
+                .iter()
+                .map(|interface_descriptor| (*interface_descriptor).to_owned())
+                .collect()
+        };
+        self.caches
+            .borrow_mut()
+            .interface_descriptors
+            .insert(class_descriptor.to_owned(), interfaces.clone());
+        interfaces
+    }
+
+    fn load_class(
+        &self,
+        class_descriptor: &str,
+    ) -> Option<std::rc::Rc<crate::framework::vm::LoadedClass>> {
+        DexProgram::load_class(self, class_descriptor)
+    }
+
+    fn ensure_class_initialized(
+        &self,
+        class_descriptor: &str,
+        depth: usize,
+    ) -> Result<crate::framework::vm::ClassInitializationResult> {
+        DexProgram::ensure_class_initialized(self, class_descriptor, depth)
+    }
+
+    fn discard_parked_execution(&self, execution: &crate::dex_interpreter::DexParkedExecution) {
+        DexProgram::discard_parked_execution(self, execution)
+    }
+
+    fn append_parked_invoke_exact_void(
+        &self,
+        execution: &mut crate::dex_interpreter::DexParkedExecution,
+        method: DexMethodId,
+        arguments: Vec<DexValue>,
+    ) {
+        DexProgram::append_parked_runtime_action(
+            self,
+            execution,
+            super::runtime::ParkedRuntimeAction::InvokeExactVoid { method, arguments },
+        );
+    }
+
+    fn append_parked_invoke_builtin_void(
+        &self,
+        execution: &mut crate::dex_interpreter::DexParkedExecution,
+        method: DexMethodId,
+        invocation: DexInvocation,
+    ) {
+        DexProgram::append_parked_runtime_action(
+            self,
+            execution,
+            super::runtime::ParkedRuntimeAction::InvokeBuiltinVoid { method, invocation },
+        );
+    }
+
+    fn describe_uncaught_throw(&self, exception: &DexValue) -> String {
+        DexProgram::describe_uncaught_throw(self, exception)
+    }
+
+    fn method_id(
+        &self,
+        dex_file_index: usize,
+        method_index: u32,
+    ) -> Result<std::rc::Rc<DexMethodId>> {
+        DexProgram::method_id(self, dex_file_index, method_index)
+    }
+
+    fn enum_name_value(&self, value: &DexValue) -> Option<String> {
+        DexProgram::enum_name_value(self, value)
+    }
+
+    fn enum_value_by_name(&self, descriptor: &str, name: &str) -> Option<DexValue> {
+        DexProgram::enum_value_by_name(self, descriptor, name)
+    }
+
+    fn initialize_enum(&self, invocation: &DexInvocation) -> Option<()> {
+        DexProgram::initialize_enum(self, invocation)
+    }
+
+    fn enum_compare_to(&self, arguments: &[DexValue]) -> Option<i32> {
+        DexProgram::enum_compare_to(self, arguments)
+    }
+
+    fn enum_ordinal(&self, invocation: &DexInvocation) -> Option<i32> {
+        DexProgram::enum_ordinal(self, invocation)
+    }
+
+    fn enum_name(&self, invocation: &DexInvocation) -> Option<String> {
+        DexProgram::enum_name(self, invocation)
+    }
+
+    fn clone_array_object(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        DexProgram::clone_array_object(self, invocation)
+    }
+
+    fn future_task_get(
+        &self,
+        invocation: &DexInvocation,
+        depth: usize,
+    ) -> Result<DexExecutionResult> {
+        DexProgram::future_task_get(self, invocation, depth)
+    }
+
+    fn value_uses_direct_map_key_only(&self, value: &DexValue) -> bool {
+        DexProgram::value_uses_direct_map_key_only(self, value)
+    }
+
+    fn display_size(&self) -> DisplaySize {
+        DexProgram::display_size(self)
+    }
+
+    fn config(&self) -> &crate::config::WinedroidConfig {
+        &self.config
+    }
+
+    fn cached_apk(&self) -> Option<&std::sync::Arc<crate::apk::CachedApk>> {
+        self.apk.as_ref()
+    }
+
+    fn package_name(&self) -> Option<&str> {
+        self.package_name.as_deref()
+    }
+
+    fn bootstrap_process_name(&self) -> String {
+        DexProgram::bootstrap_process_name(self)
+    }
+
+    fn guest_filesystem(&self) -> Option<&crate::guest_filesystem::GuestFilesystem> {
+        self.guest_filesystem.as_ref()
+    }
+
+    fn external_storage_policy(&self) -> &crate::external_storage::ExternalStoragePolicy {
+        &self.external_storage_policy
+    }
+
+    fn default_private_storage(&self) -> crate::guest_filesystem::PrivateStorageKind {
+        self.default_private_storage
+    }
+
+    fn resources(&self) -> Option<&[u8]> {
+        self.resources
+            .as_deref()
+            .map(crate::resource_table::ResourceTable::bytes)
+    }
+
+    fn resource_table(&self) -> Option<&std::sync::Arc<crate::resource_table::ResourceTable>> {
+        self.resources.as_ref()
+    }
+
+    fn dex_files(&self) -> &[crate::dex::DexFile] {
+        &self.dex_files
+    }
+
+    fn application_theme(&self) -> Option<u32> {
+        self.application_theme
+    }
+
+    fn application_label(&self) -> Option<u32> {
+        self.application_label
+    }
+
+    fn activity_theme(&self, class_descriptor: &str) -> Option<u32> {
+        self.activity_themes.get(class_descriptor).copied()
+    }
+
+    fn activity_label(&self, class_descriptor: &str) -> Option<u32> {
+        self.activity_labels.get(class_descriptor).copied()
+    }
+
+    fn resource_identifier(&self, name: &str, def_type: &str, def_package: &str) -> i32 {
+        DexProgram::resource_identifier(self, name, def_type, def_package)
+    }
+
+    fn resolve_resource_value(
+        &self,
+        resource_id: u32,
+    ) -> Result<Option<crate::resource_table::ResourceValue>> {
+        DexProgram::resolve_resource_value(self, resource_id)
+    }
+
+    fn resolve_resource_file(
+        &self,
+        resource_id: u32,
+    ) -> Result<Option<crate::resource_table::ResourceFile>> {
+        DexProgram::resolve_resource_file(self, resource_id)
+    }
+
+    fn resource_resolution_config(&self) -> crate::resource_table::ResourceResolutionConfig {
+        DexProgram::resource_resolution_config(self)
+    }
+
+    fn prepare_entrypoint_initial_arguments(
+        &self,
+        resolved: &crate::framework::vm::ResolvedMethod,
+    ) -> Result<Option<Vec<DexValue>>> {
+        DexProgram::prepare_entrypoint_initial_arguments(self, resolved)
+    }
+
+    fn ensure_application_initialized(&self, depth: usize) -> Result<()> {
+        DexProgram::ensure_application_initialized(self, depth)
+    }
+
+    fn active_context_value(&self) -> DexValue {
+        DexProgram::active_context_value(self)
+    }
+
+    fn application_value(&self) -> DexValue {
+        DexProgram::application_value(self)
+    }
+
+    #[cfg(test)]
+    fn test_app_data_dir(&self) -> Option<&std::path::Path> {
+        self._test_app_data_dir.as_deref()
+    }
+
+    #[cfg(test)]
+    fn app_device_data_dir(&self) -> Option<&std::path::Path> {
+        self.app_device_data_dir.as_deref()
+    }
+}
+
+#[cfg(test)]
+impl DexProgram {
+    pub(crate) fn new_empty_for_test() -> Self {
+        Self::new(Vec::new())
+    }
+
+    pub(crate) fn fw_value_matches_type(&self, value: &DexValue, descriptor: &str) -> bool {
+        self.value_matches_type(value, descriptor)
+    }
+
+    pub(crate) fn fw_alloc_object(&self, class_descriptor: &str) -> DexValue {
+        self.allocate_object(class_descriptor.to_owned())
+    }
+
+    pub(crate) fn fw_read_field(&self, object: &DexValue, field: &DexFieldId) -> Option<DexValue> {
+        self.read_stored_instance_field(object, field)
+    }
+
+    pub(crate) fn fw_webview_draw_engine_frame(
+        &self,
+        view: &DexValue,
+        canvas: &DexValue,
+    ) -> Option<DexValue> {
+        let vm: &dyn crate::framework::vm::FrameworkVm = self;
+        vm.webview_draw_engine_frame(view, canvas)
+    }
+
+    pub(crate) fn fw_bitmap_encoded_image(&self, bitmap: &DexValue) -> Option<Vec<u8>> {
+        let vm: &dyn crate::framework::vm::FrameworkVm = self;
+        vm.framework()
+            .graphics
+            .borrow()
+            .bitmap_encoded_images
+            .get(&map_identity_key(bitmap))
+            .cloned()
+    }
+}
+
+impl dyn crate::framework::vm::FrameworkVm + '_ {
+    // cite: libcore System.java#loadLibrary
+    pub(crate) fn native_load_library(&self, invocation: &DexInvocation) -> Option<()> {
+        let DexValue::String(name) = invocation.arguments.first()? else {
+            return None;
+        };
+        crate::native_runtime::load_library(name).map(|_| ())
+    }
+
+    pub(crate) fn native_load_path(&self, invocation: &DexInvocation) -> Option<()> {
+        let DexValue::String(path) = invocation.arguments.first()? else {
+            return None;
+        };
+        let path = std::path::Path::new(path.as_ref());
+        if path.is_file() {
+            let bytes = std::fs::read(path).ok()?;
+            return self.native_load_image(&bytes);
+        }
+        let file_name = path.file_name()?.to_str()?;
+        let name = file_name.strip_prefix("lib")?.strip_suffix(".so")?;
+        crate::native_runtime::load_library(name).map(|_| ())
+    }
+
+    pub(crate) fn native_map_library_name(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let DexValue::String(name) = invocation.arguments.first()? else {
+            return None;
+        };
+        Some(DexValue::String(Rc::from(format!("lib{name}.so"))))
+    }
+
+    fn native_load_image(&self, bytes: &[u8]) -> Option<()> {
+        let object = crate::native_runtime::load_shared_object(bytes, true).ok()?;
+        let object: &'static crate::native_runtime::LoadedObject = Box::leak(Box::new(object));
+        if let Some(address) = object.symbol("JNI_OnLoad") {
+            let jni_on_load: unsafe extern "C" fn(
+                *mut std::os::raw::c_void,
+                *mut std::os::raw::c_void,
+            ) -> i32 = unsafe { std::mem::transmute(address) };
+            let version = unsafe {
+                jni_on_load(
+                    crate::native_runtime::java_vm_pointer(),
+                    std::ptr::null_mut(),
+                )
+            };
+            if version < crate::native_runtime::JNI_VERSION_1_4 {
+                return None;
+            }
+        }
+        Some(())
     }
 }

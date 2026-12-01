@@ -342,7 +342,7 @@ fn ensure_response(call: &FrameworkCall<'_>) -> Option<std::result::Result<DexVa
         &request_properties,
     ) {
         Ok(bytes) => {
-            let id = call.program().next_heap_object_id();
+            let id = call.vm().alloc_object_id();
             let stream = DexValue::Reference(Rc::from(format!("Ljava/io/InputStream;:http/{id}")));
             let key = call.value_identity_key(&stream);
             call.io_net_mut()

@@ -127,6 +127,6 @@ fn return_self(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
 
 fn new_tab(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().tab_layout_new_tab(),
+        call.vm().tab_layout_new_tab(),
     )))
 }

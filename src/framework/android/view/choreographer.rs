@@ -87,7 +87,7 @@ fn post_frame_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_choreographer_frame_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -97,7 +97,7 @@ fn remove_frame_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .remove_choreographer_frame_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -107,7 +107,7 @@ fn post_frame_callback_delayed(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_delayed_choreographer_frame_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -117,7 +117,7 @@ fn post_callback(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_choreographer_callback(invocation, false)
         .map(|()| DexExecutionResult::Void))
 }
@@ -127,7 +127,7 @@ fn post_callback_delayed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_choreographer_callback(invocation, true)
         .map(|()| DexExecutionResult::Void))
 }
@@ -137,7 +137,7 @@ fn remove_callbacks(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .remove_choreographer_callbacks(invocation)
         .map(|()| DexExecutionResult::Void))
 }

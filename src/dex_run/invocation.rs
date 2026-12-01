@@ -1,4 +1,46 @@
 use super::*;
+pub(crate) use crate::framework::vm::MethodIntrinsicArguments;
+
+impl MethodIntrinsicArguments for DexInvocationFrame<'_> {
+    fn invocation_kind(&self) -> DexInvokeKind {
+        self.kind()
+    }
+
+    fn argument_count(&self) -> usize {
+        DexInvocationFrame::argument_count(self)
+    }
+
+    fn argument_value(&self, index: usize) -> Result<Option<DexValue>> {
+        self.read_argument(index)
+    }
+}
+
+// cite: art interpreter_switch_impl-inl.h#IF_EQZ
+pub(in crate::dex_run) fn null_assert_argument_is_non_null<A: MethodIntrinsicArguments + ?Sized>(
+    invocation: &A,
+    index: usize,
+) -> Result<bool> {
+    Ok(matches!(
+        invocation.argument_value(index)?,
+        Some(DexValue::String(_) | DexValue::Object(_) | DexValue::Reference(_))
+    ))
+}
+
+// cite: art method_verifier.cc#SetTypesFromSignature, VerifyInvocationArgsFromIterator
+pub(in crate::dex_run) fn null_assert_shortcut_applies<A: MethodIntrinsicArguments + ?Sized>(
+    invocation: &A,
+    resolved: &ResolvedMethod,
+    argument_index: usize,
+) -> Result<bool> {
+    if invocation.invocation_kind() != DexInvokeKind::Static
+        || method_parameter_word_count(&resolved.method.proto.parameters)
+            != Some(invocation.argument_count())
+    {
+        return Ok(false);
+    }
+
+    null_assert_argument_is_non_null(invocation, argument_index)
+}
 
 impl DexRunInvocationHandler<'_> {
     pub(super) fn invoke_supported(
@@ -10,18 +52,31 @@ impl DexRunInvocationHandler<'_> {
             .method_id(self.current_dex_file_index, invocation.method_index)?;
 
         trace_invocation(self.depth, &invocation, &method);
-        let records_menu_inflate = is_menu_inflater_inflate_method(&method);
-        if records_menu_inflate {
-            self.program.record_menu_inflate(&invocation)?;
-            if self.program.resolve_exact_method(&method)?.is_none() {
-                self.program.sync_inflated_menu_items(&invocation)?;
-                return Ok(DexInvocationResult::Void);
+        let has_host_observer = crate::framework::method_has_host_observer(&method);
+        if has_host_observer {
+            if let Some(result) = self
+                .program
+                .fw()
+                .observe_method_before(&method, &invocation)?
+            {
+                return Ok(invocation_result_from_execution(result));
             }
         }
-        if records_content_view_method(&method) {
-            self.program.record_content_view_argument(&invocation, 1);
-        }
 
+        let result = self.invoke_supported_body(&method, &invocation)?;
+        if has_host_observer {
+            self.program
+                .fw()
+                .observe_method_after(&method, &invocation)?;
+        }
+        Ok(result)
+    }
+
+    fn invoke_supported_body(
+        &mut self,
+        method: &Rc<DexMethodId>,
+        invocation: &DexInvocation,
+    ) -> Result<DexInvocationResult> {
         let direct_kind = matches!(
             invocation.kind,
             DexInvokeKind::Static | DexInvokeKind::Direct
@@ -44,15 +99,9 @@ impl DexRunInvocationHandler<'_> {
                     .get(&method_key)
                     .copied()
                 {
-                    if null_assert_shortcut_applies(&invocation, &resolved, arg_index)? {
+                    if null_assert_shortcut_applies(invocation, &resolved, arg_index)? {
                         return Ok(DexInvocationResult::Void);
                     }
-                }
-                if let Some(result) = self.invoke_resolved_intrinsic(&resolved, &invocation)? {
-                    if records_menu_inflate {
-                        self.program.sync_inflated_menu_items(&invocation)?;
-                    }
-                    return Ok(result);
                 }
                 let result = self.program.execute_method(
                     None,
@@ -60,15 +109,29 @@ impl DexRunInvocationHandler<'_> {
                     Some(&invocation.arguments),
                     self.depth + 1,
                 )?;
-                if records_menu_inflate {
-                    self.program.sync_inflated_menu_items(&invocation)?;
-                }
                 return Ok(invocation_result_from_execution(result));
             }
         }
-        if !direct_kind {
+        if invocation.kind == DexInvokeKind::Super {
+            let cached = self
+                .program
+                .caches
+                .borrow()
+                .super_resolved_methods
+                .get(&method_key)
+                .cloned();
+            if let Some(resolved) = cached {
+                let result = self.program.execute_method(
+                    None,
+                    &resolved,
+                    Some(&invocation.arguments),
+                    self.depth + 1,
+                )?;
+                return Ok(invocation_result_from_execution(result));
+            }
+        } else if !direct_kind {
             let cached =
-                object_receiver_dispatch_descriptor(&invocation).and_then(|receiver_descriptor| {
+                object_receiver_dispatch_descriptor(invocation).and_then(|receiver_descriptor| {
                     self.program
                         .caches
                         .borrow()
@@ -78,21 +141,12 @@ impl DexRunInvocationHandler<'_> {
                         .cloned()
                 });
             if let Some(resolved) = cached {
-                if let Some(result) = self.invoke_resolved_intrinsic(&resolved, &invocation)? {
-                    if records_menu_inflate {
-                        self.program.sync_inflated_menu_items(&invocation)?;
-                    }
-                    return Ok(result);
-                }
                 let result = self.program.execute_method(
                     None,
                     &resolved,
                     Some(&invocation.arguments),
                     self.depth + 1,
                 )?;
-                if records_menu_inflate {
-                    self.program.sync_inflated_menu_items(&invocation)?;
-                }
                 return Ok(invocation_result_from_execution(result));
             }
         }
@@ -102,210 +156,48 @@ impl DexRunInvocationHandler<'_> {
             .method_proto_descriptor(self.current_dex_file_index, invocation.method_index)?;
         let proto_descriptor: &str = &proto_descriptor;
 
-        if method.class_descriptor == "Ljava/lang/Thread;"
-            && method.name == "start"
-            && proto_descriptor == "()V"
-        {
-            self.start_thread(&invocation)?;
-            return Ok(DexInvocationResult::Void);
+        if let Some(result) = self.program.fw().dispatch_pre_virtual_framework_method(
+            method,
+            proto_descriptor,
+            invocation,
+            self.depth,
+        )? {
+            return Ok(invocation_result_from_execution(result));
         }
 
-        if adapter_view_set_adapter_method(&method) {
-            if let (Some(adapter_view), Some(adapter)) =
-                (invocation.arguments.first(), invocation.arguments.get(1))
-            {
-                if dex_value_is_object_like(adapter_view) {
-                    let adapter = adapter.clone();
-                    let adapter_view = adapter_view.clone();
-                    self.program.write_adapter_view_adapter(&invocation);
-                    if dex_value_is_object_like(&adapter) {
-                        self.program
-                            .runtime
-                            .borrow_mut()
-                            .framework
-                            .view
-                            .adapter_bound_view
-                            .insert(map_identity_key(&adapter), adapter_view.clone());
-                        self.materialize_adapter_view(&adapter_view, &adapter)?;
-                    } else {
-                        self.program.clear_view_group_children(&adapter_view);
-                    }
-                    return Ok(DexInvocationResult::Void);
-                }
-            }
-        }
-
-        if method.name == "notifyDataSetChanged"
-            && proto_descriptor == "()V"
-            && invocation
-                .arguments
-                .first()
-                .is_some_and(dex_value_is_object_like)
-        {
-            if let Some(adapter) = invocation.arguments.first() {
-                let adapter = adapter.clone();
-                let bound_view = self
-                    .program
-                    .runtime
-                    .borrow()
-                    .framework
-                    .view
-                    .adapter_bound_view
-                    .get(&map_identity_key(&adapter))
-                    .cloned();
-                if let Some(adapter_view) = bound_view {
-                    self.materialize_adapter_view(&adapter_view, &adapter)?;
-                    return Ok(DexInvocationResult::Void);
-                }
-            }
-        }
-
-        if activity_set_content_view_runtime_view_method(&method) {
-            self.activity_set_content_view_runtime_view(&invocation)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if dialog_show_runtime_view_method(&method) {
-            self.dialog_show_runtime_view(&invocation)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if dialog_dismiss_runtime_view_method(&method) {
-            self.dialog_dismiss_runtime_view(&invocation)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if view_group_add_view_runtime_child_method(&method) {
-            self.view_group_add_view_runtime_child(&method, &invocation)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if view_group_remove_all_views_method(&method) {
-            self.view_group_remove_all_views(&invocation)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if view_group_draw_child_method(&method) {
-            let handled = self.view_group_draw_child(&invocation)?;
-            return Ok(DexInvocationResult::Value(DexValue::Int(handled)));
-        }
-
-        if arrays_sort_object_with_comparator_method(&method) {
-            self.program
-                .arrays_sort_object_with_comparator(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if arrays_sort_object_range_method(&method) {
-            self.program
-                .arrays_sort_object_range_with_comparator(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if collections_sort_list_with_comparator_method(&method) {
-            self.program
-                .collections_sort_list_with_comparator(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if tree_set_add_value_method(self.program, &method, &invocation) {
-            let added = self.program.tree_set_add_value(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Value(DexValue::Int(added)));
-        }
-
-        if method.name == "finish"
-            && proto_descriptor == "()V"
-            && self.program.is_activity_class(&method.class_descriptor)
-        {
-            self.program.finish_activity(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if method.name == "startActivity"
-            && matches!(
-                proto_descriptor,
-                "(Landroid/content/Intent;)V" | "(Landroid/content/Intent;Landroid/os/Bundle;)V"
-            )
-        {
-            self.program
-                .start_activity_from_intent(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if method.name == "startActivityForResult"
-            && matches!(
-                proto_descriptor,
-                "(Landroid/content/Intent;I)V" | "(Landroid/content/Intent;ILandroid/os/Bundle;)V"
-            )
-        {
-            let request_code = match invocation.arguments.get(2) {
-                Some(DexValue::Int(code)) => *code,
-                _ => 0,
-            };
-            self.program
-                .start_activity_for_result(&invocation, request_code, self.depth)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if method.name == "setResult"
-            && matches!(proto_descriptor, "(I)V" | "(ILandroid/content/Intent;)V")
-            && self.program.is_activity_class(&method.class_descriptor)
-        {
-            let result_code = match invocation.arguments.get(1) {
-                Some(DexValue::Int(code)) => *code,
-                _ => 0,
-            };
-            let result_intent = invocation.arguments.get(2).cloned();
-            self.program.set_activity_result(result_code, result_intent);
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if java_lang_object_equals_method(&method) {
-            let value = self
-                .program
-                .runtime_object_equals(&invocation, self.depth)?;
-            return Ok(DexInvocationResult::Value(DexValue::Int(value)));
-        }
-
-        if java_lang_object_virtual_method(&method) {
-            if let Some(result) =
-                self.invoke_receiver_dispatched_method(&method, &invocation, records_menu_inflate)?
-            {
+        if java_lang_object_virtual_method(method) {
+            if let Some(result) = self.invoke_receiver_dispatched_method(method, invocation)? {
                 return Ok(result);
             }
         }
 
-        if java_collection_interface_method(&method) {
-            if let Some(result) =
-                self.invoke_receiver_dispatched_method(&method, &invocation, records_menu_inflate)?
-            {
+        if java_collection_interface_method(method) {
+            if let Some(result) = self.invoke_receiver_dispatched_method(method, invocation)? {
                 return Ok(result);
             }
         }
 
-        if view_group_should_delay_child_pressed_state_method(&method)
+        if view_group_should_delay_child_pressed_state_method(method)
             && matches!(
                 invocation.kind,
                 DexInvokeKind::Virtual | DexInvokeKind::Interface
             )
         {
             // cite: art interpreter_common.h#DoInvoke, FindMethodToCall
-            if let Some(result) =
-                self.invoke_receiver_dispatched_method(&method, &invocation, records_menu_inflate)?
-            {
+            if let Some(result) = self.invoke_receiver_dispatched_method(method, invocation)? {
                 return Ok(result);
             }
 
             let receiver_descriptor =
-                receiver_dispatch_descriptor(&invocation).ok_or_else(|| {
+                receiver_dispatch_descriptor(invocation).ok_or_else(|| {
                     WinedroidError::new(
                         "ViewGroup.shouldDelayChildPressedState requires an object-backed receiver",
                     )
                 })?;
             if let Some(result) = self.program.invoke_builtin_method_from_class_hierarchy(
                 receiver_descriptor,
-                &method,
-                &invocation,
+                method,
+                invocation,
             )? {
                 return Ok(invocation_result_from_execution(result));
             }
@@ -315,61 +207,13 @@ impl DexRunInvocationHandler<'_> {
             )));
         }
 
-        if method.class_descriptor == "Ljava/lang/StringBuilder;"
-            && method.name == "append"
-            && proto_descriptor == "(Ljava/lang/Object;)Ljava/lang/StringBuilder;"
-        {
-            let value = self.append_string_builder_object(&invocation)?;
-            return Ok(DexInvocationResult::Value(value));
-        }
-
-        if method.class_descriptor == "Ljava/lang/String;"
-            && method.name == "valueOf"
-            && proto_descriptor == "(Ljava/lang/Object;)Ljava/lang/String;"
-        {
-            if invocation.arguments.len() != 1 {
-                return Err(WinedroidError::new(format!(
-                    "String.valueOf(Object) expected 1 argument, got {}",
-                    invocation.arguments.len()
-                )));
-            }
-            let value = self.string_value_of_object(&invocation.arguments[0])?;
-            return Ok(DexInvocationResult::Value(DexValue::String(
-                std::rc::Rc::from(value),
-            )));
-        }
-
-        if method.class_descriptor == "Ljava/util/ArrayList;"
-            && method.name == "<init>"
-            && proto_descriptor == "(Ljava/util/Collection;)V"
-        {
-            self.program
-                .initialize_array_list_from_collection_iterating(&invocation, self.depth + 1)?;
-            return Ok(DexInvocationResult::Void);
-        }
-
-        if let Some(result) = self.program.invoke_java_collection_equality_method(
-            &method,
-            &invocation,
-            self.depth + 1,
+        if let Some(result) = self.program.fw().dispatch_post_virtual_framework_method(
+            method,
+            proto_descriptor,
+            invocation,
+            self.depth,
         )? {
             return Ok(invocation_result_from_execution(result));
-        }
-
-        if method.class_descriptor == "Landroid/view/inputmethod/InputConnectionWrapper;"
-            && !matches!(
-                (method.name.as_str(), proto_descriptor),
-                ("<init>", "(Landroid/view/inputmethod/InputConnection;Z)V")
-                    | ("setTarget", "(Landroid/view/inputmethod/InputConnection;)V")
-            )
-        {
-            if let Some(result) = self.program.input_connection_wrapper_delegate(
-                &method,
-                &invocation,
-                self.depth + 1,
-            )? {
-                return Ok(invocation_result_from_execution(result));
-            }
         }
 
         let known_direct_code = direct_kind
@@ -380,7 +224,7 @@ impl DexRunInvocationHandler<'_> {
                 .direct_code_methods
                 .contains(&method_key);
         let known_virtual_code = !direct_kind
-            && object_receiver_dispatch_descriptor(&invocation).is_some_and(|receiver_class| {
+            && object_receiver_dispatch_descriptor(invocation).is_some_and(|receiver_class| {
                 self.program
                     .caches
                     .borrow()
@@ -388,33 +232,36 @@ impl DexRunInvocationHandler<'_> {
                     .get(&method_key)
                     .is_some_and(|classes| classes.contains(receiver_class))
             });
-        if !known_direct_code && !known_virtual_code {
+        let guest_virtual_override_first = !direct_kind
+            && matches!(
+                invocation.kind,
+                DexInvokeKind::Virtual | DexInvokeKind::Interface
+            )
+            && frame_virtual_call_may_dispatch_guest_dex(method)
+            && object_receiver_dispatch_descriptor(invocation)
+                .is_some_and(|receiver_class| receiver_class != method.class_descriptor);
+        if !known_direct_code && !known_virtual_code && !guest_virtual_override_first {
             if let Some(result) = self.program.invoke_registered_framework_method(
-                &method,
-                Some(&invocation),
+                method,
+                Some(invocation),
                 self.depth,
                 self.current_class_descriptor.as_deref(),
             )? {
                 return Ok(invocation_result_from_execution(result));
             }
-            if let Some(result) = self.program.invoke_builtin_method_hinted(
-                Some(Rc::as_ptr(&method) as usize),
-                &method,
-                Some(&invocation),
-            ) {
-                return Ok(invocation_result_from_execution(result));
-            }
         }
 
         // cite: libcore AnnotationFactory.java#invoke
-        if let Some(value) = self.program.annotation_element_value(&method, &invocation) {
+        if let Some(value) = self
+            .program
+            .fw()
+            .annotation_element_value(method, invocation)
+        {
             return Ok(DexInvocationResult::Value(value));
         }
 
-        if let Some(result) =
-            self.invoke_receiver_dispatched_method(&method, &invocation, records_menu_inflate)?
-        {
-            if let Some(receiver_class) = object_receiver_dispatch_descriptor(&invocation) {
+        if let Some(result) = self.invoke_receiver_dispatched_method(method, invocation)? {
+            if let Some(receiver_class) = object_receiver_dispatch_descriptor(invocation) {
                 self.program
                     .caches
                     .borrow_mut()
@@ -426,17 +273,28 @@ impl DexRunInvocationHandler<'_> {
             return Ok(result);
         }
 
+        if guest_virtual_override_first {
+            if let Some(result) = self.program.invoke_registered_framework_method(
+                method,
+                Some(invocation),
+                self.depth,
+                self.current_class_descriptor.as_deref(),
+            )? {
+                return Ok(invocation_result_from_execution(result));
+            }
+        }
+
         // cite: art class.cc#FindMethod
         // cite: jvms 5.4.3.3#Method Resolution
         // Method resolution searches the class and its superclasses. R8 relies
         // on this for constructors too: an empty marker subclass may be
         // instantiated with `new Shell; invoke-direct Shell.<init>()` where the
         // constructor actually lives on the superclass.
-        let resolved = match self.program.resolve_exact_method(&method)? {
+        let resolved = match self.program.resolve_exact_method(method)? {
             Some(resolved) => Some(resolved),
             None if direct_kind => self
                 .program
-                .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, &method)?,
+                .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, method)?,
             None => None,
         };
         if let Some(resolved) = resolved {
@@ -453,21 +311,12 @@ impl DexRunInvocationHandler<'_> {
                     .insert(method_key, resolved.clone());
                 caches.null_assert_args.insert(method_key, null_assert);
             }
-            if let Some(result) = self.invoke_resolved_intrinsic(&resolved, &invocation)? {
-                if records_menu_inflate {
-                    self.program.sync_inflated_menu_items(&invocation)?;
-                }
-                return Ok(result);
-            }
             let result = self.program.execute_method(
                 None,
                 &resolved,
                 Some(&invocation.arguments),
                 self.depth + 1,
             )?;
-            if records_menu_inflate {
-                self.program.sync_inflated_menu_items(&invocation)?;
-            }
             return Ok(invocation_result_from_execution(result));
         }
 
@@ -475,13 +324,14 @@ impl DexRunInvocationHandler<'_> {
             // cite: art class.cc#FindClassMethodWithSignature
             if let Some(resolved) = self
                 .program
-                .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, &method)?
+                .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, method)?
             {
-                if let Some(result) = self.invoke_resolved_intrinsic(&resolved, &invocation)? {
-                    if records_menu_inflate {
-                        self.program.sync_inflated_menu_items(&invocation)?;
-                    }
-                    return Ok(result);
+                if resolved.encoded_method.code_offset != 0 {
+                    self.program
+                        .caches
+                        .borrow_mut()
+                        .super_resolved_methods
+                        .insert(method_key, resolved.clone());
                 }
                 let result = self.program.execute_method(
                     None,
@@ -489,54 +339,33 @@ impl DexRunInvocationHandler<'_> {
                     Some(&invocation.arguments),
                     self.depth + 1,
                 )?;
-                if records_menu_inflate {
-                    self.program.sync_inflated_menu_items(&invocation)?;
-                }
                 return Ok(invocation_result_from_execution(result));
             }
         }
 
+        if let Some(result) = self.program.invoke_third_party_runtime_builtin_hinted(
+            Some(Rc::as_ptr(method) as usize),
+            method,
+            Some(invocation),
+        ) {
+            return Ok(invocation_result_from_execution(result));
+        }
+
         if let Some(result) = self.program.invoke_builtin_method_in_hierarchy_at_depth(
-            &method,
-            &invocation,
+            method,
+            invocation,
             self.depth,
             self.current_class_descriptor.as_deref(),
         )? {
             return Ok(invocation_result_from_execution(result));
         }
 
-        // cite: libcore AbstractList.java#listIterator
-        if matches!(
-            method.class_descriptor.as_str(),
-            "Ljava/util/List;" | "Ljava/util/AbstractList;"
-        ) && method.name == "listIterator"
-            && method.proto.descriptor_is("(I)Ljava/util/ListIterator;")
+        if let Some(result) = self
+            .program
+            .fw()
+            .dispatch_fallback_framework_method(method, invocation, self.depth)?
         {
-            if let Some(value) = self
-                .program
-                .dex_backed_list_iterator_at(&invocation, self.depth + 1)?
-            {
-                return Ok(DexInvocationResult::Value(value));
-            }
-        }
-
-        // cite: libcore AbstractList.java#iterator
-        if matches!(
-            method.class_descriptor.as_str(),
-            "Ljava/util/List;"
-                | "Ljava/util/AbstractList;"
-                | "Ljava/util/Collection;"
-                | "Ljava/util/AbstractCollection;"
-                | "Ljava/lang/Iterable;"
-        ) && method.name == "iterator"
-            && method.proto.descriptor_is("()Ljava/util/Iterator;")
-        {
-            if let Some(value) = self
-                .program
-                .dex_backed_list_iterator(&invocation, self.depth + 1)?
-            {
-                return Ok(DexInvocationResult::Value(value));
-            }
+            return Ok(invocation_result_from_execution(result));
         }
 
         Err(WinedroidError::new(format!(
@@ -570,12 +399,7 @@ impl DexRunInvocationHandler<'_> {
                 .get(&method_key)
                 .cloned();
             if let Some(resolved) = cached {
-                if resolved.encoded_method.code_offset == 0 {
-                    return self.invoke(invocation.materialize()?);
-                }
-                if is_menu_inflater_inflate_method(&resolved.method)
-                    || records_content_view_method(&resolved.method)
-                {
+                if resolved.encoded_method.code_offset == 0 || resolved.has_host_observer {
                     return self.invoke(invocation.materialize()?);
                 }
                 if let Some(Some(arg_index)) = self
@@ -590,14 +414,25 @@ impl DexRunInvocationHandler<'_> {
                         return Ok(DexInvocationResult::Void);
                     }
                 }
-                if let Some(intrinsic) = self.program.method_intrinsic(&resolved)? {
-                    if let Some(result) = self.invoke_resolved_intrinsic_from_frame(
-                        &resolved,
-                        intrinsic,
-                        &invocation,
-                    )? {
-                        return Ok(result);
-                    }
+                let result = self.program.execute_method_from_invocation_frame(
+                    &resolved,
+                    &invocation,
+                    self.depth + 1,
+                )?;
+                return Ok(invocation_result_from_execution(result));
+            }
+        }
+
+        if invocation.kind() == DexInvokeKind::Super {
+            let cached = self
+                .program
+                .caches
+                .borrow()
+                .super_resolved_methods
+                .get(&method_key)
+                .cloned();
+            if let Some(resolved) = cached {
+                if resolved.encoded_method.code_offset == 0 || resolved.has_host_observer {
                     return self.invoke(invocation.materialize()?);
                 }
                 let result = self.program.execute_method_from_invocation_frame(
@@ -626,22 +461,7 @@ impl DexRunInvocationHandler<'_> {
                             .cloned()
                     });
             if let Some(resolved) = cached {
-                if resolved.encoded_method.code_offset == 0 {
-                    return self.invoke(invocation.materialize()?);
-                }
-                if is_menu_inflater_inflate_method(&resolved.method)
-                    || records_content_view_method(&resolved.method)
-                {
-                    return self.invoke(invocation.materialize()?);
-                }
-                if let Some(intrinsic) = self.program.method_intrinsic(&resolved)? {
-                    if let Some(result) = self.invoke_resolved_intrinsic_from_frame(
-                        &resolved,
-                        intrinsic,
-                        &invocation,
-                    )? {
-                        return Ok(result);
-                    }
+                if resolved.encoded_method.code_offset == 0 || resolved.has_host_observer {
                     return self.invoke(invocation.materialize()?);
                 }
                 let result = self.program.execute_method_from_invocation_frame(

@@ -27,7 +27,7 @@ fn init_with_theme(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .context_theme_wrapper_init(invocation)
         .map(|()| DexExecutionResult::Void))
 }

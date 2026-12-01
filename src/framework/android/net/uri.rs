@@ -88,8 +88,8 @@ fn parse(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_parse_uri(invocation)
+        .vm()
+        .parse_uri(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -108,8 +108,8 @@ fn get_component(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         _ => return Ok(None),
     };
     Ok(call
-        .program()
-        .fw_uri_component(invocation, component)
+        .vm()
+        .uri_component(invocation, component)
         .map(DexExecutionResult::Value))
 }
 
@@ -118,8 +118,8 @@ fn get_path_segments(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_uri_path_segments(invocation)
+        .vm()
+        .uri_path_segments(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -127,7 +127,7 @@ fn get_query_parameter_names(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    let Some(pairs) = call.program().fw_uri_query_pairs(invocation) else {
+    let Some(pairs) = call.vm().uri_query_pairs(invocation) else {
         return Ok(None);
     };
     let mut names = Vec::new();
@@ -150,7 +150,7 @@ fn get_query_parameters(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     let Some(DexValue::String(wanted)) = invocation.arguments.get(1) else {
         return Ok(None);
     };
-    let Some(pairs) = call.program().fw_uri_query_pairs(invocation) else {
+    let Some(pairs) = call.vm().uri_query_pairs(invocation) else {
         return Ok(None);
     };
     let values: Vec<DexValue> = pairs
@@ -171,7 +171,7 @@ fn get_query_parameter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
     let Some(DexValue::String(wanted)) = invocation.arguments.get(1) else {
         return Ok(None);
     };
-    let Some(pairs) = call.program().fw_uri_query_pairs(invocation) else {
+    let Some(pairs) = call.vm().uri_query_pairs(invocation) else {
         return Ok(None);
     };
     let value = pairs
@@ -187,7 +187,7 @@ fn to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_uri_to_string(invocation)
+        .vm()
+        .uri_to_string(invocation)
         .map(DexExecutionResult::Value))
 }

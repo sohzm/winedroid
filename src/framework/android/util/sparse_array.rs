@@ -267,7 +267,7 @@ fn init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_sparse_array(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -277,7 +277,7 @@ fn size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_size(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -287,7 +287,7 @@ fn put_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_put(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -297,7 +297,7 @@ fn get_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_get(invocation, None)
         .map(DexExecutionResult::Value))
 }
@@ -308,7 +308,7 @@ fn get_object_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
     };
     let default_value = invocation.arguments.get(2).cloned();
     Ok(call
-        .program()
+        .vm()
         .sparse_array_get(invocation, default_value)
         .map(DexExecutionResult::Value))
 }
@@ -318,7 +318,7 @@ fn remove(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_remove(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -328,7 +328,7 @@ fn remove_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_remove_at(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -338,7 +338,7 @@ fn clear(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_clear(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -348,7 +348,7 @@ fn value_at_object(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_value_at(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -358,7 +358,7 @@ fn key_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_key_at(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -368,7 +368,7 @@ fn index_of_key(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_array_index_of_key(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -378,7 +378,7 @@ fn put_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_long_array_put(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -388,7 +388,7 @@ fn get_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_long_array_get(invocation, 0)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -398,7 +398,7 @@ fn value_at_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_long_array_value_at(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -408,7 +408,7 @@ fn put_boolean(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_boolean_array_put(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -418,7 +418,7 @@ fn get_boolean(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_boolean_array_get(invocation, 0)
         .map(DexExecutionResult::Int))
 }
@@ -428,7 +428,7 @@ fn value_at_boolean(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .sparse_boolean_array_value_at(invocation)
         .map(DexExecutionResult::Int))
 }

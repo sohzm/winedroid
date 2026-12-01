@@ -105,9 +105,9 @@ fn builtin_activity_lifecycle_callback_registration_returns_void() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .app
+            .borrow()
             .activity_lifecycle_callbacks
             .get(&map_identity_key(&activity))
             .cloned(),
@@ -673,7 +673,7 @@ fn builtin_dialog_constructor_stores_context_and_theme() {
         Some(DexExecutionResult::Int(1))
     );
     assert_eq!(
-        program.dialog_overlays(),
+        program.fw().dialog_overlays(),
         vec![DexDialogOverlay {
             title: Some("Support Us".to_owned()),
             content_layouts: vec![2131492910],
@@ -684,15 +684,16 @@ fn builtin_dialog_constructor_stores_context_and_theme() {
             }],
         }]
     );
-    assert_eq!(program.dialog_content_layouts(), vec![2131492910]);
+    assert_eq!(program.fw().dialog_content_layouts(), vec![2131492910]);
     assert_eq!(
         program
+            .fw()
             .click_dialog_button(0, 0)
             .expect("dialog button click should dismiss the dialog"),
         1
     );
-    assert!(program.dialog_overlays().is_empty());
-    assert_eq!(program.dialog_content_layouts(), vec![2131492910]);
+    assert!(program.fw().dialog_overlays().is_empty());
+    assert_eq!(program.fw().dialog_content_layouts(), vec![2131492910]);
     assert_eq!(
         program.invoke_builtin_method(&is_showing, Some(&test_invocation(vec![dialog]))),
         Some(DexExecutionResult::Int(0))
@@ -1458,7 +1459,10 @@ fn builtin_window_find_view_by_id_returns_null_when_id_is_absent() {
         program.invoke_builtin_method(&method, Some(&invocation)),
         Some(DexExecutionResult::Value(DexValue::Null))
     );
-    assert_eq!(program.view_snapshot().view_lookup_ids, vec![2131296365]);
+    assert_eq!(
+        program.fw().view_snapshot().view_lookup_ids,
+        vec![2131296365]
+    );
 }
 
 #[test]
@@ -1546,7 +1550,7 @@ fn builtin_activity_set_content_view_attaches_view_to_content_root() {
     );
 
     assert_eq!(
-        program.view_snapshot().runtime_view_roots,
+        program.fw().view_snapshot().runtime_view_roots,
         vec![DexRuntimeViewRoot {
             view_key: "reference:Landroid/view/View;:compose".to_owned(),
             class_descriptor: "Landroid/view/View;".to_owned(),
@@ -1569,7 +1573,7 @@ fn builtin_activity_set_content_view_attaches_view_to_content_root() {
         ),
         Some(DexExecutionResult::Void)
     );
-    assert!(program.view_snapshot().runtime_view_roots.is_empty());
+    assert!(program.fw().view_snapshot().runtime_view_roots.is_empty());
 }
 
 #[test]
@@ -1983,9 +1987,9 @@ fn builtin_dialog_find_view_by_id_returns_registered_inflated_child() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .view
+        .borrow_mut()
         .inflated_view_children
         .insert((map_identity_key(&dialog), 16908310), child.clone());
 
@@ -2039,9 +2043,9 @@ fn builtin_dialog_find_view_by_id_resolves_through_unshown_content_view() {
     );
     program
         .runtime
-        .borrow_mut()
         .framework
         .view
+        .borrow_mut()
         .inflated_view_children
         .insert((map_identity_key(&root), 2131034134), child.clone());
 
@@ -2196,6 +2200,7 @@ fn display_and_window_metrics_share_configured_non_default_dimensions() {
         "Landroid/graphics/Rect;:configured-display-test",
     ));
     program
+        .fw()
         .write_window_metrics_bounds(&metrics, &bounds)
         .expect("window metrics bounds should be written");
 

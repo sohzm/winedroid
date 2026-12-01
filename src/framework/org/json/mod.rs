@@ -172,11 +172,7 @@ fn json_object_init_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .init_json_object_from_string(invocation)
-        .is_none()
-    {
+    if call.vm().init_json_object_from_string(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -188,7 +184,7 @@ fn json_object_put_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_json_object_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -199,7 +195,7 @@ fn json_object_put_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_json_object_long(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -210,7 +206,7 @@ fn json_object_length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_object_length(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -221,7 +217,7 @@ fn json_object_is_null(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_object_is_null(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -232,7 +228,7 @@ fn json_object_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_object_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(std::rc::Rc::from(value)))))
 }
@@ -253,7 +249,7 @@ fn json_object_json_array(call: &FrameworkCall<'_>, optional: bool) -> Option<De
         return None;
     };
     let entry_key = entry_key.clone();
-    match call.program().json_object_get_value(invocation) {
+    match call.vm().json_object_get_value(invocation) {
         Some(DexValue::Object(object))
             if object.class_descriptor == std::rc::Rc::from("Lorg/json/JSONArray;") =>
         {
@@ -284,7 +280,7 @@ fn json_object_string(call: &FrameworkCall<'_>, optional: bool) -> Option<DexExe
     };
     let entry_key = entry_key.clone();
     let value = call
-        .program()
+        .vm()
         .json_object_get_value(invocation)
         .as_ref()
         .and_then(json_coerce_to_string);
@@ -308,7 +304,7 @@ fn json_array_init_collection(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     if call
-        .program()
+        .vm()
         .init_json_array_from_collection(invocation)
         .is_none()
     {
@@ -322,11 +318,7 @@ fn json_array_init_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .init_json_array_from_string(invocation)
-        .is_none()
-    {
+    if call.vm().init_json_array_from_string(invocation).is_none() {
         return Ok(None);
     }
     Ok(Some(DexExecutionResult::Void))
@@ -348,7 +340,7 @@ fn json_array_json_object(call: &FrameworkCall<'_>, optional: bool) -> Option<De
         return None;
     };
     let index = *index;
-    match call.program().json_array_get_value(invocation) {
+    match call.vm().json_array_get_value(invocation) {
         Some(DexValue::Object(object))
             if object.class_descriptor == std::rc::Rc::from("Lorg/json/JSONObject;") =>
         {
@@ -368,7 +360,7 @@ fn json_array_get_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_array_get_string(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -379,7 +371,7 @@ fn json_array_is_null(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_array_is_null(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -390,7 +382,7 @@ fn json_array_put(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_array_put_value(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -401,7 +393,7 @@ fn json_array_length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_array_length(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -412,7 +404,7 @@ fn json_array_to_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .json_array_to_string(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(std::rc::Rc::from(value)))))
 }
@@ -431,9 +423,9 @@ fn json_coerce_to_string(value: &DexValue) -> Option<String> {
 
 fn json_exception(call: &FrameworkCall<'_>, message: &str) -> DexValue {
     let exception = call
-        .program()
+        .vm()
         .allocate_object("Lorg/json/JSONException;".to_owned());
-    call.program().write_stored_instance_field(
+    call.vm().write_stored_instance_field(
         &exception,
         &DexFieldId {
             class_descriptor: "Ljava/lang/Throwable;".to_owned(),

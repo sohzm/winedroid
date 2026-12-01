@@ -21,12 +21,37 @@ use crate::error::{Result, WinedroidError};
 
 // cite: art inliner.cc#kMaximumNumberOfCumulatedDexRegisters
 pub(super) const INLINE_REGISTER_BUDGET: u16 = 48;
+const INLINE_INSTRUCTION_BUDGET: usize = 40;
 
 struct CachedCallee {
     wir: Vec<(usize, WirOp)>,
+    verified: Rc<Vec<Option<crate::dex3oat::verifier::RegisterLine>>>,
     param_types: Vec<RegType>,
     register_count: u16,
     ins_size: u16,
+    has_dex_pool_refs: bool,
+}
+
+fn wir_has_dex_pool_refs(wir: &[(usize, WirOp)]) -> bool {
+    wir.iter().any(|(_, op)| {
+        matches!(
+            op,
+            WirOp::ConstString { .. }
+                | WirOp::ConstClass { .. }
+                | WirOp::NewInstance { .. }
+                | WirOp::NewArray { .. }
+                | WirOp::FilledNewArray { .. }
+                | WirOp::CheckCast { .. }
+                | WirOp::InstanceOf { .. }
+                | WirOp::FieldGet { .. }
+                | WirOp::FieldSet { .. }
+                | WirOp::HandlerFieldGet { .. }
+                | WirOp::HandlerFieldSet { .. }
+                | WirOp::StaticGet { .. }
+                | WirOp::StaticPut { .. }
+                | WirOp::Invoke { .. }
+        )
+    })
 }
 
 thread_local! {
@@ -168,21 +193,79 @@ impl<'a> Dex3oatBridge<'a> {
             let params: &[String] = &id.proto.parameters;
             let ret = id.proto.return_type.as_str();
             let found = match (id.class_descriptor.as_str(), id.name.as_str(), ret) {
-                ("Ljava/lang/Object;", "<init>", "V")
-                    if params.is_empty()
+                (
+                    "Ljava/lang/Object;"
+                    | "Ljava/util/HashMap;"
+                    | "Ljava/util/AbstractMap;"
+                    | "Ljava/util/AbstractCollection;"
+                    | "Ljava/util/AbstractList;"
+                    | "Ljava/util/AbstractSet;",
+                    "<init>",
+                    "V",
+                ) if params.is_empty() && *dex_kind == crate::dex3oat::wir::InvokeKind::Direct => {
+                    Some(NativeIntrinsic::NoopVoid)
+                }
+                ("Ljava/util/concurrent/locks/ReentrantLock;", "<init>", "V")
+                    if (params.is_empty() || (params.len() == 1 && params[0] == "Z"))
                         && *dex_kind == crate::dex3oat::wir::InvokeKind::Direct =>
                 {
                     Some(NativeIntrinsic::NoopVoid)
                 }
-                ("Ljava/lang/Float;", "floatToRawIntBits" | "floatToIntBits", "I")
+                ("Ljava/lang/Thread;", "interrupted", "Z")
+                    if params.is_empty()
+                        && *dex_kind == crate::dex3oat::wir::InvokeKind::Static =>
+                {
+                    Some(NativeIntrinsic::ConstZero)
+                }
+                ("Ljava/util/Objects;", "requireNonNull", "Ljava/lang/Object;")
+                    if *dex_kind == crate::dex3oat::wir::InvokeKind::Static
+                        && ((params.len() == 1 && params[0] == "Ljava/lang/Object;")
+                            || (params.len() == 2
+                                && params[0] == "Ljava/lang/Object;"
+                                && params[1] == "Ljava/lang/String;")) =>
+                {
+                    Some(NativeIntrinsic::RequireNonNull)
+                }
+                ("Ljava/lang/Float;", "floatToRawIntBits", "I")
                     if params.len() == 1 && params[0] == "F" =>
                 {
                     Some(NativeIntrinsic::FloatToRawIntBits)
+                }
+                ("Ljava/lang/Float;", "floatToIntBits" | "hashCode", "I")
+                    if params.len() == 1 && params[0] == "F" =>
+                {
+                    Some(NativeIntrinsic::FloatToIntBits)
                 }
                 ("Ljava/lang/Float;", "intBitsToFloat", "F")
                     if params.len() == 1 && params[0] == "I" =>
                 {
                     Some(NativeIntrinsic::FloatIntBitsToFloat)
+                }
+                ("Ljava/lang/Float;", "isNaN", "Z") if params.len() == 1 && params[0] == "F" => {
+                    Some(NativeIntrinsic::FloatIsNaN)
+                }
+                ("Ljava/lang/Float;", "isInfinite", "Z")
+                    if params.len() == 1 && params[0] == "F" =>
+                {
+                    Some(NativeIntrinsic::FloatIsInfinite)
+                }
+                ("Ljava/lang/Double;", "doubleToRawLongBits", "J")
+                    if params.len() == 1 && params[0] == "D" =>
+                {
+                    Some(NativeIntrinsic::DoubleToRawLongBits)
+                }
+                ("Ljava/lang/Double;", "doubleToLongBits", "J")
+                    if params.len() == 1 && params[0] == "D" =>
+                {
+                    Some(NativeIntrinsic::DoubleToLongBits)
+                }
+                ("Ljava/lang/Double;", "longBitsToDouble", "D")
+                    if params.len() == 1 && params[0] == "J" =>
+                {
+                    Some(NativeIntrinsic::DoubleLongBitsToDouble)
+                }
+                ("Ljava/lang/Double;", "isNaN", "Z") if params.len() == 1 && params[0] == "D" => {
+                    Some(NativeIntrinsic::DoubleIsNaN)
                 }
                 ("Ljava/lang/Integer;", "rotateLeft", "I")
                     if params.len() == 2 && params[0] == "I" && params[1] == "I" =>
@@ -209,10 +292,33 @@ impl<'a> Dex3oatBridge<'a> {
                 {
                     Some(NativeIntrinsic::IntCtz)
                 }
+                ("Ljava/lang/Integer;", "compare", "I")
+                    if params.len() == 2 && params[0] == "I" && params[1] == "I" =>
+                {
+                    Some(NativeIntrinsic::IntCompare)
+                }
+                ("Ljava/lang/Integer;", "signum", "I") if params.len() == 1 && params[0] == "I" => {
+                    Some(NativeIntrinsic::IntSignum)
+                }
+                ("Ljava/lang/Integer;", "highestOneBit", "I")
+                    if params.len() == 1 && params[0] == "I" =>
+                {
+                    Some(NativeIntrinsic::IntHighestOneBit)
+                }
+                ("Ljava/lang/Integer;", "lowestOneBit", "I")
+                    if params.len() == 1 && params[0] == "I" =>
+                {
+                    Some(NativeIntrinsic::IntLowestOneBit)
+                }
                 ("Ljava/lang/Integer;", "hashCode", "I")
                     if params.len() == 1 && params[0] == "I" =>
                 {
                     Some(NativeIntrinsic::IntIdentity)
+                }
+                ("Ljava/lang/Boolean;", "hashCode", "I")
+                    if params.len() == 1 && params[0] == "Z" =>
+                {
+                    Some(NativeIntrinsic::BoolHashCode)
                 }
                 ("Ljava/lang/Math;", "min", "I")
                     if params.len() == 2 && params[0] == "I" && params[1] == "I" =>
@@ -227,6 +333,41 @@ impl<'a> Dex3oatBridge<'a> {
                 ("Ljava/lang/Math;", "abs", "I") if params.len() == 1 && params[0] == "I" => {
                     Some(NativeIntrinsic::IntAbs)
                 }
+                ("Ljava/lang/Math;", "abs", "F") if params.len() == 1 && params[0] == "F" => {
+                    Some(NativeIntrinsic::FloatAbs)
+                }
+                ("Ljava/lang/Math;", "min", "F")
+                    if params.len() == 2 && params[0] == "F" && params[1] == "F" =>
+                {
+                    Some(NativeIntrinsic::FloatMin)
+                }
+                ("Ljava/lang/Math;", "max", "F")
+                    if params.len() == 2 && params[0] == "F" && params[1] == "F" =>
+                {
+                    Some(NativeIntrinsic::FloatMax)
+                }
+                ("Ljava/lang/Math;", "round", "I") if params.len() == 1 && params[0] == "F" => {
+                    Some(NativeIntrinsic::FloatRound)
+                }
+                ("Ljava/lang/Math;", "floor", "D") if params.len() == 1 && params[0] == "D" => {
+                    Some(NativeIntrinsic::DoubleFloor)
+                }
+                ("Ljava/lang/Math;", "ceil", "D") if params.len() == 1 && params[0] == "D" => {
+                    Some(NativeIntrinsic::DoubleCeil)
+                }
+                ("Ljava/lang/Math;", "sqrt", "D") if params.len() == 1 && params[0] == "D" => {
+                    Some(NativeIntrinsic::DoubleSqrt)
+                }
+                ("Ljava/lang/Math;", "min", "D")
+                    if params.len() == 2 && params[0] == "D" && params[1] == "D" =>
+                {
+                    Some(NativeIntrinsic::DoubleMin)
+                }
+                ("Ljava/lang/Math;", "max", "D")
+                    if params.len() == 2 && params[0] == "D" && params[1] == "D" =>
+                {
+                    Some(NativeIntrinsic::DoubleMax)
+                }
                 ("Ljava/lang/Long;", "numberOfTrailingZeros", "I")
                     if params.len() == 1 && params[0] == "J" =>
                 {
@@ -239,6 +380,22 @@ impl<'a> Dex3oatBridge<'a> {
                 }
                 ("Ljava/lang/Long;", "bitCount", "I") if params.len() == 1 && params[0] == "J" => {
                     Some(NativeIntrinsic::LongBitCount)
+                }
+                ("Ljava/lang/Long;", "hashCode", "I") if params.len() == 1 && params[0] == "J" => {
+                    Some(NativeIntrinsic::LongHashCode)
+                }
+                ("Ljava/lang/Long;", "compare", "I")
+                    if params.len() == 2 && params[0] == "J" && params[1] == "J" =>
+                {
+                    Some(NativeIntrinsic::LongCompare)
+                }
+                ("Ljava/lang/Long;", "compareUnsigned", "I")
+                    if params.len() == 2 && params[0] == "J" && params[1] == "J" =>
+                {
+                    Some(NativeIntrinsic::LongCompareUnsigned)
+                }
+                ("Ljava/lang/Long;", "signum", "I") if params.len() == 1 && params[0] == "J" => {
+                    Some(NativeIntrinsic::LongSignum)
                 }
                 ("Ljava/lang/Long;", "rotateLeft", "J")
                     if params.len() == 2 && params[0] == "J" && params[1] == "I" =>
@@ -263,9 +420,29 @@ impl<'a> Dex3oatBridge<'a> {
                 ("Ljava/lang/Math;", "abs", "J") if params.len() == 1 && params[0] == "J" => {
                     Some(NativeIntrinsic::LongAbs)
                 }
+                (_, "ordinal", "I")
+                    if *dex_kind == crate::dex3oat::wir::InvokeKind::Virtual
+                        && params.is_empty()
+                        && self
+                            .program
+                            .descriptor_matches_type(&id.class_descriptor, "Ljava/lang/Enum;") =>
+                {
+                    Some(NativeIntrinsic::EnumOrdinal)
+                }
+                (_, "compareTo", "I")
+                    if *dex_kind == crate::dex3oat::wir::InvokeKind::Virtual
+                        && params.len() == 1
+                        && (params[0] == "Ljava/lang/Enum;"
+                            || params[0] == "Ljava/lang/Object;")
+                        && self
+                            .program
+                            .descriptor_matches_type(&id.class_descriptor, "Ljava/lang/Enum;") =>
+                {
+                    Some(NativeIntrinsic::EnumCompareTo)
+                }
                 (_, _, "V")
                     if *dex_kind == crate::dex3oat::wir::InvokeKind::Static
-                        && !super::bootstrap::is_bootstrap_class_descriptor(
+                        && !crate::framework::bootstrap::is_bootstrap_class_descriptor(
                             &id.class_descriptor,
                         ) =>
                 {
@@ -315,16 +492,15 @@ impl<'a> Dex3oatBridge<'a> {
         kind: crate::dex_interpreter::DexInvokeKind,
         method_index: u32,
     ) -> bool {
-        if matches!(kind, crate::dex_interpreter::DexInvokeKind::Super) {
-            return false;
-        }
         let Ok(id) = self.program.method_id(self.dex_file_index, method_index) else {
             return false;
         };
         match kind {
             crate::dex_interpreter::DexInvokeKind::Static
-            | crate::dex_interpreter::DexInvokeKind::Direct => {
-                if super::bootstrap::is_bootstrap_class_descriptor(&id.class_descriptor) {
+            | crate::dex_interpreter::DexInvokeKind::Direct
+            | crate::dex_interpreter::DexInvokeKind::Super => {
+                if crate::framework::bootstrap::is_bootstrap_class_descriptor(&id.class_descriptor)
+                {
                     return false;
                 }
                 let Some(resolved) = self
@@ -363,7 +539,6 @@ impl<'a> Dex3oatBridge<'a> {
                     | "Ljava/util/Arrays;"
                     | "Ljava/util/Collections;"
             ),
-            crate::dex_interpreter::DexInvokeKind::Super => false,
         }
     }
 
@@ -501,12 +676,13 @@ impl<'a> Dex3oatBridge<'a> {
     fn inlinable_graph_callee(
         &self,
         method_index: u32,
+        inlined_verified: &RefCell<crate::dex3oat::codegen::InlinedVerifiedMap>,
     ) -> Option<crate::dex3oat::graph_inline::GraphCallee> {
         let id = self
             .program
             .method_id(self.dex_file_index, method_index)
             .ok()?;
-        self.inlinable_graph_callee_in(method_index, &id.class_descriptor)
+        self.inlinable_graph_callee_in(method_index, &id.class_descriptor, inlined_verified)
     }
 
     // cite: art inliner.cc#TryInlineMonomorphicCall
@@ -514,6 +690,7 @@ impl<'a> Dex3oatBridge<'a> {
         &self,
         method_index: u32,
         class_descriptor: &str,
+        inlined_verified: &RefCell<crate::dex3oat::codegen::InlinedVerifiedMap>,
     ) -> Option<crate::dex3oat::graph_inline::GraphCallee> {
         let id = self
             .program
@@ -523,23 +700,29 @@ impl<'a> Dex3oatBridge<'a> {
             .program
             .resolve_exact_method_in_class_hierarchy(class_descriptor, &id)
             .ok()??;
-        if resolved.dex_file_index != self.dex_file_index
-            || resolved.encoded_method.code_offset == 0
-        {
+        if resolved.encoded_method.code_offset == 0 {
             return None;
         }
-        let key = (self.dex_file_index, resolved.encoded_method.code_offset);
+        let key = (resolved.dex_file_index, resolved.encoded_method.code_offset);
         let cached = match CALLEE_CACHE.with(|c| c.borrow().get(&key).cloned()) {
             Some(entry) => entry,
             None => {
-                let computed = self.compute_cached_callee(&resolved);
+                let callee_bridge = Dex3oatBridge::new(self.program, resolved.dex_file_index);
+                let computed = callee_bridge.compute_cached_callee(&resolved);
                 CALLEE_CACHE.with(|c| c.borrow_mut().insert(key, computed.clone()));
                 computed
             }
         }?;
+        if resolved.dex_file_index != self.dex_file_index && cached.has_dex_pool_refs {
+            return None;
+        }
 
         let mut graph = crate::dex3oat::graph::build(&cached.wir, cached.register_count)?;
         let declaring_class_descriptor = Rc::from(resolved.class_descriptor.as_str());
+        inlined_verified.borrow_mut().insert(
+            (method_index, Rc::clone(&declaring_class_descriptor)),
+            Rc::clone(&cached.verified),
+        );
         crate::dex3oat::deopt::annotate_environments(
             &mut graph,
             method_index,
@@ -576,28 +759,108 @@ impl<'a> Dex3oatBridge<'a> {
         if wir.len() > 28 {
             return None;
         }
+        let mut has_return = false;
+        let mut has_throw = false;
         for (_, op) in &wir {
+            if matches!(op, WirOp::Return { .. } | WirOp::ReturnVoid) {
+                has_return = true;
+            }
+            if matches!(op, WirOp::Throw { .. }) {
+                has_throw = true;
+            }
             if matches!(
                 op,
-                WirOp::Switch { .. } | WirOp::Throw { .. } | WirOp::MoveException { .. }
+                WirOp::Switch { .. }
+                    | WirOp::MoveException { .. }
+                    | WirOp::FilledNewArray { .. }
+                    | WirOp::FillArrayData { .. }
             ) {
                 return None;
             }
         }
+        if !has_return || (has_throw && wir.len() > 14) {
+            return None;
+        }
+        let has_dex_pool_refs = wir_has_dex_pool_refs(&wir);
         Some(std::rc::Rc::new(CachedCallee {
             wir,
+            verified: Rc::new(verified),
             param_types: parameter_types,
             register_count: code.registers_size,
             ins_size: code.ins_size,
+            has_dex_pool_refs,
         }))
     }
 
     // cite: art inliner.cc#TryInlineMonomorphicCall
     // cite: art reference_type_propagation.cc#VisitInvoke
-    fn run_devirt_inline(&self, graph: &mut crate::dex3oat::graph::Graph, register_ceiling: u16) {
+    fn run_devirt_inline(
+        &self,
+        resolved: &ResolvedMethod,
+        code: &DexCodeItem,
+        graph: &mut crate::dex3oat::graph::Graph,
+        instruction_budget: usize,
+        register_ceiling: u16,
+        inlined_verified: &RefCell<crate::dex3oat::codegen::InlinedVerifiedMap>,
+    ) {
+        if instruction_budget == 0 {
+            return;
+        }
+        let dex_file = &self.program.dex_files[self.dex_file_index];
+        let self_method_index = resolved.encoded_method.method_index;
+        let mut entry_seeds = crate::dex3oat::rtp::Facts::new();
+        let mut entry_non_null = std::collections::HashSet::new();
+        if resolved.encoded_method.access_flags & DEX_ACC_STATIC == 0 {
+            if let Some(this_reg) = code.registers_size.checked_sub(code.ins_size) {
+                entry_non_null.insert(this_reg);
+                let is_final = self
+                    .program
+                    .load_class(&resolved.class_descriptor)
+                    .is_some_and(|loaded| {
+                        loaded.class_def.access_flags & crate::framework::prelude::JAVA_ACC_FINAL
+                            != 0
+                            && loaded.class_def.access_flags
+                                & (crate::framework::prelude::JAVA_ACC_INTERFACE
+                                    | crate::framework::prelude::JAVA_ACC_ABSTRACT)
+                                == 0
+                    });
+                if is_final {
+                    if let Some(type_index) = dex_file.find_type_index(&resolved.class_descriptor) {
+                        entry_seeds.insert(this_reg, type_index);
+                    }
+                }
+            }
+        }
+        let string_type_index = dex_file.find_type_index("Ljava/lang/String;");
+        let is_final_type = |type_index: u32| -> bool {
+            let Ok(desc) = self
+                .program
+                .type_descriptor(self.dex_file_index, type_index)
+            else {
+                return false;
+            };
+            if desc.starts_with('[') || desc == "Ljava/lang/String;" {
+                return true;
+            }
+            self.program.load_class(&desc).is_some_and(|loaded| {
+                loaded.class_def.access_flags & crate::framework::prelude::JAVA_ACC_FINAL != 0
+                    && loaded.class_def.access_flags
+                        & (crate::framework::prelude::JAVA_ACC_INTERFACE
+                            | crate::framework::prelude::JAVA_ACC_ABSTRACT)
+                        == 0
+            })
+        };
+        let mut inlined_instructions = 0usize;
         for _ in 0..10 {
             let mut inlined = false;
-            for (block, index, type_index) in crate::dex3oat::rtp::devirtualizable_receivers(graph)
+            for (block, index, type_index) in
+                crate::dex3oat::rtp::devirtualizable_receivers_with_seeds(
+                    graph,
+                    &entry_seeds,
+                    &entry_non_null,
+                    &is_final_type,
+                    string_type_index,
+                )
             {
                 let Some(instr) = graph
                     .blocks
@@ -610,15 +873,41 @@ impl<'a> Dex3oatBridge<'a> {
                     continue;
                 };
                 let method_index = *method_index;
+                if method_index == self_method_index {
+                    continue;
+                }
+                let mut env_cur = instr.env.as_ref();
+                let mut recursive = false;
+                while let Some(env) = env_cur {
+                    if env.method_index == method_index {
+                        recursive = true;
+                        break;
+                    }
+                    env_cur = env.parent.as_deref();
+                }
+                if recursive {
+                    continue;
+                }
                 let Ok(descriptor) = self
                     .program
                     .type_descriptor(self.dex_file_index, type_index)
                 else {
                     continue;
                 };
-                let Some(callee) = self.inlinable_graph_callee_in(method_index, &descriptor) else {
+                let Some(callee) =
+                    self.inlinable_graph_callee_in(method_index, &descriptor, inlined_verified)
+                else {
                     continue;
                 };
+                let callee_size: usize = callee
+                    .graph
+                    .blocks
+                    .iter()
+                    .map(|b| b.instructions.len())
+                    .sum();
+                if inlined_instructions + callee_size > instruction_budget {
+                    continue;
+                }
                 if graph
                     .register_count
                     .saturating_add(callee.graph.register_count)
@@ -638,6 +927,7 @@ impl<'a> Dex3oatBridge<'a> {
                 )
                 .is_some()
                 {
+                    inlined_instructions += callee_size;
                     inlined = true;
                     break;
                 }
@@ -697,11 +987,31 @@ impl<'a> Dex3oatBridge<'a> {
             0,
             Rc::from(resolved.class_descriptor.as_str()),
         );
+        let inlined_verified = RefCell::new(crate::dex3oat::codegen::InlinedVerifiedMap::new());
         if std::env::var_os("WD_NO_INLINE").is_none() {
-            let ceiling = code.registers_size.saturating_add(INLINE_REGISTER_BUDGET);
-            let resolve = |method_index: u32| self.inlinable_graph_callee(method_index);
-            crate::dex3oat::graph_inline::run_inliner(&mut graph, &resolve, 80, ceiling);
-            self.run_devirt_inline(&mut graph, ceiling);
+            let ceiling = if code.registers_size <= crate::jit::DIRECT_CALL_MAX_REGS {
+                code.registers_size
+                    .saturating_add(INLINE_REGISTER_BUDGET)
+                    .min(crate::jit::DIRECT_CALL_MAX_REGS)
+            } else {
+                code.registers_size.saturating_add(INLINE_REGISTER_BUDGET)
+            };
+            let resolve =
+                |method_index: u32| self.inlinable_graph_callee(method_index, &inlined_verified);
+            let direct_inlined = crate::dex3oat::graph_inline::run_inliner(
+                &mut graph,
+                &resolve,
+                INLINE_INSTRUCTION_BUDGET,
+                ceiling,
+            );
+            self.run_devirt_inline(
+                resolved,
+                code,
+                &mut graph,
+                INLINE_INSTRUCTION_BUDGET.saturating_sub(direct_inlined),
+                ceiling,
+                &inlined_verified,
+            );
         }
         crate::dex3oat::graph_opt::constant_fold(&mut graph);
         crate::dex3oat::graph_opt::global_value_numbering(&mut graph);
@@ -714,10 +1024,12 @@ impl<'a> Dex3oatBridge<'a> {
                 .map(|(codegen, stack)| (codegen as u32, stack))
                 .collect();
         let intrinsics = self.native_intrinsic_map(&flat);
-        let ops = crate::dex3oat::codegen::wir_to_object_ops_with_intrinsics(
+        let inlined_verified = inlined_verified.into_inner();
+        let ops = crate::dex3oat::codegen::wir_to_object_ops_with_inlined_verified(
             &flat,
             &intrinsics,
             Some((&verified, &deopt, code.registers_size)),
+            Some(&inlined_verified),
         )?;
         let invokes = self.compiled_invokes(&flat, &deopt, &intrinsics);
         let meta = crate::jit::CompiledMeta::new(deopt, invokes, graph.register_count)
@@ -751,11 +1063,31 @@ impl<'a> Dex3oatBridge<'a> {
             0,
             Rc::from(resolved.class_descriptor.as_str()),
         );
+        let inlined_verified = RefCell::new(crate::dex3oat::codegen::InlinedVerifiedMap::new());
         if std::env::var_os("WD_NO_INLINE").is_none() {
-            let ceiling = code.registers_size.saturating_add(INLINE_REGISTER_BUDGET);
-            let resolve = |method_index: u32| self.inlinable_graph_callee(method_index);
-            crate::dex3oat::graph_inline::run_inliner(&mut graph, &resolve, 80, ceiling);
-            self.run_devirt_inline(&mut graph, ceiling);
+            let ceiling = if code.registers_size <= crate::jit::DIRECT_CALL_MAX_REGS {
+                code.registers_size
+                    .saturating_add(INLINE_REGISTER_BUDGET)
+                    .min(crate::jit::DIRECT_CALL_MAX_REGS)
+            } else {
+                code.registers_size.saturating_add(INLINE_REGISTER_BUDGET)
+            };
+            let resolve =
+                |method_index: u32| self.inlinable_graph_callee(method_index, &inlined_verified);
+            let direct_inlined = crate::dex3oat::graph_inline::run_inliner(
+                &mut graph,
+                &resolve,
+                INLINE_INSTRUCTION_BUDGET,
+                ceiling,
+            );
+            self.run_devirt_inline(
+                resolved,
+                code,
+                &mut graph,
+                INLINE_INSTRUCTION_BUDGET.saturating_sub(direct_inlined),
+                ceiling,
+                &inlined_verified,
+            );
         }
         crate::dex3oat::graph_opt::constant_fold(&mut graph);
         crate::dex3oat::graph_opt::global_value_numbering(&mut graph);
@@ -768,10 +1100,12 @@ impl<'a> Dex3oatBridge<'a> {
                 .map(|(codegen, stack)| (codegen as u32, stack))
                 .collect();
         let intrinsics = self.native_intrinsic_map(&flat);
-        let ops = crate::dex3oat::codegen::wir_to_object_ops_with_intrinsics(
+        let inlined_verified = inlined_verified.into_inner();
+        let ops = crate::dex3oat::codegen::wir_to_object_ops_with_inlined_verified(
             &flat,
             &intrinsics,
             Some((&verified, &deopt, code.registers_size)),
+            Some(&inlined_verified),
         )
         .ok_or_else(|| {
             let reason = crate::dex3oat::codegen::object_codegen_reject_reason_with_intrinsics(

@@ -934,9 +934,9 @@ fn typed_array_get_string_reads_current_xml_attribute_by_styleable_name() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -994,9 +994,9 @@ fn typed_array_get_drawable_reads_current_xml_attribute_by_styleable_name() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1051,9 +1051,9 @@ fn typed_array_get_resource_id_reads_current_xml_attribute_by_styleable_name() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1110,9 +1110,9 @@ fn typed_array_get_int_reads_current_xml_integer_by_framework_styleable_name() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1185,9 +1185,9 @@ fn single_xml_attribute_typed_array(
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1414,9 +1414,9 @@ fn typed_array_get_color_reads_current_xml_color_by_styleable_name() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1484,9 +1484,9 @@ fn typed_array_get_float_reads_current_xml_attribute_by_framework_styleable_name
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1577,9 +1577,9 @@ fn typed_array_get_dimension_reads_current_xml_attribute_by_framework_styleable_
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -1707,9 +1707,9 @@ fn typed_array_missing_xml_reference_preserves_value_and_getter_contracts() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key.clone(),
@@ -1823,10 +1823,8 @@ fn typed_array_missing_xml_reference_preserves_value_and_getter_contracts() {
     );
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.resources.borrow_mut();
         let parser = runtime
-            .framework
-            .resources
             .xml_parsers
             .get_mut(&parser_key)
             .expect("parser should exist");
@@ -1848,10 +1846,8 @@ fn typed_array_missing_xml_reference_preserves_value_and_getter_contracts() {
     );
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.resources.borrow_mut();
         let parser = runtime
-            .framework
-            .resources
             .xml_parsers
             .get_mut(&parser_key)
             .expect("parser should exist");
@@ -1904,9 +1900,9 @@ fn typed_array_get_value_resolves_android_framework_color_reference() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -2000,9 +1996,9 @@ fn builtin_xml_pull_parser_iterates_events() {
     let parser_key = map_identity_key(&parser);
     program
         .runtime
-        .borrow_mut()
         .framework
         .resources
+        .borrow_mut()
         .xml_parsers
         .insert(
             parser_key,
@@ -2259,7 +2255,9 @@ fn menu_item_bootstrap_fields_attach_xml_on_click_listener() {
         name: "p".to_owned(),
     };
 
-    program.write_menu_item_bootstrap_fields(&item, &parsed_item);
+    program
+        .fw()
+        .write_menu_item_bootstrap_fields(&item, &parsed_item);
 
     assert_eq!(
         program.read_stored_instance_field(&item, &on_click_field),
@@ -2282,7 +2280,7 @@ fn popup_window_show_records_menu_overlay_from_adapter_menu() {
         name: "a".to_owned(),
     };
 
-    program.runtime.borrow_mut().framework.app.menus.insert(
+    program.runtime.framework.app.borrow_mut().menus.insert(
         map_identity_key(&menu),
         RuntimeMenu {
             resource_id: 0x7f0e_0000,
@@ -2310,11 +2308,13 @@ fn popup_window_show_records_menu_overlay_from_adapter_menu() {
     assert!(program.write_stored_instance_field(&adapter, &adapter_menu_field, menu));
 
     assert_eq!(
-        program.show_popup_window(&test_invocation(vec![popup.clone(), anchor])),
+        program
+            .fw()
+            .show_popup_window(&test_invocation(vec![popup.clone(), anchor])),
         Some(())
     );
     assert_eq!(
-        program.activity_overlays(),
+        program.fw().activity_overlays(),
         vec![DexActivityOverlay {
             anchor_view_id: Some(2131296591),
             items: vec![DexActivityOverlayItem {
@@ -2325,21 +2325,117 @@ fn popup_window_show_records_menu_overlay_from_adapter_menu() {
         }]
     );
     assert_eq!(
-        program.runtime.borrow().framework.app.active_menu_overlays[0].items[0].on_click,
+        program.runtime.framework.app.borrow().active_menu_overlays[0].items[0].on_click,
         Some("openSettings".to_owned())
     );
     assert_eq!(
-        program.popup_window_is_showing(&test_invocation(vec![popup.clone()])),
+        program
+            .fw()
+            .popup_window_is_showing(&test_invocation(vec![popup.clone()])),
         Some(1)
     );
     assert_eq!(
-        program.dismiss_popup_window(&test_invocation(vec![popup.clone()])),
+        program
+            .fw()
+            .dismiss_popup_window(&test_invocation(vec![popup.clone()])),
         Some(())
     );
-    assert!(program.activity_overlays().is_empty());
+    assert!(program.fw().activity_overlays().is_empty());
     assert_eq!(
-        program.popup_window_is_showing(&test_invocation(vec![popup])),
+        program
+            .fw()
+            .popup_window_is_showing(&test_invocation(vec![popup])),
         Some(0)
+    );
+}
+
+// cite: androidx StandardMenuPopup.java#tryShow
+// cite: frameworks-base PopupWindow.java#showAsDropDown, update
+#[test]
+fn popup_window_supports_two_phase_list_adapter_and_rejects_unsupported_content() {
+    let program = DexProgram::new(Vec::new());
+    let popup = program.allocate_object("Landroid/widget/PopupWindow;".to_owned());
+    let list_view = program.allocate_object("Landroid/widget/ListView;".to_owned());
+    let anchor = view_reference(2131296591);
+    let adapter = program.allocate_object("Landroidx/appcompat/view/menu/MenuAdapter;".to_owned());
+    let menu = program.allocate_object("Landroidx/appcompat/view/menu/MenuBuilder;".to_owned());
+    let adapter_menu_field = DexFieldId {
+        class_descriptor: "Landroidx/appcompat/view/menu/MenuAdapter;".to_owned(),
+        type_descriptor: "Landroidx/appcompat/view/menu/MenuBuilder;".to_owned(),
+        name: "mAdapterMenu".to_owned(),
+    };
+
+    program.runtime.framework.app.borrow_mut().menus.insert(
+        map_identity_key(&menu),
+        RuntimeMenu {
+            resource_id: 0x7f0e_0000,
+            items: vec![RuntimeMenuItem {
+                item_id: 0x7f09_0010,
+                title: "Settings".to_owned(),
+                enabled: true,
+                visible: true,
+                on_click: None,
+                icon_resource: None,
+                show_as_action: 0,
+            }],
+        },
+    );
+    assert!(program.write_stored_instance_field(
+        &popup,
+        &popup_window_content_view_field(),
+        list_view.clone()
+    ));
+    assert!(program.write_stored_instance_field(&adapter, &adapter_menu_field, menu));
+
+    assert_eq!(
+        program
+            .fw()
+            .show_popup_window(&test_invocation(vec![popup.clone(), anchor.clone()])),
+        Some(())
+    );
+    assert_eq!(
+        program
+            .fw()
+            .popup_window_is_showing(&test_invocation(vec![popup.clone()])),
+        Some(1)
+    );
+
+    assert_eq!(
+        program
+            .fw()
+            .write_adapter_view_adapter(&test_invocation(vec![list_view, adapter])),
+        Some(())
+    );
+    assert_eq!(
+        program
+            .fw()
+            .update_popup_window(&test_invocation(vec![popup.clone(), anchor.clone()])),
+        Some(())
+    );
+    assert_eq!(
+        program.fw().activity_overlays(),
+        vec![DexActivityOverlay {
+            anchor_view_id: Some(2131296591),
+            items: vec![DexActivityOverlayItem {
+                item_id: 0x7f09_0010,
+                text: "Settings".to_owned(),
+                enabled: true,
+            }],
+        }]
+    );
+
+    let custom_popup = program.allocate_object("Landroid/widget/PopupWindow;".to_owned());
+    let custom_view = program.allocate_object("Landroid/widget/TextView;".to_owned());
+    assert!(program.write_stored_instance_field(
+        &custom_popup,
+        &popup_window_content_view_field(),
+        custom_view
+    ));
+    assert_eq!(
+        program
+            .fw()
+            .show_popup_window(&test_invocation(vec![custom_popup, anchor])),
+        None
     );
 }
 
@@ -4254,5 +4350,952 @@ fn typed_value_test_char_sequence_field(name: &str) -> DexFieldId {
         class_descriptor: "Landroid/util/TypedValue;".to_owned(),
         type_descriptor: "Ljava/lang/CharSequence;".to_owned(),
         name: name.to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const TEST_RES_STRING_POOL_TYPE: u16 = 0x0001;
+    const TEST_RES_TABLE_TYPE: u16 = 0x0002;
+    const TEST_RES_TABLE_PACKAGE_TYPE: u16 = 0x0200;
+    const TEST_RES_TABLE_TYPE_TYPE: u16 = 0x0201;
+    const TEST_UTF8_FLAG: u32 = 0x0000_0100;
+    const TEST_ENTRY_FLAG_COMPLEX: u16 = 0x0001;
+    const TEST_VALUE_TYPE_REFERENCE: u8 = 0x01;
+    const TEST_VALUE_TYPE_ATTRIBUTE: u8 = 0x02;
+    const TEST_VALUE_TYPE_STRING: u8 = 0x03;
+    const TEST_VALUE_TYPE_FLOAT: u8 = 0x04;
+    const TEST_VALUE_TYPE_DIMENSION: u8 = 0x05;
+    const TEST_VALUE_TYPE_FRACTION: u8 = 0x06;
+    const TEST_VALUE_TYPE_INTEGER: u8 = 0x10;
+    const TEST_VALUE_TYPE_HEX: u8 = 0x11;
+    const TEST_VALUE_TYPE_BOOLEAN: u8 = 0x12;
+    const TEST_VALUE_TYPE_COLOR: u8 = 0x1c;
+
+    enum TestResourceEntry {
+        Simple { value_type: u8, data: u32 },
+        Array(Vec<(u8, u32)>),
+    }
+
+    struct TestResourceChunk {
+        config: Vec<u8>,
+        entries: Vec<Option<TestResourceEntry>>,
+    }
+
+    #[test]
+    fn fresh_xml_resource_parser_reference_returns_distinct_instances() {
+        let program = DexProgram::new(Vec::new());
+        let first = program.fw().fresh_xml_resource_parser_reference(2131624225);
+        let second = program.fw().fresh_xml_resource_parser_reference(2131624225);
+
+        assert_ne!(first, second);
+        assert_eq!(
+            layout_id_from_xml_parser_reference(&first),
+            Some(2131624225)
+        );
+        assert_eq!(
+            layout_id_from_xml_parser_reference(&second),
+            Some(2131624225)
+        );
+    }
+
+    // cite: frameworks-base ResourcesManager.java#applyDisplayMetricsToConfiguration
+    // cite: frameworks-base Configuration.java#reduceScreenLayout, setLocales, setLayoutDirection
+    #[test]
+    fn configuration_and_resource_resolution_share_non_default_display_metrics() {
+        let config = WinedroidConfig::with_display_size(1000, 600);
+        let program = DexProgram::with_config(Vec::new(), config);
+        let configuration = DexValue::Reference(std::rc::Rc::from(
+            "Landroid/content/res/Configuration;.bootstrap",
+        ));
+
+        for (name, expected) in [
+            ("touchscreen", CONFIGURATION_TOUCHSCREEN_NOTOUCH),
+            ("densityDpi", BOOTSTRAP_DISPLAY_DENSITY_DPI),
+            ("screenWidthDp", 1000),
+            ("screenHeightDp", 600),
+            ("smallestScreenWidthDp", 600),
+            ("compatScreenWidthDp", 1000),
+            ("compatScreenHeightDp", 600),
+            ("compatSmallestScreenWidthDp", 600),
+            ("orientation", CONFIGURATION_ORIENTATION_LANDSCAPE),
+            ("screenLayout", 0x1000_0063),
+        ] {
+            let field = configuration_int_field(name);
+            let actual = program.read_stored_instance_field(&configuration, &field);
+
+            assert_eq!(actual, Some(DexValue::Int(expected)));
+        }
+
+        let resource_config = program.resource_resolution_config();
+        assert_eq!(
+            resource_config.orientation,
+            CONFIGURATION_ORIENTATION_LANDSCAPE as u8
+        );
+        assert_eq!(resource_config.smallest_screen_width_dp, 600);
+        assert_eq!(resource_config.screen_width_dp, 1000);
+        assert_eq!(resource_config.screen_height_dp, 600);
+        assert_eq!(resource_config.screen_width_px, 1000);
+        assert_eq!(resource_config.screen_height_px, 600);
+        assert_eq!(resource_config.screen_layout, 0x63);
+    }
+
+    // cite: frameworks-base AssetManager2.cpp#AssetManager2::ResolveReference
+    // cite: frameworks-base AssetManager.java#getResourceText
+    #[test]
+    fn configured_string_resolution_accepts_twenty_and_preserves_the_twenty_first_reference() {
+        let twenty = test_string_reference_chain(20);
+        let twenty_one = test_string_reference_chain(21);
+
+        assert_eq!(
+            twenty
+                .fw()
+                .resolve_string_resource_text(0x7f01_0000)
+                .expect("twenty references should resolve"),
+            Some("terminal".to_owned())
+        );
+        assert_eq!(
+            twenty_one
+                .fw()
+                .resolve_string_resource_text(0x7f01_0000)
+                .expect("twenty-one references should preserve the last reference"),
+            Some(format!("@{}", 0x7f01_0015_u32))
+        );
+    }
+
+    // cite: frameworks-base AssetManager2.cpp#AssetManager2::ResolveReference
+    // cite: frameworks-base AssetManager.java#getResourceText
+    #[test]
+    fn configured_string_resolution_preserves_cycles_and_reports_missing_targets() {
+        let keys = vec!["first".to_owned(), "second".to_owned()];
+        let cycle = test_resource_table(
+            "string",
+            &keys,
+            &["unused".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries: vec![
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_REFERENCE,
+                        data: 0x7f01_0001,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_REFERENCE,
+                        data: 0x7f01_0000,
+                    }),
+                ],
+            }],
+        );
+        let missing = test_resource_table(
+            "string",
+            &["missing".to_owned()],
+            &["unused".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries: vec![Some(TestResourceEntry::Simple {
+                    value_type: TEST_VALUE_TYPE_REFERENCE,
+                    data: 0x7f01_ffff,
+                })],
+            }],
+        );
+        let cycle_program = test_program_with_resources(cycle);
+        let missing_program = test_program_with_resources(missing);
+
+        let cycle_value = cycle_program
+            .fw()
+            .resolve_string_resource_text(0x7f01_0000)
+            .expect("reference cycle should preserve the last reference");
+        let missing_error = missing_program
+            .fw()
+            .resolve_string_resource_text(0x7f01_0000)
+            .expect_err("missing reference target should fail");
+
+        assert_eq!(cycle_value, Some(format!("@{}", 0x7f01_0001_u32)));
+        assert!(missing_error
+            .to_string()
+            .contains("references missing resource"));
+    }
+
+    // cite: frameworks-base ResourceTypes.cpp#ResTable_config::match, ResTable_config::isBetterThan, ResTable::resolveReference
+    #[test]
+    fn configured_string_alias_selects_terminal_for_the_same_display_configuration() {
+        let keys = vec!["alias".to_owned(), "terminal".to_owned()];
+        let resources = test_resource_table(
+            "string",
+            &keys,
+            &["default".to_owned(), "landscape".to_owned()],
+            vec![
+                TestResourceChunk {
+                    config: Vec::new(),
+                    entries: vec![
+                        Some(TestResourceEntry::Simple {
+                            value_type: TEST_VALUE_TYPE_REFERENCE,
+                            data: 0x7f01_0001,
+                        }),
+                        Some(TestResourceEntry::Simple {
+                            value_type: TEST_VALUE_TYPE_STRING,
+                            data: 0,
+                        }),
+                    ],
+                },
+                TestResourceChunk {
+                    config: test_display_resource_config(2, 600, 1000, 600),
+                    entries: vec![
+                        None,
+                        Some(TestResourceEntry::Simple {
+                            value_type: TEST_VALUE_TYPE_STRING,
+                            data: 1,
+                        }),
+                    ],
+                },
+            ],
+        );
+        let landscape = DexProgram::with_resource_context_and_config(
+            Vec::new(),
+            None,
+            None,
+            None,
+            None,
+            Some(resources.clone()),
+            WinedroidConfig::with_display_size(1000, 600),
+        );
+        let portrait = DexProgram::with_resource_context_and_config(
+            Vec::new(),
+            None,
+            None,
+            None,
+            None,
+            Some(resources),
+            WinedroidConfig::with_display_size(600, 1000),
+        );
+
+        assert_eq!(
+            landscape
+                .fw()
+                .resolve_string_resource_text(0x7f01_0000)
+                .expect("landscape alias should resolve"),
+            Some("landscape".to_owned())
+        );
+        assert_eq!(
+            portrait
+                .fw()
+                .resolve_string_resource_text(0x7f01_0000)
+                .expect("portrait alias should resolve"),
+            Some("default".to_owned())
+        );
+    }
+
+    // cite: frameworks-base Resources.java#getValue
+    // cite: frameworks-base ResourceTypes.cpp#ResTable::resolveReference
+    // cite: frameworks-base public-final.xml#white
+    // cite: frameworks-base colors.xml#white
+    #[test]
+    fn typed_value_reference_flag_and_color_resolution_preserve_framework_terminal() {
+        let framework_white = 0x0106_000b;
+        let resources = test_resource_table(
+            "color",
+            &["framework_white".to_owned()],
+            &[],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries: vec![Some(TestResourceEntry::Simple {
+                    value_type: TEST_VALUE_TYPE_REFERENCE,
+                    data: framework_white,
+                })],
+            }],
+        );
+        let program = test_program_with_resources(resources);
+
+        assert_eq!(
+            program
+                .fw()
+                .resolve_typed_value_resource(0x7f01_0000, false)
+                .expect("unresolved typed value should parse"),
+            Some(resource_table::ResourcePrimitive::Reference(
+                framework_white
+            ))
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resolve_typed_value_resource(0x7f01_0000, true)
+                .expect("resolved typed value should parse"),
+            Some(resource_table::ResourcePrimitive::Color(0xffff_ffff))
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resolve_color_resource(0x7f01_0000)
+                .expect("framework color alias should parse"),
+            Some(ResolvedColorResource::Integer(0xffff_ffff))
+        );
+    }
+
+    // cite: frameworks-base Resources.java#getBoolean, getColor, getDimension, getDimensionPixelOffset, getDimensionPixelSize, getText
+    // cite: frameworks-base TypedValue.java#coerceToString, complexToDimensionPixelOffset, complexToDimensionPixelSize
+    // cite: libcore Float.java#toString
+    #[test]
+    fn resources_scalar_type_rules_and_typed_value_string_coercion_match_android() {
+        let keys = (0..14)
+            .map(|index| format!("entry_{index}"))
+            .collect::<Vec<_>>();
+        let resources = test_resource_table(
+            "value",
+            &keys,
+            &["true".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries: vec![
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_DIMENSION,
+                        data: 0x00c0_0020,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_FLOAT,
+                        data: 1.5_f32.to_bits(),
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_STRING,
+                        data: 0,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_COLOR,
+                        data: 0xff00_ff00,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_BOOLEAN,
+                        data: u32::MAX,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: 0x13,
+                        data: 42,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_ATTRIBUTE,
+                        data: 42,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_FRACTION,
+                        data: 0x4000_0030,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_INTEGER,
+                        data: (-42_i32) as u32,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_HEX,
+                        data: 0xab,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_REFERENCE,
+                        data: 0,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_FLOAT,
+                        data: f32::NAN.to_bits(),
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_FLOAT,
+                        data: f32::INFINITY.to_bits(),
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_FLOAT,
+                        data: f32::NEG_INFINITY.to_bits(),
+                    }),
+                ],
+            }],
+        );
+        let program = test_program_with_resources(resources);
+        let dimension = test_resources_invocation(0x7f01_0000);
+        let float = test_resources_invocation(0x7f01_0001);
+        let string = test_resources_invocation(0x7f01_0002);
+        let color = test_resources_invocation(0x7f01_0003);
+        let boolean = test_resources_invocation(0x7f01_0004);
+        let reserved_integer = test_resources_invocation(0x7f01_0005);
+
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_dimension(&dimension)
+                .expect("dimension should resolve"),
+            Some(1.5)
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_dimension_pixel_offset(&dimension)
+                .expect("dimension offset should resolve"),
+            Some(1)
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_dimension_pixel_size(&dimension)
+                .expect("dimension size should resolve"),
+            Some(2)
+        );
+        assert!(program.fw().resources_get_dimension(&float).is_err());
+        assert!(program.fw().resources_get_boolean(&string).is_err());
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_boolean(&color)
+                .expect("color is in the integer type family"),
+            Some(1)
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_boolean(&reserved_integer)
+                .expect("reserved integer type should resolve"),
+            Some(1)
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_color(&boolean)
+                .expect("boolean is in the integer type family"),
+            Some(DexExecutionResult::Int(-1))
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_color(&reserved_integer)
+                .expect("reserved integer color should resolve"),
+            Some(DexExecutionResult::Int(42))
+        );
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_color(&string)
+                .expect("string color requires the complex-color loader"),
+            None
+        );
+
+        for (index, expected) in [
+            (0, "1.5px"),
+            (1, "1.5"),
+            (2, "true"),
+            (3, "#ff00ff00"),
+            (4, "true"),
+            (5, "42"),
+            (6, "?42"),
+            (7, "50.0%"),
+            (8, "-42"),
+            (9, "0xab"),
+            (10, "@0"),
+            (11, "NaN"),
+            (12, "Infinity"),
+            (13, "-Infinity"),
+        ] {
+            assert_eq!(
+                program
+                    .fw()
+                    .resolve_string_resource_text(0x7f01_0000 + index)
+                    .expect("typed value should coerce"),
+                Some(expected.to_owned())
+            );
+        }
+    }
+
+    // cite: frameworks-base AssetManager.java#getResourceValue
+    // cite: frameworks-base AssetManager2.cpp#AssetManager2::GetResource, AssetManager2::ResolveReference
+    // cite: frameworks-base ResourcesImpl.java#getValue
+    // cite: frameworks-base Resources.java#getValue
+    #[test]
+    fn resources_get_value_rejects_direct_bags_and_tracks_resolved_resource_ids() {
+        let keys = (0..5)
+            .map(|index| format!("entry_{index}"))
+            .collect::<Vec<_>>();
+        let resources = test_resource_table(
+            "array",
+            &keys,
+            &["item".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries: vec![
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_REFERENCE,
+                        data: 0x7f01_0001,
+                    }),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_COLOR,
+                        data: 0xff12_3456,
+                    }),
+                    Some(TestResourceEntry::Array(vec![(TEST_VALUE_TYPE_STRING, 0)])),
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_REFERENCE,
+                        data: 0x7f01_0004,
+                    }),
+                    Some(TestResourceEntry::Array(vec![(TEST_VALUE_TYPE_STRING, 0)])),
+                ],
+            }],
+        );
+        let program = test_program_with_resources(resources);
+        let unresolved = program.allocate_object("Landroid/util/TypedValue;".to_owned());
+        let resolved = program.allocate_object("Landroid/util/TypedValue;".to_owned());
+        let bag_alias = program.allocate_object("Landroid/util/TypedValue;".to_owned());
+
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_value(&test_get_value_invocation(
+                    0x7f01_0000,
+                    unresolved.clone(),
+                    false,
+                ))
+                .expect("unresolved alias should be returned"),
+            Some(())
+        );
+        assert_runtime_typed_value(
+            &program,
+            &unresolved,
+            TYPED_VALUE_TYPE_REFERENCE,
+            0x7f01_0001,
+            0x7f01_0000,
+        );
+
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_value(&test_get_value_invocation(
+                    0x7f01_0000,
+                    resolved.clone(),
+                    true,
+                ))
+                .expect("resolved alias should be returned"),
+            Some(())
+        );
+        assert_runtime_typed_value(
+            &program,
+            &resolved,
+            TYPED_VALUE_TYPE_INT_COLOR_ARGB8,
+            0xff12_3456_u32 as i32,
+            0x7f01_0001,
+        );
+
+        assert!(program
+            .fw()
+            .resources_get_value(&test_get_value_invocation(
+                0x7f01_0002,
+                program.allocate_object("Landroid/util/TypedValue;".to_owned()),
+                true,
+            ))
+            .is_err());
+        assert_eq!(
+            program
+                .fw()
+                .resources_get_value(&test_get_value_invocation(
+                    0x7f01_0003,
+                    bag_alias.clone(),
+                    true,
+                ))
+                .expect("alias to bag should remain a reference"),
+            Some(())
+        );
+        assert_runtime_typed_value(
+            &program,
+            &bag_alias,
+            TYPED_VALUE_TYPE_REFERENCE,
+            0x7f01_0004,
+            0x7f01_0004,
+        );
+
+        let depth_program = test_string_reference_chain(21);
+        let depth_value = depth_program.allocate_object("Landroid/util/TypedValue;".to_owned());
+        assert_eq!(
+            depth_program
+                .fw()
+                .resources_get_value(&test_get_value_invocation(
+                    0x7f01_0000,
+                    depth_value.clone(),
+                    true,
+                ))
+                .expect("reference limit should preserve the last value"),
+            Some(())
+        );
+        assert_runtime_typed_value(
+            &depth_program,
+            &depth_value,
+            TYPED_VALUE_TYPE_REFERENCE,
+            0x7f01_0015,
+            0x7f01_0014,
+        );
+    }
+
+    // cite: frameworks-base AttributeResolution.cpp#ResolveAttrs, ApplyStyle, RetrieveAttributes
+    // cite: frameworks-base AssetManager2.cpp#AssetManager2::GetResource, AssetManager2::ResolveReference
+    // cite: frameworks-base TypedArray.java#getString, getText, getValue
+    #[test]
+    fn typed_array_reference_to_bag_remains_a_reference() {
+        let resources = test_resource_table(
+            "array",
+            &["alias".to_owned(), "bag".to_owned()],
+            &["item".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries: vec![
+                    Some(TestResourceEntry::Simple {
+                        value_type: TEST_VALUE_TYPE_REFERENCE,
+                        data: 0x7f01_0001,
+                    }),
+                    Some(TestResourceEntry::Array(vec![(TEST_VALUE_TYPE_STRING, 0)])),
+                ],
+            }],
+        );
+        let program = test_program_with_resources(resources);
+        let resource = program
+            .fw()
+            .resolve_typed_array_resource_reference(0x7f01_0000)
+            .expect("bag reference should resolve");
+
+        assert_eq!(resource.resource_id, 0x7f01_0001);
+        assert_eq!(
+            resource.value,
+            resource_table::ResourcePrimitive::Reference(0x7f01_0001)
+        );
+        assert_eq!(
+            program
+                .fw()
+                .typed_array_resource_primitive_text(resource_table::ResourcePrimitive::Reference(
+                    0x7f01_0000
+                ),)
+                .expect("bag reference should coerce"),
+            Some(format!("@{}", 0x7f01_0001_u32))
+        );
+    }
+
+    // cite: frameworks-base ResourceTypes.cpp#ResTable::resolveReference
+    // cite: frameworks-base AssetManager.java#getResourceTextArray
+    #[test]
+    fn text_array_alias_and_each_element_receive_independent_reference_budgets() {
+        let mut entries = Vec::new();
+        for index in 0..20_u32 {
+            entries.push(Some(TestResourceEntry::Simple {
+                value_type: TEST_VALUE_TYPE_REFERENCE,
+                data: 0x7f01_0000 + index + 1,
+            }));
+        }
+        entries.push(Some(TestResourceEntry::Array(vec![
+            (TEST_VALUE_TYPE_REFERENCE, 0x7f01_0015),
+            (TEST_VALUE_TYPE_REFERENCE, 0x7f01_002a),
+            (TEST_VALUE_TYPE_REFERENCE, 0),
+            (TEST_VALUE_TYPE_INTEGER, 42),
+            (TEST_VALUE_TYPE_BOOLEAN, u32::MAX),
+        ])));
+        for index in 21..41_u32 {
+            entries.push(Some(TestResourceEntry::Simple {
+                value_type: TEST_VALUE_TYPE_REFERENCE,
+                data: 0x7f01_0000 + index + 1,
+            }));
+        }
+        entries.push(Some(TestResourceEntry::Simple {
+            value_type: TEST_VALUE_TYPE_STRING,
+            data: 0,
+        }));
+        for index in 42..62_u32 {
+            entries.push(Some(TestResourceEntry::Simple {
+                value_type: TEST_VALUE_TYPE_REFERENCE,
+                data: 0x7f01_0000 + index + 1,
+            }));
+        }
+        entries.push(Some(TestResourceEntry::Simple {
+            value_type: TEST_VALUE_TYPE_STRING,
+            data: 1,
+        }));
+        let keys = (0..entries.len())
+            .map(|index| format!("entry_{index}"))
+            .collect::<Vec<_>>();
+        let resources = test_resource_table(
+            "array",
+            &keys,
+            &["first".to_owned(), "second".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries,
+            }],
+        );
+        let program = test_program_with_resources(resources);
+
+        assert_eq!(
+            program
+                .fw()
+                .resolve_text_array_resource(0x7f01_0000)
+                .expect("text array references should resolve"),
+            Some(vec![
+                Some("first".to_owned()),
+                Some("second".to_owned()),
+                None,
+                None,
+                None,
+            ])
+        );
+    }
+
+    fn test_string_reference_chain(reference_count: usize) -> DexProgram {
+        let mut entries = Vec::with_capacity(reference_count + 1);
+        for index in 0..reference_count {
+            entries.push(Some(TestResourceEntry::Simple {
+                value_type: TEST_VALUE_TYPE_REFERENCE,
+                data: 0x7f01_0000 + index as u32 + 1,
+            }));
+        }
+        entries.push(Some(TestResourceEntry::Simple {
+            value_type: TEST_VALUE_TYPE_STRING,
+            data: 0,
+        }));
+        let keys = (0..entries.len())
+            .map(|index| format!("entry_{index}"))
+            .collect::<Vec<_>>();
+        let resources = test_resource_table(
+            "string",
+            &keys,
+            &["terminal".to_owned()],
+            vec![TestResourceChunk {
+                config: Vec::new(),
+                entries,
+            }],
+        );
+
+        test_program_with_resources(resources)
+    }
+
+    fn test_resources_invocation(resource_id: i32) -> DexInvocation {
+        DexInvocation {
+            kind: crate::dex_interpreter::DexInvokeKind::Virtual,
+            range: false,
+            method_index: 0,
+            argument_registers: Default::default(),
+            arguments: smallvec::smallvec![
+                DexValue::Reference(std::rc::Rc::from("resources")),
+                DexValue::Int(resource_id),
+            ],
+        }
+    }
+
+    fn test_get_value_invocation(
+        resource_id: i32,
+        out_value: DexValue,
+        resolve_references: bool,
+    ) -> DexInvocation {
+        DexInvocation {
+            kind: crate::dex_interpreter::DexInvokeKind::Virtual,
+            range: false,
+            method_index: 0,
+            argument_registers: Default::default(),
+            arguments: smallvec::smallvec![
+                DexValue::Reference(std::rc::Rc::from("resources")),
+                DexValue::Int(resource_id),
+                out_value,
+                DexValue::Int(i32::from(resolve_references)),
+            ],
+        }
+    }
+
+    fn assert_runtime_typed_value(
+        program: &dyn FrameworkVm,
+        value: &DexValue,
+        value_type: i32,
+        data: i32,
+        resource_id: i32,
+    ) {
+        assert_eq!(
+            program.read_stored_instance_field(value, &typed_value_int_field("type")),
+            Some(DexValue::Int(value_type))
+        );
+        assert_eq!(
+            program.read_stored_instance_field(value, &typed_value_int_field("data")),
+            Some(DexValue::Int(data))
+        );
+        assert_eq!(
+            program.read_stored_instance_field(value, &typed_value_int_field("resourceId")),
+            Some(DexValue::Int(resource_id))
+        );
+    }
+
+    fn test_program_with_resources(resources: Vec<u8>) -> DexProgram {
+        DexProgram::with_resource_context(Vec::new(), None, None, None, None, Some(resources))
+    }
+
+    fn test_resource_table(
+        type_name: &str,
+        key_names: &[String],
+        global_strings: &[String],
+        chunks: Vec<TestResourceChunk>,
+    ) -> Vec<u8> {
+        let global_string_pool = test_string_pool(global_strings);
+        let type_string_pool = test_string_pool(&[type_name.to_owned()]);
+        let key_string_pool = test_string_pool(key_names);
+        let type_chunks = chunks
+            .into_iter()
+            .map(|chunk| test_type_chunk(key_names.len(), chunk))
+            .collect::<Vec<_>>();
+        let type_strings_offset = 288_u32;
+        let key_strings_offset = type_strings_offset + type_string_pool.len() as u32;
+        let type_chunks_size = type_chunks.iter().map(Vec::len).sum::<usize>();
+        let package_size = 288 + type_string_pool.len() + key_string_pool.len() + type_chunks_size;
+        let mut package = Vec::new();
+
+        test_push_u16(&mut package, TEST_RES_TABLE_PACKAGE_TYPE);
+        test_push_u16(&mut package, 288);
+        test_push_u32(&mut package, package_size as u32);
+        test_push_u32(&mut package, 0x7f);
+        package.extend(vec![0; 256]);
+        test_push_u32(&mut package, type_strings_offset);
+        test_push_u32(&mut package, 0);
+        test_push_u32(&mut package, key_strings_offset);
+        test_push_u32(&mut package, 0);
+        test_push_u32(&mut package, 0);
+        package.extend(type_string_pool);
+        package.extend(key_string_pool);
+        for chunk in type_chunks {
+            package.extend(chunk);
+        }
+
+        let table_size = 12 + global_string_pool.len() + package.len();
+        let mut table = Vec::new();
+        test_push_u16(&mut table, TEST_RES_TABLE_TYPE);
+        test_push_u16(&mut table, 12);
+        test_push_u32(&mut table, table_size as u32);
+        test_push_u32(&mut table, 1);
+        table.extend(global_string_pool);
+        table.extend(package);
+        table
+    }
+
+    fn test_type_chunk(entry_count: usize, chunk: TestResourceChunk) -> Vec<u8> {
+        assert_eq!(chunk.entries.len(), entry_count);
+        let mut offsets = Vec::with_capacity(entry_count);
+        let mut entry_data = Vec::new();
+
+        for (key_index, entry) in chunk.entries.into_iter().enumerate() {
+            let Some(entry) = entry else {
+                offsets.push(u32::MAX);
+                continue;
+            };
+            offsets.push(entry_data.len() as u32);
+            match entry {
+                TestResourceEntry::Simple { value_type, data } => {
+                    test_push_u16(&mut entry_data, 8);
+                    test_push_u16(&mut entry_data, 0);
+                    test_push_u32(&mut entry_data, key_index as u32);
+                    test_push_u16(&mut entry_data, 8);
+                    entry_data.push(0);
+                    entry_data.push(value_type);
+                    test_push_u32(&mut entry_data, data);
+                }
+                TestResourceEntry::Array(values) => {
+                    test_push_u16(&mut entry_data, 16);
+                    test_push_u16(&mut entry_data, TEST_ENTRY_FLAG_COMPLEX);
+                    test_push_u32(&mut entry_data, key_index as u32);
+                    test_push_u32(&mut entry_data, 0);
+                    test_push_u32(&mut entry_data, values.len() as u32);
+                    for (index, (value_type, data)) in values.into_iter().enumerate() {
+                        test_push_u32(&mut entry_data, index as u32);
+                        test_push_u16(&mut entry_data, 8);
+                        entry_data.push(0);
+                        entry_data.push(value_type);
+                        test_push_u32(&mut entry_data, data);
+                    }
+                }
+            }
+        }
+
+        let header_size = 20 + chunk.config.len();
+        let entries_start = header_size + offsets.len() * 4;
+        let chunk_size = entries_start + entry_data.len();
+        let mut data = Vec::new();
+        test_push_u16(&mut data, TEST_RES_TABLE_TYPE_TYPE);
+        test_push_u16(&mut data, header_size as u16);
+        test_push_u32(&mut data, chunk_size as u32);
+        data.push(1);
+        data.push(0);
+        test_push_u16(&mut data, 0);
+        test_push_u32(&mut data, entry_count as u32);
+        test_push_u32(&mut data, entries_start as u32);
+        data.extend(chunk.config);
+        for offset in offsets {
+            test_push_u32(&mut data, offset);
+        }
+        data.extend(entry_data);
+        data
+    }
+
+    fn test_display_resource_config(
+        orientation: u8,
+        smallest_width_dp: u16,
+        width_dp: u16,
+        height_dp: u16,
+    ) -> Vec<u8> {
+        let mut config = vec![0; 36];
+        test_write_u32(&mut config, 0, 36);
+        config[12] = orientation;
+        test_write_u16(&mut config, 30, smallest_width_dp);
+        test_write_u16(&mut config, 32, width_dp);
+        test_write_u16(&mut config, 34, height_dp);
+        config
+    }
+
+    fn test_string_pool(values: &[String]) -> Vec<u8> {
+        let mut string_data = Vec::new();
+        let mut offsets = Vec::with_capacity(values.len());
+        for value in values {
+            offsets.push(string_data.len() as u32);
+            assert!(value.len() < 0x80);
+            string_data.push(value.len() as u8);
+            string_data.push(value.len() as u8);
+            string_data.extend(value.as_bytes());
+            string_data.push(0);
+        }
+
+        let header_size = 28;
+        let strings_start = header_size + offsets.len() * 4;
+        let chunk_size = strings_start + string_data.len();
+        let mut pool = Vec::new();
+        test_push_u16(&mut pool, TEST_RES_STRING_POOL_TYPE);
+        test_push_u16(&mut pool, header_size as u16);
+        test_push_u32(&mut pool, chunk_size as u32);
+        test_push_u32(&mut pool, values.len() as u32);
+        test_push_u32(&mut pool, 0);
+        test_push_u32(&mut pool, TEST_UTF8_FLAG);
+        test_push_u32(&mut pool, strings_start as u32);
+        test_push_u32(&mut pool, 0);
+        for offset in offsets {
+            test_push_u32(&mut pool, offset);
+        }
+        pool.extend(string_data);
+        pool
+    }
+
+    fn test_push_u16(data: &mut Vec<u8>, value: u16) {
+        data.extend(value.to_le_bytes());
+    }
+
+    fn test_push_u32(data: &mut Vec<u8>, value: u32) {
+        data.extend(value.to_le_bytes());
+    }
+
+    fn test_write_u16(data: &mut [u8], offset: usize, value: u16) {
+        data[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn test_write_u32(data: &mut [u8], offset: usize, value: u32) {
+        data[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+    }
+
+    fn layout_id_from_xml_parser_reference(value: &DexValue) -> Option<i32> {
+        let DexValue::Reference(reference) = value else {
+            return None;
+        };
+        let marker = ":layout/";
+        let start = reference.find(marker)? + marker.len();
+        let digits = reference[start..]
+            .chars()
+            .take_while(|character| character.is_ascii_digit())
+            .collect::<String>();
+
+        digits.parse().ok()
     }
 }

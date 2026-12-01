@@ -133,7 +133,7 @@ fn weak_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_weak_reference(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -143,14 +143,14 @@ fn weak_init_with_queue(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_weak_reference_with_queue(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
 fn reference_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(call
-        .program()
+        .vm()
         .weak_reference_get(call.invocation())
         .map(DexExecutionResult::Value))
 }
@@ -160,7 +160,7 @@ fn reference_clear(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .weak_reference_clear(invocation)
         .map(|()| DexExecutionResult::Void))
 }

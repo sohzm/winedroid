@@ -175,7 +175,7 @@ fn data_set_observer(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_adapter_data_set_observer(invocation, call.method().name.as_str())
         .map(|()| DexExecutionResult::Void))
 }

@@ -193,8 +193,8 @@ fn drawable_set_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_drawable_set_bounds_from_rect(invocation)
+        .vm()
+        .drawable_set_bounds_from_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -203,8 +203,8 @@ fn drawable_set_hotspot(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_drawable_set_hotspot(invocation)
+        .vm()
+        .drawable_set_hotspot(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -213,8 +213,8 @@ fn drawable_set_state(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_drawable_set_state(invocation)
+        .vm()
+        .drawable_set_state(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -223,8 +223,8 @@ fn drawable_set_visible(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_drawable_set_visible(invocation)
+        .vm()
+        .drawable_set_visible(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -233,8 +233,8 @@ fn bitmap_drawable_get_bitmap(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_bitmap_drawable_get_bitmap(invocation)
+        .vm()
+        .bitmap_drawable_get_bitmap(invocation)
         .map(DexExecutionResult::Value))
 }
 

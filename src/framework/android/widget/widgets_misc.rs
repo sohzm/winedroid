@@ -187,7 +187,7 @@ fn toolbar_set_navigation_icon(call: &mut FrameworkCall<'_>) -> Result<Option<De
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .write_toolbar_navigation_icon(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -198,11 +198,7 @@ fn toolbar_set_navigation_on_click_listener(
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    if call
-        .program()
-        .write_view_click_listener(invocation)
-        .is_none()
-    {
+    if call.vm().write_view_click_listener(invocation).is_none() {
         return Ok(None);
     }
     if let Some(listener) = invocation.arguments.get(1) {

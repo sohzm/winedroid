@@ -152,7 +152,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
 
 fn alignment_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().fw_layout_alignment_values(),
+        call.vm().layout_alignment_values(),
     )))
 }
 
@@ -161,8 +161,8 @@ fn get_line_count(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_count(invocation)
+        .vm()
+        .text_layout_get_line_count(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -185,8 +185,8 @@ fn get_desired_width(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_desired_width(invocation)
+        .vm()
+        .text_layout_get_desired_width(invocation)
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
 
@@ -195,8 +195,8 @@ fn get_height(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_height(invocation)
+        .vm()
+        .text_layout_get_height(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -205,8 +205,8 @@ fn get_line_start(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_start(invocation)
+        .vm()
+        .text_layout_get_line_start(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -215,8 +215,8 @@ fn get_line_end(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_end(invocation)
+        .vm()
+        .text_layout_get_line_end(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -225,8 +225,8 @@ fn get_line_top(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_top(invocation)
+        .vm()
+        .text_layout_get_line_top(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -235,8 +235,8 @@ fn get_line_for_offset(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_for_offset(invocation)
+        .vm()
+        .text_layout_get_line_for_offset(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -245,8 +245,8 @@ fn get_line_for_vertical(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_for_vertical(invocation)
+        .vm()
+        .text_layout_get_line_for_vertical(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -255,8 +255,8 @@ fn get_line_ascent(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_metric(invocation, "ascent")
+        .vm()
+        .text_layout_get_line_metric(invocation, "ascent")
         .map(DexExecutionResult::Int))
 }
 
@@ -265,8 +265,8 @@ fn get_line_descent(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_metric(invocation, "descent")
+        .vm()
+        .text_layout_get_line_metric(invocation, "descent")
         .map(DexExecutionResult::Int))
 }
 
@@ -275,8 +275,8 @@ fn get_line_baseline(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_baseline(invocation)
+        .vm()
+        .text_layout_get_line_baseline(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -285,8 +285,8 @@ fn get_line_bottom(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_bottom(invocation)
+        .vm()
+        .text_layout_get_line_bottom(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -295,8 +295,8 @@ fn get_line_left(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_line_left(invocation)
+        .vm()
+        .text_layout_get_line_left(invocation)
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
 
@@ -305,8 +305,8 @@ fn get_primary_horizontal(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_primary_horizontal(invocation)
+        .vm()
+        .text_layout_get_primary_horizontal(invocation)
         .map(|v| DexExecutionResult::Value(DexValue::Float(v))))
 }
 
@@ -315,8 +315,8 @@ fn get_offset_for_horizontal(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_offset_for_horizontal(invocation)
+        .vm()
+        .text_layout_get_offset_for_horizontal(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -325,8 +325,8 @@ fn get_ellipsis_count(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_ellipsis_count(invocation)
+        .vm()
+        .text_layout_get_ellipsis_count(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -335,8 +335,8 @@ fn get_text(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_text(invocation)
+        .vm()
+        .text_layout_get_text(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -345,8 +345,8 @@ fn draw(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_draw(invocation)
+        .vm()
+        .text_layout_draw(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -355,7 +355,7 @@ fn get_paint(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_text_layout_get_paint(invocation)
+        .vm()
+        .text_layout_get_paint(invocation)
         .map(DexExecutionResult::Value))
 }

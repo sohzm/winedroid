@@ -48,9 +48,9 @@ fn builtin_set_remove_removes_matching_value() {
     let remove_value = DexValue::String(std::rc::Rc::from("remove"));
     program
         .runtime
-        .borrow_mut()
         .framework
         .collections
+        .borrow_mut()
         .list_entries
         .insert(
             map_identity_key(&set),
@@ -67,9 +67,9 @@ fn builtin_set_remove_removes_matching_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&set)),
         Some(&vec![keep])
@@ -131,9 +131,9 @@ fn builtin_set_add_returns_false_for_existing_value() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&set)),
         Some(&vec![value])
@@ -178,6 +178,7 @@ fn java_set_membership_uses_object_equals() {
 
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &add,
                 &test_invocation(vec![set.clone(), first.clone()]),
@@ -188,6 +189,7 @@ fn java_set_membership_uses_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &add,
                 &test_invocation(vec![set.clone(), second.clone()]),
@@ -198,6 +200,7 @@ fn java_set_membership_uses_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &contains,
                 &test_invocation(vec![set.clone(), second.clone()]),
@@ -208,6 +211,7 @@ fn java_set_membership_uses_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &remove,
                 &test_invocation(vec![set.clone(), second]),
@@ -219,9 +223,9 @@ fn java_set_membership_uses_object_equals() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&set)),
         Some(&Vec::new())
@@ -278,6 +282,7 @@ fn java_hash_map_keys_use_object_equals() {
 
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &put,
                 &test_invocation(vec![
@@ -292,6 +297,7 @@ fn java_hash_map_keys_use_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &contains_key,
                 &test_invocation(vec![map.clone(), second.clone()]),
@@ -302,6 +308,7 @@ fn java_hash_map_keys_use_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &get,
                 &test_invocation(vec![map.clone(), second.clone()]),
@@ -314,6 +321,7 @@ fn java_hash_map_keys_use_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &put,
                 &test_invocation(vec![
@@ -330,6 +338,7 @@ fn java_hash_map_keys_use_object_equals() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &remove,
                 &test_invocation(vec![map.clone(), second]),
@@ -342,9 +351,9 @@ fn java_hash_map_keys_use_object_equals() {
     );
     assert!(program
         .runtime
-        .borrow()
         .framework
         .collections
+        .borrow()
         .map_entries
         .get_value(&map)
         .is_none_or(|entries| entries.is_empty()));
@@ -374,6 +383,7 @@ fn java_hash_map_equals_uses_object_equals_for_keys() {
     let value = DexValue::String(std::rc::Rc::from("value"));
 
     program
+        .fw()
         .invoke_java_collection_equality_method(
             &put,
             &test_invocation(vec![left.clone(), first_key, value.clone()]),
@@ -381,6 +391,7 @@ fn java_hash_map_equals_uses_object_equals_for_keys() {
         )
         .expect("left HashMap.put should run");
     program
+        .fw()
         .invoke_java_collection_equality_method(
             &put,
             &test_invocation(vec![right.clone(), second_key, value]),
@@ -390,6 +401,7 @@ fn java_hash_map_equals_uses_object_equals_for_keys() {
 
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left, right]), 0)
             .expect("HashMap.equals should run"),
         1
@@ -413,6 +425,7 @@ fn java_identity_hash_map_keeps_identity_key_semantics() {
 
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &get,
                 &test_invocation(vec![map.clone(), key]),
@@ -466,6 +479,7 @@ fn java_identity_hash_map_equals_keeps_identity_key_semantics() {
     );
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left, right]), 0)
             .expect("IdentityHashMap.equals should run"),
         0
@@ -621,9 +635,9 @@ fn builtin_hash_set_capacity_constructor_initializes_empty_set() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&set)),
         Some(&Vec::new())
@@ -781,6 +795,7 @@ fn runtime_object_equals_compares_managed_set_entries() {
 
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left.clone(), right.clone()]), 0)
             .expect("empty set equality should run"),
         1
@@ -788,9 +803,9 @@ fn runtime_object_equals_compares_managed_set_entries() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .collections
+        .borrow_mut()
         .list_entries
         .insert(
             map_identity_key(&left),
@@ -799,6 +814,7 @@ fn runtime_object_equals_compares_managed_set_entries() {
 
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left.clone(), right.clone()]), 0)
             .expect("set equality should run"),
         0
@@ -806,9 +822,9 @@ fn runtime_object_equals_compares_managed_set_entries() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .collections
+        .borrow_mut()
         .list_entries
         .insert(
             map_identity_key(&right),
@@ -817,6 +833,7 @@ fn runtime_object_equals_compares_managed_set_entries() {
 
     assert_eq!(
         program
+            .fw()
             .runtime_object_equals(&test_invocation(vec![left, right]), 0)
             .expect("set equality should run"),
         1
@@ -844,9 +861,9 @@ fn builtin_linked_hash_set_constructor_initializes_empty_storage() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&set)),
         Some(&Vec::new())
@@ -911,9 +928,9 @@ fn java_linked_hash_set_collection_constructor_copies_values() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .collections
+        .borrow_mut()
         .list_entries
         .insert(
             map_identity_key(&source),
@@ -922,6 +939,7 @@ fn java_linked_hash_set_collection_constructor_copies_values() {
 
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &constructor,
                 &test_invocation(vec![target.clone(), source]),
@@ -1193,15 +1211,16 @@ fn builtin_tree_set_constructor_stores_comparator_and_feeds_set_iteration() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .tree_set_comparators
             .get(&map_identity_key(&tree_set)),
         Some(&comparator)
     );
     assert_eq!(
         program
+            .fw()
             .tree_set_add_value(&test_invocation(vec![tree_set.clone(), value.clone()]), 0)
             .expect("TreeSet add should accept first value with a comparator"),
         1
@@ -1269,6 +1288,7 @@ fn tree_set_add_without_comparator_reports_missing_natural_ordering() {
         None
     );
     assert!(program
+        .fw()
         .tree_set_add_value(
             &test_invocation(vec![tree_set, DexValue::String(std::rc::Rc::from("node"))]),
             0,
@@ -1364,6 +1384,7 @@ fn builtin_collection_remove_all_removes_matching_values() {
     );
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &add_all,
                 &test_invocation(vec![target.clone(), collection]),
@@ -1631,9 +1652,9 @@ fn java_abstract_collection_add_all_copies_values() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .collections
+        .borrow_mut()
         .list_entries
         .insert(
             map_identity_key(&source),
@@ -1642,6 +1663,7 @@ fn java_abstract_collection_add_all_copies_values() {
 
     assert_eq!(
         program
+            .fw()
             .invoke_java_collection_equality_method(
                 &method,
                 &test_invocation(vec![target.clone(), source]),
@@ -1653,9 +1675,9 @@ fn java_abstract_collection_add_all_copies_values() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .collections
+            .borrow()
             .list_entries
             .get(&map_identity_key(&target)),
         Some(&vec![first, second])

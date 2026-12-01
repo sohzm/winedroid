@@ -154,6 +154,7 @@ fn art_class_for_name_throws_class_not_found_exception_for_missing_class() {
     ))]);
 
     let DexExecutionResult::Throw(exception) = program
+        .fw()
         .class_for_name(&invocation, 0)
         .expect("Class.forName should execute")
     else {
@@ -187,8 +188,8 @@ fn art_class_for_name_overloads_throw_null_pointer_exception_for_null_name() {
         ]),
     ];
     let results = [
-        program.class_for_name(&invocations[0], 0),
-        program.class_for_name_with_loader(&invocations[1], 0),
+        program.fw().class_for_name(&invocations[0], 0),
+        program.fw().class_for_name_with_loader(&invocations[1], 0),
     ];
 
     for result in results {
@@ -213,6 +214,7 @@ fn art_class_for_name_with_loader_returns_loaded_class_reference() {
 
     assert_eq!(
         program
+            .fw()
             .class_for_name_with_loader(&invocation, 0)
             .expect("Class.forName with loader should execute"),
         DexExecutionResult::Value(DexValue::Reference(std::rc::Rc::from(
@@ -360,6 +362,7 @@ fn builtin_reflect_field_get_int_reads_bootstrap_static_field() {
     };
 
     let DexExecutionResult::Value(class_reference) = program
+        .fw()
         .class_for_name(
             &test_invocation(vec![DexValue::String(std::rc::Rc::from(
                 "android.os.Build$VERSION",
@@ -425,6 +428,7 @@ fn builtin_get_declared_field_reads_unsafe_singleton_field() {
     };
 
     let DexExecutionResult::Value(class_reference) = program
+        .fw()
         .class_for_name(
             &test_invocation(vec![DexValue::String(std::rc::Rc::from("sun.misc.Unsafe"))]),
             0,
@@ -483,12 +487,12 @@ fn builtin_reflect_array_new_instance_allocates_array_from_class_reference() {
             class_descriptor: std::rc::Rc::from("[LA0/a;")
         })
     );
-    assert_eq!(program.array_length(&object_array), Some(2));
+    assert_eq!(program.fw().array_length(&object_array), Some(2));
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&object_array)),
         Some(vec![DexValue::Null, DexValue::Null])
@@ -513,8 +517,8 @@ fn builtin_reflect_array_new_instance_allocates_array_from_class_reference() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&int_array)),
         Some(vec![DexValue::Int(0)])
@@ -785,8 +789,8 @@ fn builtin_class_get_declared_fields_returns_dex_fields_and_reads_values() {
     };
     let fields = program
         .runtime
-        .borrow()
         .heap
+        .borrow()
         .array_entries
         .get_values(&map_identity_key(&field_array))
         .expect("field array entries should exist");
@@ -954,11 +958,15 @@ fn reflect_constructor_reference_decodes_parameter_descriptors() {
         Some(("Lcom/example/Test;", parameter_key.as_str()))
     );
     assert_eq!(
-        program.reflect_constructor_parameter_descriptors(&parameter_key),
+        program
+            .fw()
+            .reflect_constructor_parameter_descriptors(&parameter_key),
         Some(vec!["Ljava/lang/String;".to_owned(), "I".to_owned()])
     );
     assert_eq!(
-        program.reflect_constructor_parameter_descriptors("int:0"),
+        program
+            .fw()
+            .reflect_constructor_parameter_descriptors("int:0"),
         Some(Vec::new())
     );
     assert_eq!(
@@ -981,6 +989,7 @@ fn reflected_no_arg_constructor_allocates_existing_class_without_dex_constructor
 
     assert_eq!(
         program
+            .fw()
             .reflect_constructor_new_instance(&invocation, 0)
             .expect("no-arg reflected construction should allocate"),
         DexValue::Object(DexObjectRef {
@@ -1152,8 +1161,8 @@ fn builtin_reflect_method_invoke_dispatches_handler_create_async() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .handler_loopers
             .get(&map_identity_key(&handler)),
         Some(&looper)
@@ -1236,7 +1245,7 @@ fn builtin_class_get_declared_methods_returns_empty_method_array() {
         panic!("getDeclaredMethods should return an array");
     };
 
-    assert_eq!(program.array_length(&array), Some(0));
+    assert_eq!(program.fw().array_length(&array), Some(0));
 }
 
 #[test]
@@ -1578,9 +1587,9 @@ fn builtin_class_get_interfaces_returns_parsed_interface_classes() {
         panic!("getInterfaces should return an array");
     };
 
-    assert_eq!(program.array_length(&array), Some(1));
+    assert_eq!(program.fw().array_length(&array), Some(1));
     assert_eq!(
-        program.read_array_value(&array, 0),
+        program.fw().read_array_value(&array, 0),
         Some(DexValue::Reference(std::rc::Rc::from(
             "Ljava/lang/Class;:Lcom/example/Marker;"
         )))
@@ -1608,27 +1617,27 @@ fn builtin_class_get_generic_interfaces_returns_bootstrap_types() {
         panic!("getGenericInterfaces should return an array");
     };
 
-    assert_eq!(program.array_length(&array), Some(4));
+    assert_eq!(program.fw().array_length(&array), Some(4));
     assert_eq!(
-        program.read_array_value(&array, 0),
+        program.fw().read_array_value(&array, 0),
         Some(DexValue::Reference(std::rc::Rc::from(
             "Ljava/lang/Class;:Ljava/util/List;"
         )))
     );
     assert_eq!(
-        program.read_array_value(&array, 1),
+        program.fw().read_array_value(&array, 1),
         Some(DexValue::Reference(std::rc::Rc::from(
             "Ljava/lang/Class;:Ljava/util/RandomAccess;"
         )))
     );
     assert_eq!(
-        program.read_array_value(&array, 2),
+        program.fw().read_array_value(&array, 2),
         Some(DexValue::Reference(std::rc::Rc::from(
             "Ljava/lang/Class;:Ljava/lang/Cloneable;"
         )))
     );
     assert_eq!(
-        program.read_array_value(&array, 3),
+        program.fw().read_array_value(&array, 3),
         Some(DexValue::Reference(std::rc::Rc::from(
             "Ljava/lang/Class;:Ljava/io/Serializable;"
         )))
@@ -2203,8 +2212,8 @@ fn builtin_accessible_object_accessibility_methods_are_bootstrapped() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get(&map_identity_key(&annotations))
             .map(RuntimeArray::len),
@@ -2326,7 +2335,9 @@ fn class_get_annotation_returns_runtime_annotation_and_element_value() {
         },
     };
     assert_eq!(
-        program.annotation_element_value(&value_method, &test_invocation(vec![annotation])),
+        program
+            .fw()
+            .annotation_element_value(&value_method, &test_invocation(vec![annotation])),
         Some(DexValue::String(std::rc::Rc::from("hello")))
     );
 }

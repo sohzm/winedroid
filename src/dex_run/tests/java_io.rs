@@ -775,7 +775,7 @@ fn libcore_file_list_files_returns_guest_paths_instead_of_host_paths() {
     };
 
     assert_eq!(
-        program.read_array_value(&array, 0),
+        program.fw().read_array_value(&array, 0),
         Some(file_value("/data/user/0/com.example/files/entry.txt"))
     );
 }
@@ -1317,11 +1317,11 @@ fn builtin_string_reader_reads_utf16_units_into_char_arrays() {
         Some(DexExecutionResult::Int(2))
     );
     assert_eq!(
-        program.read_array_value(&array, 1),
+        program.fw().read_array_value(&array, 1),
         Some(DexValue::Int(i32::from(emoji_units[0])))
     );
     assert_eq!(
-        program.read_array_value(&array, 2),
+        program.fw().read_array_value(&array, 2),
         Some(DexValue::Int(i32::from(emoji_units[1])))
     );
     assert_eq!(
@@ -1337,7 +1337,7 @@ fn builtin_string_reader_reads_utf16_units_into_char_arrays() {
         Some(DexExecutionResult::Int(1))
     );
     assert_eq!(
-        program.read_array_value(&array, 0),
+        program.fw().read_array_value(&array, 0),
         Some(DexValue::Int('b' as i32))
     );
     assert_eq!(
@@ -1485,8 +1485,8 @@ fn builtin_byte_array_output_stream_to_byte_array_returns_empty_byte_array() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_values(&map_identity_key(&expected)),
         Some(Vec::new())

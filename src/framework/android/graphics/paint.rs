@@ -303,19 +303,19 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
 
 fn style_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().fw_paint_style_values(),
+        call.vm().paint_style_values(),
     )))
 }
 
 fn cap_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().fw_paint_cap_values(),
+        call.vm().paint_cap_values(),
     )))
 }
 
 fn join_values(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().fw_paint_join_values(),
+        call.vm().paint_join_values(),
     )))
 }
 
@@ -324,8 +324,8 @@ fn init_default(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_init_default(invocation)
+        .vm()
+        .paint_init_default(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -334,8 +334,8 @@ fn init_with_flags(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_init_with_flags(invocation)
+        .vm()
+        .paint_init_with_flags(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -344,8 +344,8 @@ fn get_text_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_text_bounds(invocation)
+        .vm()
+        .paint_get_text_bounds(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -354,8 +354,8 @@ fn get_flags(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_flags(invocation)
+        .vm()
+        .paint_get_flags(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -364,8 +364,8 @@ fn get_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_color(invocation)
+        .vm()
+        .paint_get_color(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -374,8 +374,8 @@ fn get_color_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_color_long(invocation)
+        .vm()
+        .paint_get_color_long(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
 
@@ -384,8 +384,8 @@ fn get_alpha(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_alpha(invocation)
+        .vm()
+        .paint_get_alpha(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -394,8 +394,8 @@ fn is_filter_bitmap(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_is_filter_bitmap(invocation)
+        .vm()
+        .paint_is_filter_bitmap(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -404,8 +404,8 @@ fn get_text_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_text_size(invocation)
+        .vm()
+        .paint_get_text_size(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
 
@@ -414,8 +414,8 @@ fn get_text_scale_x(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_text_scale_x(invocation)
+        .vm()
+        .paint_get_text_scale_x(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
 
@@ -424,8 +424,8 @@ fn get_letter_spacing(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_letter_spacing(invocation)
+        .vm()
+        .paint_get_letter_spacing(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
 
@@ -434,8 +434,8 @@ fn get_text_locale(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_text_locale(invocation)
+        .vm()
+        .paint_get_text_locale(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -444,8 +444,8 @@ fn get_stroke_width(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_stroke_width(invocation)
+        .vm()
+        .paint_get_stroke_width(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
 
@@ -454,8 +454,8 @@ fn get_stroke_miter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_stroke_miter(invocation)
+        .vm()
+        .paint_get_stroke_miter(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
 }
 
@@ -464,8 +464,8 @@ fn get_stroke_cap(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_stroke_cap(invocation)
+        .vm()
+        .paint_get_stroke_cap(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -474,8 +474,8 @@ fn get_stroke_join(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_get_stroke_join(invocation)
+        .vm()
+        .paint_get_stroke_join(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -484,8 +484,8 @@ fn set_flags(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_flags(invocation)
+        .vm()
+        .paint_set_flags(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -494,8 +494,8 @@ fn set_hinting(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_hinting(invocation)
+        .vm()
+        .paint_set_hinting(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -504,8 +504,8 @@ fn set_color(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_color(invocation)
+        .vm()
+        .paint_set_color(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -514,8 +514,8 @@ fn set_color_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_color_long(invocation)
+        .vm()
+        .paint_set_color_long(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -524,8 +524,8 @@ fn set_alpha(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_alpha(invocation)
+        .vm()
+        .paint_set_alpha(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -534,8 +534,8 @@ fn set_text_size(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_text_size(invocation)
+        .vm()
+        .paint_set_text_size(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -544,8 +544,8 @@ fn set_text_scale_x(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_text_scale_x(invocation)
+        .vm()
+        .paint_set_text_scale_x(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -554,8 +554,8 @@ fn set_letter_spacing(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_letter_spacing(invocation)
+        .vm()
+        .paint_set_letter_spacing(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -564,8 +564,8 @@ fn set_stroke_width(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_stroke_width(invocation)
+        .vm()
+        .paint_set_stroke_width(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -574,8 +574,8 @@ fn set_stroke_miter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_stroke_miter(invocation)
+        .vm()
+        .paint_set_stroke_miter(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -584,8 +584,8 @@ fn set_stroke_cap(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_stroke_cap(invocation)
+        .vm()
+        .paint_set_stroke_cap(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -594,8 +594,8 @@ fn set_stroke_join(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_stroke_join(invocation)
+        .vm()
+        .paint_set_stroke_join(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -604,8 +604,8 @@ fn set_shader(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_shader(invocation)
+        .vm()
+        .paint_set_shader(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -614,8 +614,8 @@ fn set_style(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_style(invocation)
+        .vm()
+        .paint_set_style(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -624,8 +624,8 @@ fn set_blend_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_blend_mode(invocation)
+        .vm()
+        .paint_set_blend_mode(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -634,8 +634,8 @@ fn set_color_filter(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_color_filter(invocation)
+        .vm()
+        .paint_set_color_filter(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -644,7 +644,7 @@ fn set_typeface(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_paint_set_typeface(invocation)
+        .vm()
+        .paint_set_typeface(invocation)
         .map(DexExecutionResult::Value))
 }

@@ -68,7 +68,7 @@ fn init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call.program().initialize_stat_fs(invocation))
+    Ok(call.vm().initialize_stat_fs(invocation))
 }
 
 fn get_block_size_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -76,7 +76,7 @@ fn get_block_size_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_block_size(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -86,7 +86,7 @@ fn get_block_count_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_block_count(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -96,7 +96,7 @@ fn get_free_blocks_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_free_blocks(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -106,7 +106,7 @@ fn get_free_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_free_bytes(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -116,7 +116,7 @@ fn get_available_blocks_long(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_available_blocks(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -126,7 +126,7 @@ fn get_available_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_available_bytes(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -136,7 +136,7 @@ fn get_total_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .stat_fs_total_bytes(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }

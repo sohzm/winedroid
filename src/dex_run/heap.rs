@@ -1,11 +1,6 @@
 use super::*;
 
-#[derive(Debug, Clone, PartialEq)]
-pub(super) enum ClassInitializationResult {
-    Complete,
-    Throw(DexValue),
-    Parked(DexParkedExecution),
-}
+pub(super) use crate::framework::vm::ClassInitializationResult;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum ClassInitializationStart {
@@ -15,20 +10,37 @@ pub(super) enum ClassInitializationStart {
 }
 
 impl DexProgram {
-    pub(crate) fn allocate_object(&self, class_descriptor: String) -> DexValue {
-        let mut runtime = self.runtime.borrow_mut();
-        let id = runtime.heap.next_object_id;
-        runtime.heap.next_object_id += 1;
+    pub(in crate::dex_run) fn allocate_object(&self, class_descriptor: String) -> DexValue {
+        self.allocate_object_descriptor(&class_descriptor)
+    }
+
+    pub(in crate::dex_run) fn allocate_object_descriptor(
+        &self,
+        class_descriptor: &str,
+    ) -> DexValue {
+        let mut runtime = self.runtime.heap.borrow_mut();
+        let id = runtime.next_object_id;
+        runtime.next_object_id += 1;
 
         let class_descriptor = runtime
-            .heap
             .instance_fields
-            .register_object_id(id, &class_descriptor);
+            .register_object_id(id, class_descriptor);
 
         DexValue::Object(DexObjectRef {
             id,
             class_descriptor,
         })
+    }
+
+    #[cfg(all(feature = "jit", not(target_family = "wasm")))]
+    pub(in crate::dex_run) fn allocate_object_id_by_layout(&self, layout: u32) -> u64 {
+        let mut runtime = self.runtime.heap.borrow_mut();
+        let id = runtime.next_object_id;
+        runtime.next_object_id += 1;
+        runtime
+            .instance_fields
+            .register_object_id_with_layout(id, layout);
+        id
     }
 
     pub(super) fn allocate_generated_exception(
@@ -57,7 +69,7 @@ impl DexProgram {
         object
     }
 
-    pub(crate) fn allocate_filled_array(
+    pub(in crate::dex_run) fn allocate_filled_array(
         &self,
         class_descriptor: String,
         values: Vec<DexValue>,
@@ -74,8 +86,8 @@ impl DexProgram {
         let storage = RuntimeArray::from_descriptor_and_values(class_descriptor, values);
 
         self.runtime
-            .borrow_mut()
             .heap
+            .borrow_mut()
             .array_entries
             .insert_for_value(&array, storage);
 
@@ -89,8 +101,8 @@ impl DexProgram {
     ) -> DexValue {
         let array = self.allocate_object(class_descriptor);
         self.runtime
-            .borrow_mut()
             .heap
+            .borrow_mut()
             .array_entries
             .insert_for_value(&array, storage);
         array
@@ -102,15 +114,18 @@ impl DexProgram {
         let array = self.allocate_object(class_descriptor);
 
         self.runtime
-            .borrow_mut()
             .heap
+            .borrow_mut()
             .array_entries
             .insert_for_value(&array, storage);
 
         Some(array)
     }
 
-    pub(crate) fn clone_array_object(&self, invocation: &DexInvocation) -> Option<DexValue> {
+    pub(in crate::dex_run) fn clone_array_object(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexValue> {
         if invocation.arguments.len() != 1 {
             return None;
         }
@@ -124,8 +139,8 @@ impl DexProgram {
 
         let cloned = self
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .array_entries
             .get_by_value(receiver)?
             .clone();
@@ -158,7 +173,7 @@ impl DexProgram {
         .then_some(())
     }
 
-    pub(crate) fn read_stored_instance_field(
+    pub(in crate::dex_run) fn read_stored_instance_field(
         &self,
         object: &DexValue,
         field: &DexFieldId,
@@ -172,14 +187,10 @@ impl DexProgram {
         object: &DexValue,
         signature: &str,
     ) -> Option<DexValue> {
-        let runtime = self.runtime.borrow();
+        let runtime = self.runtime.heap.borrow();
         match object {
-            DexValue::Object(object) => runtime
-                .heap
-                .instance_fields
-                .object_field(object.id, signature),
+            DexValue::Object(object) => runtime.instance_fields.object_field(object.id, signature),
             DexValue::Reference(reference) => runtime
-                .heap
                 .reference_fields
                 .reference_field(reference, signature)
                 .cloned(),
@@ -187,7 +198,7 @@ impl DexProgram {
         }
     }
 
-    pub(crate) fn write_stored_instance_field(
+    pub(in crate::dex_run) fn write_stored_instance_field(
         &self,
         object: &DexValue,
         field: &DexFieldId,
@@ -203,12 +214,11 @@ impl DexProgram {
         signature: &str,
         value: DexValue,
     ) -> bool {
-        let mut runtime = self.runtime.borrow_mut();
+        let mut runtime = self.runtime.heap.borrow_mut();
         match object {
             DexValue::Object(object) => {
                 let mut ic = None;
                 runtime
-                    .heap
                     .instance_fields
                     .set_object_field_cached(object.id, signature, value, &mut ic);
                 true
@@ -216,7 +226,6 @@ impl DexProgram {
             DexValue::Reference(reference) => {
                 let reference = reference.to_string();
                 runtime
-                    .heap
                     .reference_fields
                     .set_reference_field(&reference, signature, value);
                 true
@@ -235,9 +244,7 @@ impl DexProgram {
         };
         let signature = self.field_signature(field);
 
-        self.runtime
-            .borrow_mut()
-            .remove_field(&owner_key, &signature);
+        self.runtime.remove_field(&owner_key, &signature);
 
         true
     }
@@ -302,8 +309,8 @@ impl DexProgram {
         };
         let owner = self
             .runtime
-            .borrow()
             .heap
+            .borrow()
             .bootstrap_field_owners
             .get(reference.as_ref())?
             .clone();
@@ -343,8 +350,8 @@ impl DexProgram {
         };
 
         self.runtime
-            .borrow_mut()
             .heap
+            .borrow_mut()
             .bootstrap_field_owners
             .insert(scoped_reference.clone(), owner);
 
@@ -352,13 +359,13 @@ impl DexProgram {
     }
 
     pub(super) fn read_stored_static_field(&self, field: &DexFieldId) -> Option<DexValue> {
-        self.runtime.borrow().heap.static_fields.get(field).cloned()
+        self.runtime.heap.borrow().static_fields.get(field).cloned()
     }
 
     pub(super) fn write_stored_static_field(&self, field: &DexFieldId, value: DexValue) {
         self.runtime
-            .borrow_mut()
             .heap
+            .borrow_mut()
             .static_fields
             .insert(field, value);
     }
@@ -368,32 +375,20 @@ impl DexProgram {
         class_descriptor: &str,
         depth: usize,
     ) -> Result<ClassInitializationResult> {
+        if self
+            .runtime
+            .vm
+            .borrow()
+            .initialized_classes
+            .contains(class_descriptor)
+        {
+            return Ok(ClassInitializationResult::Complete);
+        }
         self.ensure_class_initialized_inner(class_descriptor, depth, &mut HashSet::new())
     }
 
-    pub(super) fn ensure_class_initialized_synchronously(
-        &self,
-        class_descriptor: &str,
-        depth: usize,
-    ) -> Result<()> {
-        match self.ensure_class_initialized(class_descriptor, depth)? {
-            ClassInitializationResult::Complete => Ok(()),
-            ClassInitializationResult::Throw(exception) => Err(WinedroidError::new(format!(
-                "class initialization threw during synchronous field access\nclass: {class_descriptor}\nexception: {exception}"
-            ))),
-            ClassInitializationResult::Parked(execution) => {
-                self.discard_parked_execution(&execution);
-                Err(WinedroidError::new(format!(
-                    "class initialization parked during synchronous field access\nclass: {class_descriptor}"
-                )))
-            }
-        }
-    }
-
     pub(super) fn discard_parked_execution(&self, execution: &DexParkedExecution) {
-        self.runtime
-            .borrow_mut()
-            .discard_parked_runtime_actions(execution);
+        self.runtime.discard_parked_runtime_actions(execution);
     }
 
     fn ensure_class_initialized_inner(
@@ -589,10 +584,7 @@ impl DexProgram {
         execution: &mut DexParkedExecution,
         action: ParkedRuntimeAction,
     ) {
-        let action_id = self
-            .runtime
-            .borrow_mut()
-            .register_parked_runtime_action(action);
+        let action_id = self.runtime.register_parked_runtime_action(action);
         execution.push_runtime_action(action_id);
     }
 
@@ -601,12 +593,12 @@ impl DexProgram {
         class_descriptor: &str,
     ) -> ClassInitializationStart {
         // cite: art class_linker.cc#ClassLinker::InitializeClass, ClassLinker::WaitForInitializeClass
-        let mut runtime = self.runtime.borrow_mut();
-        if runtime.vm.initialized_classes.contains(class_descriptor) {
+        let mut runtime = self.runtime.vm.borrow_mut();
+        if runtime.initialized_classes.contains(class_descriptor) {
             return ClassInitializationStart::Complete;
         }
-        let current_thread = map_identity_key(&runtime.vm.current_guest_thread);
-        if let Some(initializing_thread) = runtime.vm.initializing_classes.get(class_descriptor) {
+        let current_thread = map_identity_key(&runtime.current_guest_thread);
+        if let Some(initializing_thread) = runtime.initializing_classes.get(class_descriptor) {
             if initializing_thread == &current_thread {
                 return ClassInitializationStart::Complete;
             }
@@ -615,7 +607,6 @@ impl DexProgram {
             ));
         }
         runtime
-            .vm
             .initializing_classes
             .insert(class_descriptor.to_owned(), current_thread);
 
@@ -623,15 +614,11 @@ impl DexProgram {
     }
 
     pub(super) fn finish_class_initialization(&self, class_descriptor: &str) {
-        self.runtime
-            .borrow_mut()
-            .complete_class_initialization(class_descriptor);
+        self.runtime.complete_class_initialization(class_descriptor);
     }
 
     pub(super) fn abort_class_initialization(&self, class_descriptor: &str) {
-        self.runtime
-            .borrow_mut()
-            .abort_class_initialization(class_descriptor);
+        self.runtime.abort_class_initialization(class_descriptor);
     }
 
     // cite: art class_linker.cc#InitializeClass
@@ -703,7 +690,7 @@ impl DexProgram {
         }
     }
 
-    pub(crate) fn initialize_enum(&self, invocation: &DexInvocation) -> Option<()> {
+    pub(in crate::dex_run) fn initialize_enum(&self, invocation: &DexInvocation) -> Option<()> {
         if invocation.arguments.len() != 3 {
             return None;
         }
@@ -717,7 +704,11 @@ impl DexProgram {
             return None;
         };
 
-        self.runtime.borrow_mut().heap.enum_values.insert(
+        let mut heap = self.runtime.heap.borrow_mut();
+        if let DexValue::Object(object_ref) = &invocation.arguments[0] {
+            heap.set_enum_ordinal(object_ref.id, ordinal);
+        }
+        heap.enum_values.insert(
             enum_key,
             EnumRuntimeValue {
                 class_descriptor,
@@ -729,7 +720,7 @@ impl DexProgram {
         Some(())
     }
 
-    pub(crate) fn enum_compare_to(&self, arguments: &[DexValue]) -> Option<i32> {
+    pub(in crate::dex_run) fn enum_compare_to(&self, arguments: &[DexValue]) -> Option<i32> {
         let left = arguments.first()?;
         let right = arguments.get(1)?;
         let left_class = value_class_descriptor(left)?;
@@ -741,7 +732,7 @@ impl DexProgram {
         Some(self.enum_ordinal_value(left)? - self.enum_ordinal_value(right)?)
     }
 
-    pub(crate) fn enum_ordinal(&self, invocation: &DexInvocation) -> Option<i32> {
+    pub(in crate::dex_run) fn enum_ordinal(&self, invocation: &DexInvocation) -> Option<i32> {
         if invocation.arguments.len() != 1 {
             return None;
         }
@@ -749,7 +740,7 @@ impl DexProgram {
         self.enum_ordinal_value(&invocation.arguments[0])
     }
 
-    pub(crate) fn enum_name(&self, invocation: &DexInvocation) -> Option<String> {
+    pub(in crate::dex_run) fn enum_name(&self, invocation: &DexInvocation) -> Option<String> {
         if invocation.arguments.len() != 1 {
             return None;
         }
@@ -761,8 +752,8 @@ impl DexProgram {
         let enum_key = map_identity_key(value);
 
         self.runtime
-            .borrow()
             .heap
+            .borrow()
             .enum_values
             .get(&enum_key)
             .map(|value| value.ordinal)
@@ -774,7 +765,7 @@ impl DexProgram {
     pub(super) fn enum_name_value(&self, value: &DexValue) -> Option<String> {
         let enum_key = map_identity_key(value);
 
-        if let Some(value) = self.runtime.borrow().heap.enum_values.get(&enum_key) {
+        if let Some(value) = self.runtime.heap.borrow().enum_values.get(&enum_key) {
             return Some(value.name.clone());
         }
 
@@ -787,8 +778,8 @@ impl DexProgram {
         name: &str,
     ) -> Option<DexValue> {
         self.runtime
-            .borrow()
             .heap
+            .borrow()
             .enum_values
             .iter()
             .find_map(|(key, value)| {

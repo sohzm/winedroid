@@ -132,7 +132,7 @@ fn pattern_compile(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_pattern_compile(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -142,7 +142,7 @@ fn pattern_compile_with_flags(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_pattern_compile_with_flags(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -176,7 +176,7 @@ fn pattern_matcher(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_pattern_matcher(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -186,7 +186,7 @@ fn matcher_find(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_find(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -196,7 +196,7 @@ fn matcher_find_from(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecution
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_find_from(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -206,7 +206,7 @@ fn matcher_pattern(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_pattern(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -216,7 +216,7 @@ fn matcher_matches(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_matches(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -226,7 +226,7 @@ fn matcher_group(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_group(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -236,7 +236,7 @@ fn matcher_start(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_start(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -246,7 +246,7 @@ fn matcher_end(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_end(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -256,7 +256,7 @@ fn matcher_replace_all(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .regex_matcher_replace_all(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::String(Rc::from(value)))))
 }

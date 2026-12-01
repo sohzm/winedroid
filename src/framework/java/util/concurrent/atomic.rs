@@ -466,7 +466,7 @@ fn ab_init_zero(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_atomic_boolean(invocation, 0)
         .map(|()| DexExecutionResult::Void))
 }
@@ -479,7 +479,7 @@ fn ab_init_val(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_atomic_boolean(invocation, *initial_value)
         .map(|()| DexExecutionResult::Void))
 }
@@ -489,7 +489,7 @@ fn ab_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_boolean_get(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -499,7 +499,7 @@ fn ab_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_boolean_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -509,7 +509,7 @@ fn ab_get_and_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_boolean_get_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -519,7 +519,7 @@ fn ab_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_boolean_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -529,7 +529,7 @@ fn ai_init_zero(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_atomic_integer(invocation, 0)
         .map(|()| DexExecutionResult::Void))
 }
@@ -542,7 +542,7 @@ fn ai_init_val(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_atomic_integer(invocation, *initial_value)
         .map(|()| DexExecutionResult::Void))
 }
@@ -552,7 +552,7 @@ fn ai_inc_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .increment_atomic_integer(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -562,7 +562,7 @@ fn ai_get_and_inc(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .get_and_increment_atomic_integer(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -572,7 +572,7 @@ fn ai_dec_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .decrement_atomic_integer(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -582,7 +582,7 @@ fn ai_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_get(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -592,7 +592,7 @@ fn ai_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -602,7 +602,7 @@ fn ai_add_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_add(invocation)
         .map(|(_, current)| DexExecutionResult::Int(current)))
 }
@@ -612,7 +612,7 @@ fn ai_get_and_add(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_add(invocation)
         .map(|(previous, _)| DexExecutionResult::Int(previous)))
 }
@@ -622,7 +622,7 @@ fn ai_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -632,7 +632,7 @@ fn ar_init_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_empty_atomic_reference(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -642,7 +642,7 @@ fn ar_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_atomic_reference(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -652,7 +652,7 @@ fn ar_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_get(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -662,7 +662,7 @@ fn ar_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -672,7 +672,7 @@ fn ar_get_and_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_get_and_set(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -682,7 +682,7 @@ fn ar_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -692,7 +692,7 @@ fn ara_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .initialize_atomic_reference_array(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -702,7 +702,7 @@ fn ara_length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_array_length(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -712,7 +712,7 @@ fn ara_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_array_get(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -722,7 +722,7 @@ fn ara_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_array_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -732,7 +732,7 @@ fn ara_get_and_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_array_get_and_set(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -742,7 +742,7 @@ fn ara_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_array_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -775,7 +775,7 @@ fn arfu_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_field_updater_get(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -785,7 +785,7 @@ fn arfu_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_field_updater_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -795,7 +795,7 @@ fn arfu_get_and_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_field_updater_get_and_set(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -805,7 +805,7 @@ fn arfu_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_reference_field_updater_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -835,7 +835,7 @@ fn aifu_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_get(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -845,7 +845,7 @@ fn aifu_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -855,7 +855,7 @@ fn aifu_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -865,7 +865,7 @@ fn aifu_inc_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_increment_and_get(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -875,7 +875,7 @@ fn aifu_get_and_inc(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_get_and_increment(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -885,7 +885,7 @@ fn aifu_get_and_dec(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_get_and_decrement(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -895,7 +895,7 @@ fn aifu_add_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_add_and_get(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -905,7 +905,7 @@ fn aifu_dec_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_integer_field_updater_decrement_and_get(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -935,7 +935,7 @@ fn alfu_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_get(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -945,7 +945,7 @@ fn alfu_get_and_inc(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_get_and_increment(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -955,7 +955,7 @@ fn alfu_inc_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_increment_and_get(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -965,7 +965,7 @@ fn alfu_get_and_dec(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_get_and_decrement(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -975,7 +975,7 @@ fn alfu_dec_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_decrement_and_get(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -985,7 +985,7 @@ fn alfu_add_and_get(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_add_and_get(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
@@ -995,7 +995,7 @@ fn alfu_set(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_set(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -1005,7 +1005,7 @@ fn alfu_cas(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .atomic_long_field_updater_compare_and_set(invocation)
         .map(DexExecutionResult::Int))
 }

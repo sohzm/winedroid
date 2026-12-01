@@ -178,8 +178,8 @@ fn set_fill_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_set_fill_type(invocation)
+        .vm()
+        .path_set_fill_type(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -188,8 +188,8 @@ fn get_fill_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_get_fill_type(invocation)
+        .vm()
+        .path_get_fill_type(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -198,8 +198,8 @@ fn transform(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_transform(invocation)
+        .vm()
+        .path_transform(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -208,8 +208,8 @@ fn compute_bounds(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_compute_bounds(invocation)
+        .vm()
+        .path_compute_bounds(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -218,8 +218,8 @@ fn is_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_is_empty(invocation)
+        .vm()
+        .path_is_empty(invocation)
         .map(DexExecutionResult::Int))
 }
 
@@ -228,8 +228,8 @@ fn rewind(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_rewind(invocation)
+        .vm()
+        .path_rewind(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -238,8 +238,8 @@ fn move_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_move_to(invocation)
+        .vm()
+        .path_move_to(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -248,8 +248,8 @@ fn line_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_line_to(invocation)
+        .vm()
+        .path_line_to(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -258,8 +258,8 @@ fn r_line_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_r_line_to(invocation)
+        .vm()
+        .path_r_line_to(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -268,8 +268,8 @@ fn quad_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_quad_to(invocation)
+        .vm()
+        .path_quad_to(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -278,8 +278,8 @@ fn cubic_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_cubic_to(invocation, false)
+        .vm()
+        .path_cubic_to(invocation, false)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -288,8 +288,8 @@ fn r_cubic_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_cubic_to(invocation, true)
+        .vm()
+        .path_cubic_to(invocation, true)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -298,8 +298,8 @@ fn add_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> 
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_add_rect(invocation)
+        .vm()
+        .path_add_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -307,10 +307,7 @@ fn op(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .fw_path_op(invocation)
-        .map(DexExecutionResult::Int))
+    Ok(call.vm().path_op(invocation).map(DexExecutionResult::Int))
 }
 
 fn add_round_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -318,8 +315,8 @@ fn add_round_rect(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_add_round_rect(invocation)
+        .vm()
+        .path_add_round_rect(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -328,7 +325,7 @@ fn close(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_path_close(invocation)
+        .vm()
+        .path_close(invocation)
         .map(|()| DexExecutionResult::Void))
 }

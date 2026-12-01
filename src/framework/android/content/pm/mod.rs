@@ -227,7 +227,7 @@ fn check_permission(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .package_manager_check_permission(invocation)
         .map(DexExecutionResult::Int))
 }

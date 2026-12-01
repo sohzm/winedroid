@@ -220,7 +220,7 @@ fn invalidate_options_menu(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .post_invalidate_options_menu(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -236,7 +236,7 @@ fn set_theme(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_set_theme(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -246,7 +246,7 @@ fn set_requested_orientation(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_write_requested_orientation(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -256,7 +256,7 @@ fn get_requested_orientation(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_read_requested_orientation(invocation)
         .map(DexExecutionResult::Int))
 }
@@ -266,7 +266,7 @@ fn set_window_bool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_write_window_bool(invocation, call.method().name.as_str())
         .map(|()| DexExecutionResult::Void))
 }
@@ -278,7 +278,7 @@ fn register_lifecycle_callbacks(
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .register_activity_lifecycle_callback(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -294,7 +294,7 @@ fn get_window(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_window(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -303,7 +303,7 @@ fn run_on_ui_thread(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program()
+    call.vm()
         .activity_run_on_ui_thread(invocation, call.depth())?;
     Ok(Some(DexExecutionResult::Void))
 }
@@ -313,7 +313,7 @@ fn set_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .activity_set_content_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
@@ -322,7 +322,7 @@ fn set_content_view_res_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExe
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    call.program().record_content_view_argument(invocation, 1);
+    call.vm().record_content_view_argument(invocation, 1);
     Ok(Some(DexExecutionResult::Void))
 }
 
@@ -331,7 +331,7 @@ fn find_view_by_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRe
         return Ok(None);
     };
     Ok(call
-        .program()
+        .vm()
         .view_find_view_by_id(invocation)
         .map(DexExecutionResult::Value))
 }
@@ -350,7 +350,7 @@ fn get_intent(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
 
 fn get_application(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Value(
-        call.program().application_value(),
+        call.vm().application_value(),
     )))
 }
 
@@ -379,11 +379,11 @@ fn get_title(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         .arg(0)
         .and_then(|value| call.value_class_descriptor(value));
     let title = match class_descriptor {
-        Some(class_descriptor) => match call.program().resolve_activity_title(class_descriptor) {
+        Some(class_descriptor) => match call.vm().resolve_activity_title(class_descriptor) {
             Ok(title) => title.unwrap_or_default(),
             Err(error) => {
                 return Ok(Some(DexExecutionResult::Throw(
-                    call.program().resource_not_found_exception(error),
+                    call.vm().resource_not_found_exception(error),
                 )));
             }
         },

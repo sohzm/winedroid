@@ -6,22 +6,22 @@ fn adapter_item_click_registry_round_trips() {
     let program = DexProgram::new(Vec::new());
     let list_view = DexValue::Reference(std::rc::Rc::from("Landroid/view/View;:id/100"));
 
-    let first = program.register_adapter_item_click(&list_view, 100, 0);
-    let second = program.register_adapter_item_click(&list_view, 100, 1);
+    let first = program.fw().register_adapter_item_click(&list_view, 100, 0);
+    let second = program.fw().register_adapter_item_click(&list_view, 100, 1);
 
     assert_ne!(first, second, "each row gets a distinct click id");
     assert!((ADAPTER_ITEM_CLICK_ID_BASE..0x7000_0000).contains(&first));
     assert_eq!(
-        program.adapter_item_click(first),
+        program.fw().adapter_item_click(first),
         Some((list_view.clone(), 0))
     );
     assert_eq!(
-        program.adapter_item_click(second),
+        program.fw().adapter_item_click(second),
         Some((list_view.clone(), 1))
     );
 
-    program.clear_adapter_item_clicks(100);
-    assert_eq!(program.adapter_item_click(first), None);
+    program.fw().clear_adapter_item_clicks(100);
+    assert_eq!(program.fw().adapter_item_click(first), None);
 }
 
 #[test]
@@ -336,11 +336,12 @@ fn builtin_view_parent_on_descendant_invalidated_accepts_notification() {
         ),
         Some(DexExecutionResult::Void)
     );
-    assert!(program.runtime.borrow().has_traversal_request());
+    assert!(program.runtime.has_traversal_request());
 }
 
 #[test]
 fn androidx_view_tree_owner_tag_names_map_to_bootstrap_owners() {
+    use crate::framework::androidx::lifecycle::androidx_view_tree_owner_tag_value;
     assert_eq!(
         androidx_view_tree_owner_tag_value("id", "view_tree_lifecycle_owner"),
         Some(DexValue::Reference(std::rc::Rc::from(
@@ -435,9 +436,9 @@ fn builtin_view_get_root_window_insets_returns_root_scoped_value() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .view
+        .borrow_mut()
         .view_parents
         .insert(map_identity_key(&child), content.clone());
 
@@ -665,9 +666,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_tree_global_layout_listeners
             .get(&map_identity_key(&observer))
             .cloned(),
@@ -676,9 +677,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_tree_draw_listeners
             .get(&map_identity_key(&observer))
             .cloned(),
@@ -687,9 +688,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_tree_scroll_changed_listeners
             .get(&map_identity_key(&observer))
             .cloned(),
@@ -698,9 +699,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_tree_window_focus_change_listeners
             .get(&map_identity_key(&observer))
             .cloned(),
@@ -709,9 +710,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_tree_touch_mode_change_listeners
             .get(&map_identity_key(&observer))
             .cloned(),
@@ -729,9 +730,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .view
+        .borrow()
         .view_tree_global_layout_listeners
         .contains_key(&map_identity_key(&observer)));
     assert_eq!(
@@ -743,9 +744,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .view
+        .borrow()
         .view_tree_draw_listeners
         .contains_key(&map_identity_key(&observer)));
     assert_eq!(
@@ -757,9 +758,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .view
+        .borrow()
         .view_tree_scroll_changed_listeners
         .contains_key(&map_identity_key(&observer)));
     assert_eq!(
@@ -774,9 +775,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .view
+        .borrow()
         .view_tree_window_focus_change_listeners
         .contains_key(&map_identity_key(&observer)));
     assert_eq!(
@@ -791,9 +792,9 @@ fn builtin_view_tree_observer_supports_layout_listener_bootstrap() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .view
+        .borrow()
         .view_tree_touch_mode_change_listeners
         .contains_key(&map_identity_key(&observer)));
 }
@@ -855,9 +856,9 @@ fn builtin_view_attach_state_listener_methods_are_bootstrapped() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .view
+            .borrow()
             .view_attach_state_listeners
             .get(&map_identity_key(&view))
             .cloned(),
@@ -890,9 +891,9 @@ fn builtin_view_attach_state_listener_methods_are_bootstrapped() {
     );
     assert!(!program
         .runtime
-        .borrow()
         .framework
         .view
+        .borrow()
         .view_attach_state_listeners
         .contains_key(&map_identity_key(&view)));
 }
@@ -923,6 +924,7 @@ fn view_attach_listener_dispatch_errors_when_callback_is_missing() {
         Some(DexExecutionResult::Void)
     );
     let error = program
+        .fw()
         .dispatch_view_attached_to_window(&view, 0)
         .expect_err("missing attach listener method should fail explicitly");
 
@@ -1009,8 +1011,8 @@ fn builtin_view_get_handler_returns_main_handler_for_attached_view() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .handler_loopers
             .get(&map_identity_key(&handler))
             .cloned(),
@@ -1048,6 +1050,7 @@ fn view_tree_draw_listener_dispatch_errors_when_callback_is_missing() {
         Some(DexExecutionResult::Void)
     );
     let error = program
+        .fw()
         .dispatch_view_tree_draw_listeners(0)
         .expect_err("missing draw listener method should fail explicitly");
 
@@ -1091,6 +1094,7 @@ fn view_tree_global_layout_listener_dispatch_errors_when_callback_is_missing() {
         Some(DexExecutionResult::Void)
     );
     let error = program
+        .fw()
         .dispatch_view_tree_global_layout_listeners(0)
         .expect_err("missing global layout listener method should fail explicitly");
 
@@ -1242,6 +1246,7 @@ fn builtin_view_measure_spec_packs_mode_and_size() {
     );
     // cite: frameworks-base View.java#getDefaultSize
     program
+        .fw()
         .measure_view(&view, spec, at_most | 180, 0)
         .expect("View.measure without an onMeasure override should succeed");
     assert_eq!(
@@ -1316,7 +1321,7 @@ fn builtin_view_get_context_returns_active_activity_context() {
         },
     };
 
-    program.write_activity_receiver(activity.clone());
+    program.fw().write_activity_receiver(activity.clone());
 
     assert_eq!(
         program.invoke_builtin_method(&method, None),
@@ -1876,11 +1881,11 @@ fn builtin_view_layout_stores_bounds_and_dimensions() {
     );
     // cite: frameworks-base View.java#getLocationOnScreen, getLocationInWindow, transformFromViewToWindowSpace
     assert_eq!(
-        program.read_array_value(&location, 0),
+        program.fw().read_array_value(&location, 0),
         Some(DexValue::Int(0))
     );
     assert_eq!(
-        program.read_array_value(&location, 1),
+        program.fw().read_array_value(&location, 1),
         Some(DexValue::Int(0))
     );
 }
@@ -1901,6 +1906,7 @@ fn builtin_view_window_visible_display_frame_uses_runtime_viewport() {
     let rect = DexValue::Reference(std::rc::Rc::from("Landroid/graphics/Rect;:visible-frame"));
 
     program
+        .fw()
         .dispatch_runtime_view_frames(420, 760, 0)
         .expect("runtime viewport should be accepted");
     assert_eq!(
@@ -1975,28 +1981,18 @@ fn aosp_view_location_on_screen_uses_attach_origin_not_requested_window_layout_o
     ));
     assert!(program.write_stored_instance_field(&root, &view_layout_params_field(), window_params,));
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
+        runtime.runtime_view_roots.push(DexRuntimeViewRoot {
+            view_key: map_identity_key(&root),
+            class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
+        });
         runtime
-            .framework
-            .view
-            .runtime_view_roots
-            .push(DexRuntimeViewRoot {
-                view_key: map_identity_key(&root),
-                class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
-            });
-        runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&child), parent.clone());
-        runtime
-            .framework
-            .view
-            .view_parents
-            .insert(map_identity_key(&parent), root);
+        runtime.view_parents.insert(map_identity_key(&parent), root);
     }
 
-    assert_eq!(program.view_location_on_screen(&child), Some((11, 22)));
+    assert_eq!(program.fw().view_location_on_screen(&child), Some((11, 22)));
 }
 
 #[test]
@@ -2010,20 +2006,17 @@ fn aosp_view_update_display_list_if_dirty_replays_clean_render_nodes() {
     write_test_view_bounds(&program, &root, 0, 0, 100, 100);
     write_test_view_bounds(&program, &child, 10, 20, 80, 90);
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
         runtime
-            .framework
-            .view
             .view_group_children
             .insert(map_identity_key(&root), vec![child.clone()]);
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&child), root.clone());
     }
 
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &first_canvas, 0)
         .expect("AOSP View.updateDisplayListIfDirty first draw should record display lists");
     let root_key = map_identity_key(&root);
@@ -2035,27 +2028,17 @@ fn aosp_view_update_display_list_if_dirty_replays_clean_render_nodes() {
         "Landroid/graphics/RenderNode;:view:{child_key}"
     )));
     {
-        let runtime = program.runtime.borrow();
+        let runtime = program.runtime.framework.graphics.borrow();
         assert_eq!(
-            runtime
-                .framework
-                .graphics
-                .view_render_node_generations
-                .get(&root_key),
+            runtime.view_render_node_generations.get(&root_key),
+            Some(&1)
+        );
+        assert_eq!(
+            runtime.view_render_node_generations.get(&child_key),
             Some(&1)
         );
         assert_eq!(
             runtime
-                .framework
-                .graphics
-                .view_render_node_generations
-                .get(&child_key),
-            Some(&1)
-        );
-        assert_eq!(
-            runtime
-                .framework
-                .graphics
                 .render_node_draw_ops
                 .get(&map_identity_key(&root_render_node)),
             Some(&vec![CanvasDrawOp::RenderNode {
@@ -2065,29 +2048,20 @@ fn aosp_view_update_display_list_if_dirty_replays_clean_render_nodes() {
     }
 
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &second_canvas, 0)
         .expect("AOSP View.draw should replay a clean RenderNode display list");
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&root_key),
+        runtime.view_render_node_generations.get(&root_key),
+        Some(&1)
+    );
+    assert_eq!(
+        runtime.view_render_node_generations.get(&child_key),
         Some(&1)
     );
     assert_eq!(
         runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&child_key),
-        Some(&1)
-    );
-    assert_eq!(
-        runtime
-            .framework
-            .graphics
             .canvas_draw_ops
             .get(&map_identity_key(&second_canvas)),
         Some(&vec![CanvasDrawOp::RenderNode {
@@ -2133,20 +2107,17 @@ fn aosp_view_set_alpha_and_elevation_update_render_node_without_rerecording_disp
     write_test_view_bounds(&program, &root, 0, 0, 100, 100);
     write_test_view_bounds(&program, &child, 10, 20, 80, 90);
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
         runtime
-            .framework
-            .view
             .view_group_children
             .insert(map_identity_key(&root), vec![child.clone()]);
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&child), root.clone());
     }
 
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &first_canvas, 0)
         .expect("AOSP View.updateDisplayListIfDirty initial draw should record display lists");
     let root_key = map_identity_key(&root);
@@ -2180,44 +2151,27 @@ fn aosp_view_set_alpha_and_elevation_update_render_node_without_rerecording_disp
         Some(DexValue::Float(12.0))
     );
     {
-        let runtime = program.runtime.borrow();
-        assert!(runtime.has_traversal_request());
-        assert!(!runtime
-            .framework
-            .graphics
-            .view_render_node_dirty
-            .contains(&root_key));
-        assert!(!runtime
-            .framework
-            .graphics
-            .view_render_node_dirty
-            .contains(&child_key));
+        assert!(program.runtime.has_traversal_request());
+        let graphics = program.runtime.framework.graphics.borrow();
+        assert!(!graphics.view_render_node_dirty.contains(&root_key));
+        assert!(!graphics.view_render_node_dirty.contains(&child_key));
     }
 
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &second_canvas, 0)
         .expect("AOSP View.invalidateViewProperty should replay retained display lists");
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&root_key),
+        runtime.view_render_node_generations.get(&root_key),
+        Some(&1)
+    );
+    assert_eq!(
+        runtime.view_render_node_generations.get(&child_key),
         Some(&1)
     );
     assert_eq!(
         runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&child_key),
-        Some(&1)
-    );
-    assert_eq!(
-        runtime
-            .framework
-            .graphics
             .canvas_draw_ops
             .get(&map_identity_key(&second_canvas)),
         Some(&vec![CanvasDrawOp::RenderNode {
@@ -2254,28 +2208,21 @@ fn androidx_render_node_layer_trigger_repaint_replays_clean_view_display_list() 
     write_test_view_bounds(&program, &root, 0, 0, 100, 100);
     write_test_view_bounds(&program, &child, 0, 0, 100, 100);
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
         runtime
-            .framework
-            .view
             .view_group_children
             .insert(map_identity_key(&root), vec![child.clone()]);
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&child), root.clone());
-        runtime
-            .framework
-            .view
-            .runtime_view_roots
-            .push(DexRuntimeViewRoot {
-                view_key: map_identity_key(&root),
-                class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
-            });
+        runtime.runtime_view_roots.push(DexRuntimeViewRoot {
+            view_key: map_identity_key(&root),
+            class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
+        });
     }
 
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &first_canvas, 0)
         .expect("AOSP View.updateDisplayListIfDirty initial draw should record display lists");
     let root_key = map_identity_key(&root);
@@ -2289,9 +2236,9 @@ fn androidx_render_node_layer_trigger_repaint_replays_clean_view_display_list() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .view_render_node_generations
             .get(&root_key),
         Some(&1)
@@ -2299,9 +2246,9 @@ fn androidx_render_node_layer_trigger_repaint_replays_clean_view_display_list() 
     assert_eq!(
         program
             .runtime
-            .borrow()
             .framework
             .graphics
+            .borrow()
             .view_render_node_generations
             .get(&child_key),
         Some(&1)
@@ -2319,58 +2266,39 @@ fn androidx_render_node_layer_trigger_repaint_replays_clean_view_display_list() 
         Some(DexExecutionResult::Void)
     );
     {
-        let runtime = program.runtime.borrow();
-        assert!(runtime.has_traversal_request());
-        assert!(!runtime
-            .framework
-            .graphics
-            .view_render_node_dirty
-            .contains(&root_key));
-        assert!(!runtime
-            .framework
-            .graphics
-            .view_render_node_dirty
-            .contains(&child_key));
+        assert!(program.runtime.has_traversal_request());
+        let graphics = program.runtime.framework.graphics.borrow();
+        assert!(!graphics.view_render_node_dirty.contains(&root_key));
+        assert!(!graphics.view_render_node_dirty.contains(&child_key));
     }
 
     assert_eq!(
         program
+            .fw()
             .dispatch_runtime_view_frames(420, 760, 0)
             .expect("AndroidX RenderNodeLayer.triggerRepaint should schedule a draw traversal"),
         1
     );
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&root_key),
+        runtime.view_render_node_generations.get(&root_key),
         Some(&1)
     );
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&child_key),
+        runtime.view_render_node_generations.get(&child_key),
         Some(&1)
     );
-    assert_eq!(runtime.framework.graphics.runtime_canvas_frames.len(), 1);
+    assert_eq!(runtime.runtime_canvas_frames.len(), 1);
     assert_eq!(
         runtime
-            .framework
-            .graphics
             .canvas_draw_ops
-            .get(&runtime.framework.graphics.runtime_canvas_frames[0].canvas_key),
+            .get(&runtime.runtime_canvas_frames[0].canvas_key),
         Some(&vec![CanvasDrawOp::RenderNode {
             render_node: root_target_render_node.clone()
         }])
     );
     assert_eq!(
         runtime
-            .framework
-            .graphics
             .render_node_draw_ops
             .get(&map_identity_key(&root_target_render_node)),
         Some(&vec![CanvasDrawOp::RenderNode {
@@ -2388,30 +2316,23 @@ fn aosp_threaded_renderer_root_display_list_replays_clean_view_render_node() {
     write_test_view_bounds(&program, &root, 0, 0, 100, 100);
     write_test_view_bounds(&program, &child, 10, 20, 80, 90);
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime
-            .framework
-            .view
-            .view_group_children
-            .insert(map_identity_key(&root), vec![child.clone()]);
-        runtime
-            .framework
-            .view
-            .view_parents
-            .insert(map_identity_key(&child), root.clone());
-        runtime
-            .framework
-            .view
-            .runtime_view_roots
-            .push(DexRuntimeViewRoot {
+        {
+            let mut view = program.runtime.framework.view.borrow_mut();
+            view.view_group_children
+                .insert(map_identity_key(&root), vec![child.clone()]);
+            view.view_parents
+                .insert(map_identity_key(&child), root.clone());
+            view.runtime_view_roots.push(DexRuntimeViewRoot {
                 view_key: map_identity_key(&root),
                 class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
             });
-        runtime.request_draw_traversal();
+        }
+        program.runtime.request_draw_traversal();
     }
 
     assert_eq!(
         program
+            .fw()
             .dispatch_runtime_view_frames(420, 760, 0)
             .expect("AOSP ThreadedRenderer should record a root RenderNode target"),
         1
@@ -2428,35 +2349,21 @@ fn aosp_threaded_renderer_root_display_list_replays_clean_view_render_node() {
         "Landroid/graphics/RenderNode;:root:{root_key}"
     )));
     {
-        let runtime = program.runtime.borrow();
+        let runtime = program.runtime.framework.graphics.borrow();
         assert_eq!(
-            runtime
-                .framework
-                .graphics
-                .view_render_node_generations
-                .get(&root_key),
+            runtime.view_render_node_generations.get(&root_key),
+            Some(&1)
+        );
+        assert_eq!(
+            runtime.view_render_node_generations.get(&child_key),
+            Some(&1)
+        );
+        assert_eq!(
+            runtime.root_render_node_generations.get(&root_key),
             Some(&1)
         );
         assert_eq!(
             runtime
-                .framework
-                .graphics
-                .view_render_node_generations
-                .get(&child_key),
-            Some(&1)
-        );
-        assert_eq!(
-            runtime
-                .framework
-                .graphics
-                .root_render_node_generations
-                .get(&root_key),
-            Some(&1)
-        );
-        assert_eq!(
-            runtime
-                .framework
-                .graphics
                 .render_node_draw_ops
                 .get(&map_identity_key(&root_view_render_node)),
             Some(&vec![CanvasDrawOp::RenderNode {
@@ -2465,8 +2372,6 @@ fn aosp_threaded_renderer_root_display_list_replays_clean_view_render_node() {
         );
         assert_eq!(
             runtime
-                .framework
-                .graphics
                 .render_node_draw_ops
                 .get(&map_identity_key(&root_target_render_node)),
             Some(&vec![CanvasDrawOp::RenderNode {
@@ -2475,10 +2380,8 @@ fn aosp_threaded_renderer_root_display_list_replays_clean_view_render_node() {
         );
         assert_eq!(
             runtime
-                .framework
-                .graphics
                 .canvas_draw_ops
-                .get(&runtime.framework.graphics.runtime_canvas_frames[0].canvas_key),
+                .get(&runtime.runtime_canvas_frames[0].canvas_key),
             Some(&vec![CanvasDrawOp::RenderNode {
                 render_node: root_target_render_node.clone()
             }])
@@ -2486,47 +2389,34 @@ fn aosp_threaded_renderer_root_display_list_replays_clean_view_render_node() {
     }
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let runtime = &program.runtime;
         runtime.begin_driven_frame(0);
         runtime.request_draw_traversal();
     }
     assert_eq!(
         program
+            .fw()
             .dispatch_runtime_view_frames(420, 760, 0)
             .expect("AOSP ThreadedRenderer should replay a clean root RenderNode target"),
         1
     );
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&root_key),
+        runtime.view_render_node_generations.get(&root_key),
+        Some(&1)
+    );
+    assert_eq!(
+        runtime.view_render_node_generations.get(&child_key),
+        Some(&1)
+    );
+    assert_eq!(
+        runtime.root_render_node_generations.get(&root_key),
         Some(&1)
     );
     assert_eq!(
         runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&child_key),
-        Some(&1)
-    );
-    assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .root_render_node_generations
-            .get(&root_key),
-        Some(&1)
-    );
-    assert_eq!(
-        runtime
-            .framework
-            .graphics
             .canvas_draw_ops
-            .get(&runtime.framework.graphics.runtime_canvas_frames[0].canvas_key),
+            .get(&runtime.runtime_canvas_frames[0].canvas_key),
         Some(&vec![CanvasDrawOp::RenderNode {
             render_node: root_target_render_node
         }])
@@ -2546,41 +2436,35 @@ fn aosp_threaded_renderer_root_bounds_rerecord_without_child_rerecord() {
     write_test_view_bounds(&program, &root, 0, 0, 100, 100);
     write_test_view_bounds(&program, &child, 10, 20, 80, 90);
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime
-            .framework
-            .view
-            .view_group_children
-            .insert(map_identity_key(&root), vec![child.clone()]);
-        runtime
-            .framework
-            .view
-            .view_parents
-            .insert(map_identity_key(&child), root.clone());
-        runtime
-            .framework
-            .view
-            .runtime_view_roots
-            .push(DexRuntimeViewRoot {
+        {
+            let mut view = program.runtime.framework.view.borrow_mut();
+            view.view_group_children
+                .insert(map_identity_key(&root), vec![child.clone()]);
+            view.view_parents
+                .insert(map_identity_key(&child), root.clone());
+            view.runtime_view_roots.push(DexRuntimeViewRoot {
                 view_key: map_identity_key(&root),
                 class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
             });
-        runtime.request_draw_traversal();
+        }
+        program.runtime.request_draw_traversal();
     }
 
     assert_eq!(
         program
+            .fw()
             .dispatch_runtime_view_frames(420, 760, 0)
             .expect("AOSP ThreadedRenderer should record the initial root target"),
         1
     );
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let runtime = &program.runtime;
         runtime.begin_driven_frame(0);
         runtime.request_draw_traversal();
     }
     assert_eq!(
         program
+            .fw()
             .dispatch_runtime_view_frames(640, 800, 0)
             .expect("AOSP ThreadedRenderer should re-record root target size changes"),
         1
@@ -2591,29 +2475,17 @@ fn aosp_threaded_renderer_root_bounds_rerecord_without_child_rerecord() {
     let root_target_render_node = DexValue::Reference(std::rc::Rc::from(format!(
         "Landroid/graphics/RenderNode;:root:{root_key}"
     )));
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&root_key),
+        runtime.view_render_node_generations.get(&root_key),
         Some(&1)
     );
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&child_key),
+        runtime.view_render_node_generations.get(&child_key),
         Some(&1)
     );
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .root_render_node_generations
-            .get(&root_key),
+        runtime.root_render_node_generations.get(&root_key),
         Some(&2)
     );
     assert_eq!(
@@ -2657,25 +2529,20 @@ fn aosp_view_invalidate_recreates_dirty_child_display_list_not_clean_sibling() {
     write_test_view_bounds(&program, &first, 0, 0, 40, 40);
     write_test_view_bounds(&program, &second, 40, 0, 100, 40);
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
         runtime
-            .framework
-            .view
             .view_group_children
             .insert(map_identity_key(&root), vec![first.clone(), second.clone()]);
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&first), root.clone());
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&second), root.clone());
     }
 
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &initial_canvas, 0)
         .expect("AOSP View.updateDisplayListIfDirty initial tree draw should record all nodes");
     let root_key = map_identity_key(&root);
@@ -2687,32 +2554,21 @@ fn aosp_view_invalidate_recreates_dirty_child_display_list_not_clean_sibling() {
         Some(DexExecutionResult::Void)
     );
     program
+        .fw()
         .dispatch_runtime_view_draw(&root, &redraw_canvas, 0)
         .expect("AOSP View.invalidate should recreate dirty display lists");
 
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&root_key),
+        runtime.view_render_node_generations.get(&root_key),
         Some(&2)
     );
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&first_key),
+        runtime.view_render_node_generations.get(&first_key),
         Some(&2)
     );
     assert_eq!(
-        runtime
-            .framework
-            .graphics
-            .view_render_node_generations
-            .get(&second_key),
+        runtime.view_render_node_generations.get(&second_key),
         Some(&1)
     );
     assert_eq!(
@@ -2743,15 +2599,11 @@ fn aosp_phonewindow_set_content_view_discards_replaced_content_render_nodes() {
     write_test_view_bounds(&program, &nested, 8, 12, 72, 80);
     write_test_view_bounds(&program, &second, 0, 0, 100, 100);
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
         runtime
-            .framework
-            .view
             .view_group_children
             .insert(map_identity_key(&first), vec![nested.clone()]);
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&nested), first.clone());
     }
@@ -2765,6 +2617,7 @@ fn aosp_phonewindow_set_content_view_discards_replaced_content_render_nodes() {
     );
     assert_eq!(
         program
+            .fw()
             .dispatch_runtime_view_frames(320, 480, 0)
             .expect("AOSP PhoneWindow.setContentView should commit the first content root"),
         1
@@ -2784,35 +2637,17 @@ fn aosp_phonewindow_set_content_view_discards_replaced_content_render_nodes() {
         "Landroid/graphics/RenderNode;:root:{first_key}"
     )));
     {
-        let runtime = program.runtime.borrow();
+        let runtime = program.runtime.framework.graphics.borrow();
+        assert!(runtime.view_render_nodes.contains_key(&first_key));
+        assert!(runtime.view_render_nodes.contains_key(&nested_key));
+        assert!(runtime.root_render_nodes.contains_key(&first_key));
         assert!(runtime
-            .framework
-            .graphics
-            .view_render_nodes
-            .contains_key(&first_key));
-        assert!(runtime
-            .framework
-            .graphics
-            .view_render_nodes
-            .contains_key(&nested_key));
-        assert!(runtime
-            .framework
-            .graphics
-            .root_render_nodes
-            .contains_key(&first_key));
-        assert!(runtime
-            .framework
-            .graphics
             .render_node_draw_ops
             .contains_key(&map_identity_key(&first_view_render_node)));
         assert!(runtime
-            .framework
-            .graphics
             .render_node_draw_ops
             .contains_key(&map_identity_key(&nested_view_render_node)));
         assert!(runtime
-            .framework
-            .graphics
             .render_node_draw_ops
             .contains_key(&map_identity_key(&first_root_render_node)));
     }
@@ -2825,66 +2660,33 @@ fn aosp_phonewindow_set_content_view_discards_replaced_content_render_nodes() {
         Some(DexExecutionResult::Void)
     );
 
-    let runtime = program.runtime.borrow();
+    let view = program.runtime.framework.view.borrow();
+    let graphics = program.runtime.framework.graphics.borrow();
     assert_eq!(
-        runtime
-            .framework
-            .view
-            .view_group_children
-            .get(&content_key)
-            .cloned(),
+        view.view_group_children.get(&content_key).cloned(),
         Some(vec![second.clone()])
     );
-    assert_eq!(runtime.framework.view.view_parents.get(&first_key), None);
-    assert_eq!(
-        runtime.framework.view.view_parents.get(&second_key),
-        Some(&content)
-    );
-    assert!(!runtime
-        .framework
-        .graphics
-        .view_render_nodes
-        .contains_key(&first_key));
-    assert!(!runtime
-        .framework
-        .graphics
-        .view_render_nodes
-        .contains_key(&nested_key));
-    assert!(!runtime
-        .framework
-        .graphics
-        .root_render_nodes
-        .contains_key(&first_key));
-    assert!(!runtime
-        .framework
-        .graphics
+    assert_eq!(view.view_parents.get(&first_key), None);
+    assert_eq!(view.view_parents.get(&second_key), Some(&content));
+    assert!(!graphics.view_render_nodes.contains_key(&first_key));
+    assert!(!graphics.view_render_nodes.contains_key(&nested_key));
+    assert!(!graphics.root_render_nodes.contains_key(&first_key));
+    assert!(!graphics
         .render_node_draw_ops
         .contains_key(&map_identity_key(&first_view_render_node)));
-    assert!(!runtime
-        .framework
-        .graphics
+    assert!(!graphics
         .render_node_draw_ops
         .contains_key(&map_identity_key(&nested_view_render_node)));
-    assert!(!runtime
-        .framework
-        .graphics
+    assert!(!graphics
         .render_node_draw_ops
         .contains_key(&map_identity_key(&first_root_render_node)));
-    assert!(runtime
-        .framework
-        .graphics
-        .view_render_node_dirty
-        .contains(&content_key));
-    assert!(runtime.has_traversal_request());
-    assert!(runtime
-        .framework
-        .view
+    assert!(graphics.view_render_node_dirty.contains(&content_key));
+    assert!(view.traversal_request.layout_requested || view.traversal_request.draw_requested);
+    assert!(view
         .runtime_view_roots
         .iter()
         .any(|root| root.view_key == second_key));
-    assert!(!runtime
-        .framework
-        .view
+    assert!(!view
         .runtime_view_roots
         .iter()
         .any(|root| root.view_key == first_key));
@@ -3411,7 +3213,7 @@ fn builtin_view_listener_registration_returns_void() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.view_snapshot().click_listeners,
+        program.fw().view_snapshot().click_listeners,
         vec![DexViewClickListener {
             view_id: 2131296342,
             listener: listener.to_string(),
@@ -3421,7 +3223,7 @@ fn builtin_view_listener_registration_returns_void() {
         program.invoke_builtin_method(&click_listener, Some(&clear_click_invocation)),
         Some(DexExecutionResult::Void)
     );
-    assert!(program.view_snapshot().click_listeners.is_empty());
+    assert!(program.fw().view_snapshot().click_listeners.is_empty());
     assert_eq!(
         program.invoke_builtin_method(&long_click_listener, None),
         Some(DexExecutionResult::Void)
@@ -3500,7 +3302,7 @@ fn builtin_view_listener_registration_returns_void() {
         Some(DexExecutionResult::Int(1))
     );
     assert_eq!(
-        program.runtime.borrow().vm.handler_posts,
+        program.runtime.vm.borrow().handler_posts,
         vec![
             HandlerPost {
                 handler_key: view_handler_key.clone(),
@@ -3533,7 +3335,7 @@ fn builtin_view_listener_registration_returns_void() {
         Some(DexExecutionResult::Int(1))
     );
     assert_eq!(
-        program.runtime.borrow().vm.handler_posts,
+        program.runtime.vm.borrow().handler_posts,
         vec![
             HandlerPost {
                 handler_key: view_handler_key.clone(),
@@ -3746,6 +3548,7 @@ fn motion_event_accessors_read_stored_action_and_coordinates() {
         },
     };
     let event = program
+        .fw()
         .allocate_motion_event_with_times(1, 32.5, 48.25, 123, 123)
         .expect("MotionEvent should allocate");
     let invocation = test_invocation(vec![event.clone()]);
@@ -3838,7 +3641,7 @@ fn motion_event_accessors_read_stored_action_and_coordinates() {
         program.invoke_builtin_method(&classification, Some(&invocation)),
         Some(DexExecutionResult::Int(0))
     );
-    program.runtime.borrow_mut().vm.main_thread_uptime_millis = 456;
+    program.runtime.vm.borrow_mut().main_thread_uptime_millis = 456;
     let Some(DexExecutionResult::Value(copied)) =
         program.invoke_builtin_method(&obtain_no_history, Some(&test_invocation(vec![event])))
     else {
@@ -3898,6 +3701,7 @@ fn motion_event_tap_up_keeps_original_down_time() {
         },
     };
     let up_event = program
+        .fw()
         .allocate_motion_event_with_times(1, 10.0, 12.0, 200, 216)
         .expect("MotionEvent should allocate");
     let invocation = test_invocation(vec![up_event]);
@@ -3923,7 +3727,7 @@ fn view_perform_click_without_listener_returns_false() {
         "Landroid/view/View;:id/2131296342",
     ))]);
 
-    assert_eq!(program.perform_view_click(&invocation, 0).unwrap(), 0);
+    assert_eq!(program.fw().perform_view_click(&invocation, 0).unwrap(), 0);
 }
 
 #[test]
@@ -3955,9 +3759,9 @@ fn androidx_menuitemimpl_invoke_routes_options_item_before_popup_overlay_dismiss
     let item_id = 2131296357;
 
     {
-        let mut state = runtime.program.runtime.borrow_mut();
-        state.framework.app.action_bar_overflow_open = true;
-        state.framework.app.options_menu.push(RuntimeMenuItem {
+        let mut state = runtime.program.runtime.framework.app.borrow_mut();
+        state.action_bar_overflow_open = true;
+        state.options_menu.push(RuntimeMenuItem {
             item_id,
             title: "Settings".to_owned(),
             enabled: true,
@@ -3966,45 +3770,39 @@ fn androidx_menuitemimpl_invoke_routes_options_item_before_popup_overlay_dismiss
             icon_resource: None,
             show_as_action: 0,
         });
-        state
-            .framework
-            .app
-            .active_menu_overlays
-            .push(RuntimeMenuOverlay {
-                popup_key: "overflow-popup".to_owned(),
-                anchor_view_id: Some(2131296591),
-                list_view: DexValue::Reference(std::rc::Rc::from(
-                    "Landroid/widget/ListView;:overflow",
-                )),
-                items: vec![RuntimeMenuOverlayItem {
-                    item_id,
-                    title: "Settings".to_owned(),
-                    enabled: true,
-                    position: 0,
-                    on_click: None,
-                }],
-                menu_item_click_listener: None,
-            });
+        state.active_menu_overlays.push(RuntimeMenuOverlay {
+            popup_key: "overflow-popup".to_owned(),
+            anchor_view_id: Some(2131296591),
+            list_view: DexValue::Reference(std::rc::Rc::from("Landroid/widget/ListView;:overflow")),
+            items: vec![RuntimeMenuOverlayItem {
+                item_id,
+                title: "Settings".to_owned(),
+                enabled: true,
+                position: 0,
+                on_click: None,
+            }],
+            menu_item_click_listener: None,
+        });
     }
 
     assert_eq!(runtime.click_view_id(item_id).unwrap(), 0);
 
-    let state = runtime.program.runtime.borrow();
-    assert!(!state.framework.app.action_bar_overflow_open);
-    assert!(state.framework.app.active_menu_overlays.is_empty());
+    let state = runtime.program.runtime.framework.app.borrow();
+    assert!(!state.action_bar_overflow_open);
+    assert!(state.active_menu_overlays.is_empty());
 }
 
 #[test]
 // cite: frameworks-base PopupWindow.java#dismiss
 fn popupwindow_dismiss_visible_overlay_changes_view_snapshot() {
     let program = DexProgram::new(Vec::new());
-    let empty = program.view_snapshot();
+    let empty = program.fw().view_snapshot();
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .app
+        .borrow_mut()
         .active_menu_overlays
         .push(RuntimeMenuOverlay {
             popup_key: "overflow-popup".to_owned(),
@@ -4020,15 +3818,15 @@ fn popupwindow_dismiss_visible_overlay_changes_view_snapshot() {
             menu_item_click_listener: None,
         });
 
-    let with_overlay = program.view_snapshot();
+    let with_overlay = program.fw().view_snapshot();
     program
         .runtime
-        .borrow_mut()
         .framework
         .app
+        .borrow_mut()
         .active_menu_overlays
         .clear();
-    let dismissed = program.view_snapshot();
+    let dismissed = program.fw().view_snapshot();
 
     assert_ne!(empty, with_overlay);
     assert_eq!(empty, dismissed);
@@ -4056,10 +3854,12 @@ fn activity_runtime_click_view_id_dispatches_dialog_scoped_child_listener() {
         .program
         .write_stored_instance_field(&child, &view_id_field(), DexValue::Int(view_id));
     {
-        let mut state = runtime.program.runtime.borrow_mut();
-        state
+        runtime
+            .program
+            .runtime
             .framework
             .app
+            .borrow_mut()
             .active_dialog_overlays
             .push(RuntimeDialogOverlay {
                 dialog_key: "support".to_owned(),
@@ -4069,15 +3869,10 @@ fn activity_runtime_click_view_id_dispatches_dialog_scoped_child_listener() {
                 buttons: Vec::new(),
                 input_value: None,
             });
-        state
-            .framework
-            .view
-            .inflated_view_children
+        let mut view = runtime.program.runtime.framework.view.borrow_mut();
+        view.inflated_view_children
             .insert((map_identity_key(&root), view_id), child.clone());
-        state
-            .framework
-            .view
-            .view_click_listeners
+        view.view_click_listeners
             .insert(map_identity_key(&child), listener);
     }
 
@@ -4109,15 +3904,17 @@ fn activity_runtime_click_view_id_falls_back_to_synthetic_xml_onclick() {
         class_descriptor: std::rc::Rc::from("Lexample/MainActivity;"),
     });
 
-    runtime.program.write_activity_receiver(activity);
+    runtime.program.fw().write_activity_receiver(activity);
     runtime
         .register_declared_on_click_handler(view_id, "addButton")
         .expect("declared onClick should register on the synthetic view id");
     {
-        let mut state = runtime.program.runtime.borrow_mut();
-        state
+        runtime
+            .program
+            .runtime
             .framework
             .app
+            .borrow_mut()
             .active_dialog_overlays
             .push(RuntimeDialogOverlay {
                 dialog_key: "dialog".to_owned(),
@@ -4127,9 +3924,12 @@ fn activity_runtime_click_view_id_falls_back_to_synthetic_xml_onclick() {
                 buttons: Vec::new(),
                 input_value: None,
             });
-        state
+        runtime
+            .program
+            .runtime
             .framework
             .view
+            .borrow_mut()
             .inflated_view_children
             .insert((map_identity_key(&root), view_id), child);
     }
@@ -4158,38 +3958,53 @@ fn activity_stack_scopes_snapshot_to_top_activity() {
         class_descriptor: std::rc::Rc::from("Lexample/SettingsActivity;"),
     });
 
-    program.push_activity(
+    program.fw().push_activity(
         "Lexample/MainActivity;".to_owned(),
         main_activity,
         "onCreate(Landroid/os/Bundle;)V".to_owned(),
     );
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.app.content_layouts.push(100);
-        runtime.framework.app.inflated_layouts.push(101);
-        runtime.framework.view.view_lookup_ids.push(102);
+        let mut app = program.runtime.framework.app.borrow_mut();
+        app.content_layouts.push(100);
+        app.inflated_layouts.push(101);
+        program
+            .runtime
+            .framework
+            .view
+            .borrow_mut()
+            .view_lookup_ids
+            .push(102);
     }
-    program.push_activity(
+    program.fw().push_activity(
         "Lexample/SettingsActivity;".to_owned(),
         settings_activity.clone(),
         "onCreate(Landroid/os/Bundle;)V".to_owned(),
     );
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.app.content_layouts.push(200);
-        runtime.framework.app.inflated_layouts.push(201);
-        runtime.framework.view.view_lookup_ids.push(202);
+        let mut app = program.runtime.framework.app.borrow_mut();
+        app.content_layouts.push(200);
+        app.inflated_layouts.push(201);
+        program
+            .runtime
+            .framework
+            .view
+            .borrow_mut()
+            .view_lookup_ids
+            .push(202);
     }
     // cite: frameworks-base ViewGroup.java#addView
-    program.append_view_child(
+    program.fw().append_view_child(
         &view_reference(ANDROID_CONTENT_VIEW_ID),
-        &program.layout_reference_for_id(201),
+        &program.fw().layout_reference_for_id(201),
     );
 
-    assert_eq!(program.view_snapshot().content_layouts, vec![200]);
-    assert_eq!(program.view_snapshot().inflated_layouts, vec![201]);
-    assert_eq!(program.view_snapshot().view_lookup_ids, vec![202]);
-    assert_eq!(program.active_activity_receiver(), Some(settings_activity));
+    assert_eq!(program.fw().view_snapshot().content_layouts, vec![200]);
+    assert_eq!(program.fw().view_snapshot().inflated_layouts, vec![201]);
+    assert_eq!(program.fw().view_snapshot().view_lookup_ids, vec![202]);
+    assert_eq!(
+        program.fw().active_activity_receiver(),
+        Some(settings_activity)
+    );
 }
 
 #[test]
@@ -4203,46 +4018,59 @@ fn activity_finish_pops_top_activity_and_restores_previous_snapshot() {
         id: 2,
         class_descriptor: std::rc::Rc::from("Lexample/AboutActivity;"),
     });
-    program.push_activity(
+    program.fw().push_activity(
         "Lexample/MainActivity;".to_owned(),
         main_activity.clone(),
         "onCreate(Landroid/os/Bundle;)V".to_owned(),
     );
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.app.content_layouts.push(100);
-        runtime.framework.app.inflated_layouts.push(101);
-        runtime.framework.app.dialog_content_layouts.push(102);
-        runtime.framework.view.view_lookup_ids.push(103);
+        let mut app = program.runtime.framework.app.borrow_mut();
+        app.content_layouts.push(100);
+        app.inflated_layouts.push(101);
+        app.dialog_content_layouts.push(102);
+        program
+            .runtime
+            .framework
+            .view
+            .borrow_mut()
+            .view_lookup_ids
+            .push(103);
     }
-    program.push_activity(
+    program.fw().push_activity(
         "Lexample/AboutActivity;".to_owned(),
         about_activity.clone(),
         "onCreate(Landroid/os/Bundle;)V".to_owned(),
     );
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.app.content_layouts.push(200);
-        runtime.framework.app.inflated_layouts.push(201);
-        runtime.framework.app.dialog_content_layouts.push(202);
-        runtime.framework.view.view_lookup_ids.push(203);
+        let mut app = program.runtime.framework.app.borrow_mut();
+        app.content_layouts.push(200);
+        app.inflated_layouts.push(201);
+        app.dialog_content_layouts.push(202);
+        program
+            .runtime
+            .framework
+            .view
+            .borrow_mut()
+            .view_lookup_ids
+            .push(203);
     }
 
     program
+        .fw()
         .finish_activity(&test_invocation(vec![about_activity]), 0)
         .expect("finishing the top Activity should succeed");
 
     // cite: frameworks-base ViewGroup.java#addView
-    program.append_view_child(
+    program.fw().append_view_child(
         &view_reference(ANDROID_CONTENT_VIEW_ID),
-        &program.layout_reference_for_id(101),
+        &program.fw().layout_reference_for_id(101),
     );
 
-    assert_eq!(program.view_snapshot().content_layouts, vec![100]);
-    assert_eq!(program.view_snapshot().inflated_layouts, vec![101]);
-    assert_eq!(program.view_snapshot().view_lookup_ids, vec![103]);
-    assert_eq!(program.dialog_content_layouts(), vec![102]);
-    assert_eq!(program.active_activity_receiver(), Some(main_activity));
+    assert_eq!(program.fw().view_snapshot().content_layouts, vec![100]);
+    assert_eq!(program.fw().view_snapshot().inflated_layouts, vec![101]);
+    assert_eq!(program.fw().view_snapshot().view_lookup_ids, vec![103]);
+    assert_eq!(program.fw().dialog_content_layouts(), vec![102]);
+    assert_eq!(program.fw().active_activity_receiver(), Some(main_activity));
 }
 
 #[test]
@@ -4258,8 +4086,11 @@ fn content_view_recording_reads_layout_id_from_view_reference() {
         )),
     ]);
 
-    assert!(program.record_content_view_argument(&invocation, 1));
-    assert_eq!(program.view_snapshot().content_layouts, vec![2131492892]);
+    assert!(program.fw().record_content_view_argument(&invocation, 1));
+    assert_eq!(
+        program.fw().view_snapshot().content_layouts,
+        vec![2131492892]
+    );
 }
 
 #[test]
@@ -4274,9 +4105,9 @@ fn resource_content_view_links_inflated_root_so_later_live_children_are_findable
         }),
         DexValue::Int(2130968576),
     ]);
-    assert!(program.record_content_view_argument(&invocation, 1));
+    assert!(program.fw().record_content_view_argument(&invocation, 1));
 
-    let root = program.layout_reference_for_id(2130968576);
+    let root = program.fw().layout_reference_for_id(2130968576);
     let live_view = DexValue::Object(DexObjectRef {
         id: 900,
         class_descriptor: std::rc::Rc::from("Landroid/widget/TextView;"),
@@ -4354,6 +4185,7 @@ fn start_activity_from_implicit_intent_errors_at_named_primitive() {
         DexValue::Null,
     ]);
     let error = program
+        .fw()
         .start_activity_from_intent(&invocation, 0)
         .expect_err("implicit Intent should fail explicitly");
 
@@ -4398,6 +4230,7 @@ fn start_activity_from_action_view_web_intent_enqueues_browser_action() {
     ]);
 
     program
+        .fw()
         .start_activity_from_intent(&invocation, 0)
         .expect("ACTION_VIEW web Intent should enqueue a browser action");
 
@@ -4438,6 +4271,7 @@ fn start_activity_from_non_web_action_view_intent_errors_at_named_primitive() {
         intent,
     ]);
     let error = program
+        .fw()
         .start_activity_from_intent(&invocation, 0)
         .expect_err("non-web ACTION_VIEW Intent should fail explicitly");
 
@@ -4486,7 +4320,7 @@ fn activity_runtime_declared_on_click_errors_when_activity_method_is_missing() {
         class_descriptor: std::rc::Rc::from("Lexample/MainActivity;"),
     });
 
-    runtime.program.write_activity_receiver(activity);
+    runtime.program.fw().write_activity_receiver(activity);
     runtime
         .register_declared_on_click_handler(2131296342, "addButton")
         .expect("declared onClick should register");
@@ -4531,6 +4365,7 @@ fn view_perform_click_errors_when_listener_onclick_is_missing() {
         Some(DexExecutionResult::Void)
     );
     let error = program
+        .fw()
         .perform_view_click(&click_invocation, 0)
         .expect_err("missing listener onClick should fail explicitly");
 
@@ -4785,7 +4620,7 @@ fn builtin_choreographer_main_instance_and_callbacks_are_available() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.runtime.borrow().vm.choreographer_frame_callbacks,
+        program.runtime.vm.borrow().choreographer_frame_callbacks,
         vec![callback.clone()]
     );
     assert_eq!(
@@ -4797,8 +4632,8 @@ fn builtin_choreographer_main_instance_and_callbacks_are_available() {
     );
     assert!(program
         .runtime
-        .borrow()
         .vm
+        .borrow()
         .choreographer_frame_callbacks
         .is_empty());
     assert_eq!(
@@ -4816,14 +4651,14 @@ fn builtin_choreographer_main_instance_and_callbacks_are_available() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .choreographer_delayed_frame_callbacks
             .len(),
         1
     );
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let runtime = &program.runtime;
         runtime.advance_main_thread_uptime_to_frame(20_000_000);
         let work = runtime.take_main_thread_work_with_limit(true, None);
         assert_eq!(work.frame_callbacks, vec![delayed_callback]);
@@ -4843,8 +4678,8 @@ fn builtin_choreographer_main_instance_and_callbacks_are_available() {
     assert_eq!(
         program
             .runtime
-            .borrow()
             .vm
+            .borrow()
             .choreographer_runnable_callbacks
             .len(),
         1
@@ -4863,8 +4698,8 @@ fn builtin_choreographer_main_instance_and_callbacks_are_available() {
     );
     assert!(program
         .runtime
-        .borrow()
         .vm
+        .borrow()
         .choreographer_runnable_callbacks
         .is_empty());
     assert_eq!(
@@ -4882,7 +4717,7 @@ fn builtin_choreographer_main_instance_and_callbacks_are_available() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.runtime.borrow().vm.choreographer_runnable_callbacks[0].due_time_millis,
+        program.runtime.vm.borrow().choreographer_runnable_callbacks[0].due_time_millis,
         52
     );
     assert_eq!(
@@ -4908,8 +4743,8 @@ fn ui_thread_pump_dispatches_choreographer_frame_callbacks() {
     });
     program
         .runtime
-        .borrow_mut()
         .vm
+        .borrow_mut()
         .choreographer_frame_callbacks
         .push(callback);
 
@@ -4925,8 +4760,8 @@ fn ui_thread_pump_dispatches_choreographer_frame_callbacks() {
     );
     assert!(program
         .runtime
-        .borrow()
         .vm
+        .borrow()
         .choreographer_frame_callbacks
         .is_empty());
 }
@@ -4943,25 +4778,27 @@ fn ui_thread_work_can_leave_next_frame_callbacks_queued() {
         class_descriptor: std::rc::Rc::from("Lexample/FrameCallback;"),
     });
 
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
     runtime
         .vm
+        .borrow_mut()
         .choreographer_frame_callbacks
         .push(first_callback.clone());
 
     let work = runtime.take_main_thread_work_with_limit(true, None);
     assert_eq!(work.frame_callbacks, vec![first_callback]);
-    assert!(runtime.vm.choreographer_frame_callbacks.is_empty());
+    assert!(runtime.vm.borrow().choreographer_frame_callbacks.is_empty());
 
     runtime
         .vm
+        .borrow_mut()
         .choreographer_frame_callbacks
         .push(next_callback.clone());
     let work = runtime.take_main_thread_work_with_limit(false, None);
 
     assert!(work.frame_callbacks.is_empty());
     assert_eq!(
-        runtime.vm.choreographer_frame_callbacks,
+        runtime.vm.borrow().choreographer_frame_callbacks,
         vec![next_callback]
     );
 }
@@ -4978,13 +4815,15 @@ fn ui_thread_work_limit_leaves_extra_frame_callbacks_queued() {
         class_descriptor: std::rc::Rc::from("Lexample/FrameCallback;"),
     });
 
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
     runtime
         .vm
+        .borrow_mut()
         .choreographer_frame_callbacks
         .push(first_callback.clone());
     runtime
         .vm
+        .borrow_mut()
         .choreographer_frame_callbacks
         .push(second_callback.clone());
 
@@ -4992,7 +4831,7 @@ fn ui_thread_work_limit_leaves_extra_frame_callbacks_queued() {
 
     assert_eq!(work.frame_callbacks, vec![first_callback]);
     assert_eq!(
-        runtime.vm.choreographer_frame_callbacks,
+        runtime.vm.borrow().choreographer_frame_callbacks,
         vec![second_callback]
     );
 }
@@ -5009,7 +4848,7 @@ fn ui_thread_work_limit_leaves_extra_due_handler_posts_queued() {
         class_descriptor: std::rc::Rc::from("Lexample/Runnable;"),
     });
 
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
     runtime.post_handler_runnable(
         "reference:handler".to_owned(),
         first_runnable.clone(),
@@ -5027,8 +4866,9 @@ fn ui_thread_work_limit_leaves_extra_due_handler_posts_queued() {
 
     assert_eq!(work.handler_posts.len(), 1);
     assert_eq!(work.handler_posts[0].runnable, first_runnable);
-    assert_eq!(runtime.vm.handler_posts.len(), 1);
-    assert_eq!(runtime.vm.handler_posts[0].runnable, second_runnable);
+    let vm = runtime.vm.borrow();
+    assert_eq!(vm.handler_posts.len(), 1);
+    assert_eq!(vm.handler_posts[0].runnable, second_runnable);
 }
 
 #[test]
@@ -5043,10 +4883,11 @@ fn ui_thread_work_delivers_due_handler_posts_before_frame_callbacks() {
         class_descriptor: std::rc::Rc::from("Lexample/FrameCallback;"),
     });
 
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
     runtime.post_handler_runnable("reference:handler".to_owned(), runnable.clone(), 0, false);
     runtime
         .vm
+        .borrow_mut()
         .choreographer_frame_callbacks
         .push(frame_callback.clone());
 
@@ -5055,7 +4896,7 @@ fn ui_thread_work_delivers_due_handler_posts_before_frame_callbacks() {
     assert_eq!(work.handler_posts[0].runnable, runnable);
     assert!(work.frame_callbacks.is_empty());
     assert_eq!(
-        runtime.vm.choreographer_frame_callbacks,
+        runtime.vm.borrow().choreographer_frame_callbacks,
         vec![frame_callback]
     );
 }
@@ -5063,7 +4904,7 @@ fn ui_thread_work_delivers_due_handler_posts_before_frame_callbacks() {
 #[test]
 fn choreographer_frame_time_advances_one_vsync_per_batch() {
     let program = DexProgram::new(Vec::new());
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     assert_eq!(runtime.take_frame_time_nanos(), 16_666_666);
     assert_eq!(runtime.take_frame_time_nanos(), 33_333_332);
@@ -5073,7 +4914,7 @@ fn choreographer_frame_time_advances_one_vsync_per_batch() {
 #[test]
 fn frame_interval_can_be_reconfigured_before_the_clock_starts() {
     let program = DexProgram::new(Vec::new());
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     assert_eq!(runtime.frame_interval_nanos(), 16_666_666);
 
@@ -5086,7 +4927,7 @@ fn frame_interval_can_be_reconfigured_before_the_clock_starts() {
 #[test]
 fn set_frame_interval_does_not_rewind_a_running_clock() {
     let program = DexProgram::new(Vec::new());
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     assert_eq!(runtime.take_frame_time_nanos(), 16_666_666);
 
@@ -5098,7 +4939,7 @@ fn set_frame_interval_does_not_rewind_a_running_clock() {
 #[test]
 fn skipped_frame_intervals_jump_the_clock_to_real_elapsed_time() {
     let program = DexProgram::new(Vec::new());
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     runtime.advance_frame_clock_by_skipped_intervals(4);
 
@@ -5121,7 +4962,7 @@ fn fixed_frame_rate_config_sets_the_choreographer_interval() {
         None,
         config,
     );
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     assert_eq!(runtime.frame_interval_nanos(), 8_333_333);
     assert_eq!(runtime.take_frame_time_nanos(), 8_333_333);
@@ -5134,19 +4975,19 @@ fn frame_time_advances_uptime_for_due_handler_posts() {
         id: 9,
         class_descriptor: std::rc::Rc::from("Lexample/Runnable;"),
     });
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     runtime.post_handler_runnable("reference:handler".to_owned(), runnable.clone(), 16, false);
 
     let work = runtime.take_main_thread_work_with_limit(true, None);
     assert!(work.handler_posts.is_empty());
-    assert_eq!(runtime.vm.main_thread_uptime_millis, 0);
+    assert_eq!(runtime.vm.borrow().main_thread_uptime_millis, 0);
 
     let frame_time_nanos = runtime.take_frame_time_nanos();
     runtime.advance_main_thread_uptime_to_frame(frame_time_nanos);
 
     let work = runtime.take_main_thread_work_with_limit(false, None);
-    assert_eq!(runtime.vm.main_thread_uptime_millis, 16);
+    assert_eq!(runtime.vm.borrow().main_thread_uptime_millis, 16);
     assert_eq!(work.handler_posts.len(), 1);
     assert_eq!(work.handler_posts[0].runnable, runnable);
 }
@@ -5158,7 +4999,7 @@ fn idle_loop_can_advance_uptime_to_the_next_timed_event() {
         id: 9,
         class_descriptor: std::rc::Rc::from("Lexample/Runnable;"),
     });
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     runtime.post_handler_runnable("reference:handler".to_owned(), runnable.clone(), 16, false);
 
@@ -5167,7 +5008,7 @@ fn idle_loop_can_advance_uptime_to_the_next_timed_event() {
     assert!(runtime.advance_main_thread_uptime_to_next_timed_event(17));
 
     let work = runtime.take_main_thread_work_with_limit(false, None);
-    assert_eq!(runtime.vm.main_thread_uptime_millis, 16);
+    assert_eq!(runtime.vm.borrow().main_thread_uptime_millis, 16);
     assert_eq!(work.handler_posts.len(), 1);
     assert_eq!(work.handler_posts[0].runnable, runnable);
 }
@@ -5180,7 +5021,7 @@ fn ui_thread_pump_does_not_advance_to_future_handler_posts() {
         class_descriptor: std::rc::Rc::from("Lexample/Runnable;"),
     });
 
-    program.runtime.borrow_mut().post_handler_runnable(
+    program.runtime.post_handler_runnable(
         "reference:handler".to_owned(),
         runnable.clone(),
         5_000,
@@ -5191,19 +5032,19 @@ fn ui_thread_pump_does_not_advance_to_future_handler_posts() {
         .dispatch_pending_main_loop(420, 760, 0)
         .expect("future Handler.postDelayed work should not dispatch");
 
-    let runtime = program.runtime.borrow();
+    let runtime = program.runtime.vm.borrow();
     assert_eq!(dispatched, 0);
-    assert_eq!(runtime.vm.main_thread_uptime_millis, 0);
-    assert_eq!(runtime.vm.handler_posts.len(), 1);
-    assert_eq!(runtime.vm.handler_posts[0].runnable, runnable);
-    assert_eq!(runtime.vm.handler_posts[0].delay_millis, 5_000);
-    assert_eq!(runtime.vm.handler_posts[0].due_time_millis, 5_000);
+    assert_eq!(runtime.main_thread_uptime_millis, 0);
+    assert_eq!(runtime.handler_posts.len(), 1);
+    assert_eq!(runtime.handler_posts[0].runnable, runnable);
+    assert_eq!(runtime.handler_posts[0].delay_millis, 5_000);
+    assert_eq!(runtime.handler_posts[0].due_time_millis, 5_000);
 }
 
 #[test]
 fn ui_thread_pump_limit_can_leave_traversal_work_pending() {
     let program = DexProgram::new(Vec::new());
-    program.runtime.borrow_mut().request_draw_traversal();
+    program.runtime.request_draw_traversal();
 
     let dispatched = program
         .dispatch_pending_main_loop_with_budget(420, 760, 0, 0, None)
@@ -5211,13 +5052,13 @@ fn ui_thread_pump_limit_can_leave_traversal_work_pending() {
         .dispatched;
 
     assert_eq!(dispatched, 0);
-    assert!(program.runtime.borrow().has_traversal_request());
+    assert!(program.runtime.has_traversal_request());
 }
 
 #[test]
 fn aosp_viewroot_dotraversal_dispatches_one_traversal_per_driven_frame() {
     let program = DexProgram::new(Vec::new());
-    let mut runtime = program.runtime.borrow_mut();
+    let runtime = &program.runtime;
 
     runtime.begin_driven_frame(0);
     runtime.request_draw_traversal();
@@ -5912,7 +5753,7 @@ fn builtin_view_set_visibility_returns_void() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.view_snapshot().view_visibilities,
+        program.fw().view_snapshot().view_visibilities,
         vec![DexViewVisibility {
             view_id: 2131296715,
             visibility: 8,
@@ -6733,7 +6574,7 @@ fn builtin_view_manager_add_view_attaches_runtime_root() {
         Some(layout_params)
     );
     assert_eq!(
-        program.view_snapshot().runtime_view_roots,
+        program.fw().view_snapshot().runtime_view_roots,
         vec![DexRuntimeViewRoot {
             view_key: "reference:Landroid/view/View;:popup".to_owned(),
             class_descriptor: "Landroid/view/View;".to_owned(),
@@ -6754,7 +6595,7 @@ fn builtin_view_manager_add_view_attaches_runtime_root() {
         program.read_stored_instance_field(&view, &view_layout_params_field()),
         Some(updated_layout_params)
     );
-    assert_eq!(program.view_snapshot().runtime_view_roots.len(), 1);
+    assert_eq!(program.fw().view_snapshot().runtime_view_roots.len(), 1);
 }
 
 #[test]
@@ -6878,18 +6719,12 @@ fn aosp_view_is_hardware_accelerated_requires_attach_info_hardware_window() {
     );
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
+        runtime.runtime_view_roots.push(DexRuntimeViewRoot {
+            view_key: map_identity_key(&root),
+            class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
+        });
         runtime
-            .framework
-            .view
-            .runtime_view_roots
-            .push(DexRuntimeViewRoot {
-                view_key: map_identity_key(&root),
-                class_descriptor: "Landroid/view/ViewGroup;".to_owned(),
-            });
-        runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&child), root.clone());
     }
@@ -6949,16 +6784,19 @@ fn dynamic_container_children_snapshot_materializes_addview_rows_under_xml_conta
     ));
 
     assert!(program
+        .fw()
         .view_group_add_view(&test_invocation(vec![row.clone(), image.clone()]))
         .is_some());
     assert!(program
+        .fw()
         .view_group_add_view(&test_invocation(vec![row.clone(), label.clone()]))
         .is_some());
     assert!(program
+        .fw()
         .view_group_add_view(&test_invocation(vec![container, row]))
         .is_some());
 
-    let snapshot = program.dynamic_container_children_snapshot();
+    let snapshot = program.fw().dynamic_container_children_snapshot();
     assert_eq!(snapshot.len(), 1);
     let group = &snapshot[0];
     assert_eq!(group.container_view_id, container_view_id as u32);
@@ -7012,15 +6850,17 @@ fn dynamic_container_children_snapshot_mints_a_click_id_preserving_the_real_rece
     );
 
     assert!(program
+        .fw()
         .view_group_add_view(&test_invocation(vec![container, row.clone()]))
         .is_some());
 
-    let snapshot = program.dynamic_container_children_snapshot();
+    let snapshot = program.fw().dynamic_container_children_snapshot();
     let click_id = snapshot[0].children[0]
         .click_id
         .expect("row with a click listener should get a synthetic click id");
 
     let resolved = program
+        .fw()
         .dynamic_view_click_target(click_id)
         .expect("click id should resolve back to the row object");
     assert_eq!(resolved, row);
@@ -7673,7 +7513,10 @@ fn builtin_view_find_view_by_id_returns_null_when_id_is_absent() {
         program.invoke_builtin_method(&method, Some(&invocation)),
         Some(DexExecutionResult::Value(DexValue::Null))
     );
-    assert_eq!(program.view_snapshot().view_lookup_ids, vec![2131427805]);
+    assert_eq!(
+        program.fw().view_snapshot().view_lookup_ids,
+        vec![2131427805]
+    );
 }
 
 #[test]
@@ -7697,9 +7540,9 @@ fn builtin_view_find_view_by_id_returns_registered_inflated_child() {
 
     program
         .runtime
-        .borrow_mut()
         .framework
         .view
+        .borrow_mut()
         .inflated_view_children
         .insert((map_identity_key(&root), 16908310), child.clone());
 
@@ -7728,14 +7571,16 @@ fn builtin_view_find_view_by_id_returns_active_layout_child_for_decor_receiver()
     let child = layout_child_reference(42, 2131296322, "Landroidx/appcompat/widget/Toolbar;");
 
     {
-        let mut runtime = program.runtime.borrow_mut();
-        runtime.framework.app.content_layouts.push(42);
-        runtime
+        let mut app = program.runtime.framework.app.borrow_mut();
+        app.content_layouts.push(42);
+        program
+            .runtime
             .framework
             .view
+            .borrow_mut()
             .inflated_view_children
             .insert((map_identity_key(&root), 2131296322), child.clone());
-        runtime.framework.app.activity_stack.push(RuntimeActivity {
+        app.activity_stack.push(RuntimeActivity {
             class_descriptor: "Lexample/SettingsActivity;".to_owned(),
             receiver: DexValue::Reference(std::rc::Rc::from("Lexample/SettingsActivity;:activity")),
             method_signature: "onCreate(Landroid/os/Bundle;)V".to_owned(),
@@ -7963,7 +7808,7 @@ fn builtin_viewgroup_hierarchy_change_listener_stores_and_clears() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.runtime.borrow().framework.view.view_group_children[&map_identity_key(&group)],
+        program.runtime.framework.view.borrow().view_group_children[&map_identity_key(&group)],
         vec![child]
     );
 }
@@ -7998,7 +7843,9 @@ fn viewgroup_add_view_dispatch_errors_when_listener_callback_is_missing() {
     );
 
     assert_eq!(
-        program.notify_view_hierarchy_change(&group, &child, "onChildViewAdded"),
+        program
+            .fw()
+            .notify_view_hierarchy_change(&group, &child, "onChildViewAdded"),
         None
     );
 }
@@ -8267,11 +8114,14 @@ fn builtin_relative_layout_params_add_rule_stores_rule_subject() {
         Some(DexExecutionResult::Void)
     );
     assert_eq!(
-        program.read_stored_instance_field(
-            &layout_params,
-            &relative_layout_params_rule_field(CENTER_IN_PARENT)
-        ),
-        Some(DexValue::Int(TRUE))
+        program
+            .runtime
+            .framework
+            .view
+            .borrow()
+            .relative_layout_rules
+            .get(&(map_identity_key(&layout_params), CENTER_IN_PARENT)),
+        Some(&TRUE)
     );
 }
 
@@ -8296,20 +8146,14 @@ fn builtin_view_is_shown_walks_ancestors_for_visibility_and_attachment() {
     const GONE: i32 = 8;
 
     {
-        let mut runtime = program.runtime.borrow_mut();
+        let mut runtime = program.runtime.framework.view.borrow_mut();
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&attached_child), parent.clone());
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&hidden_child), parent.clone());
         runtime
-            .framework
-            .view
             .view_parents
             .insert(map_identity_key(&parent), decor_view_reference());
     }

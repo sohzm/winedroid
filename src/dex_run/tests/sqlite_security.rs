@@ -42,20 +42,28 @@ fn sqlite_authorizer_blocks_host_filename_operations_and_preserves_plain_vacuum(
     let database = DexValue::Reference(std::rc::Rc::from("database"));
     let database_path = directory.path().join("main.db");
     program
+        .fw()
         .register_sqlite_database_path(&database, &database_path)
         .unwrap();
 
     assert_eq!(
+        program.fw().sqlite_execute_database_sql(
+            &database,
+            "CREATE TABLE records (value INTEGER)",
+            &[],
+        ),
+        Some(())
+    );
+    assert_eq!(
         program
-            .sqlite_execute_database_sql(&database, "CREATE TABLE records (value INTEGER)", &[],),
+            .fw()
+            .sqlite_execute_database_sql(&database, "INSERT INTO records VALUES (1)", &[],),
         Some(())
     );
     assert_eq!(
-        program.sqlite_execute_database_sql(&database, "INSERT INTO records VALUES (1)", &[],),
-        Some(())
-    );
-    assert_eq!(
-        program.sqlite_execute_database_sql(&database, "VACUUM", &[]),
+        program
+            .fw()
+            .sqlite_execute_database_sql(&database, "VACUUM", &[]),
         Some(())
     );
 
@@ -65,7 +73,9 @@ fn sqlite_authorizer_blocks_host_filename_operations_and_preserves_plain_vacuum(
         sqlite_test_path_literal(&literal_attachment)
     );
     assert_eq!(
-        program.sqlite_execute_database_sql(&database, &literal_sql, &[]),
+        program
+            .fw()
+            .sqlite_execute_database_sql(&database, &literal_sql, &[]),
         None
     );
 
@@ -76,13 +86,15 @@ fn sqlite_authorizer_blocks_host_filename_operations_and_preserves_plain_vacuum(
         sqlite_test_path_literal(&expression_stem)
     );
     assert_eq!(
-        program.sqlite_execute_database_sql(&database, &expression_sql, &[]),
+        program
+            .fw()
+            .sqlite_execute_database_sql(&database, &expression_sql, &[]),
         None
     );
 
     let bound_attachment = directory.path().join("bound.db");
     assert_eq!(
-        program.sqlite_execute_database_sql(
+        program.fw().sqlite_execute_database_sql(
             &database,
             "ATTACH DATABASE ? AS bound",
             &[Value::Text(bound_attachment.to_string_lossy().into_owned())],
@@ -100,20 +112,24 @@ fn sqlite_authorizer_blocks_host_filename_operations_and_preserves_plain_vacuum(
         sqlite_test_string_literal(&uri)
     );
     assert_eq!(
-        program.sqlite_execute_database_sql(&database, &uri_sql, &[]),
+        program
+            .fw()
+            .sqlite_execute_database_sql(&database, &uri_sql, &[]),
         None
     );
 
     let vacuum_output = directory.path().join("vacuum.db");
     let vacuum_sql = format!("VACUUM INTO {}", sqlite_test_path_literal(&vacuum_output));
     assert_eq!(
-        program.sqlite_execute_database_sql(&database, &vacuum_sql, &[]),
+        program
+            .fw()
+            .sqlite_execute_database_sql(&database, &vacuum_sql, &[]),
         None
     );
 
     let bound_vacuum_output = directory.path().join("bound-vacuum.db");
     assert_eq!(
-        program.sqlite_execute_database_sql(
+        program.fw().sqlite_execute_database_sql(
             &database,
             "VACUUM INTO ?",
             &[Value::Text(
@@ -129,6 +145,7 @@ fn sqlite_authorizer_blocks_host_filename_operations_and_preserves_plain_vacuum(
         sqlite_test_path_literal(&query_vacuum_output)
     );
     assert!(program
+        .fw()
         .sqlite_raw_query_result(&database, &query_vacuum_sql, &[])
         .is_none());
 
@@ -145,6 +162,7 @@ fn sqlite_authorizer_blocks_host_filename_operations_and_preserves_plain_vacuum(
     }
 
     let result = program
+        .fw()
         .sqlite_raw_query_result(&database, "SELECT COUNT(*) FROM records", &[])
         .unwrap();
     assert_eq!(result.rows, vec![vec![DexValue::Long(1)]]);
@@ -157,21 +175,28 @@ fn sqlite_authorizer_blocks_host_path_pragmas_and_preserves_schema_pragmas() {
     let database = DexValue::Reference(std::rc::Rc::from("database"));
     let database_path = directory.path().join("main.db");
     program
+        .fw()
         .register_sqlite_database_path(&database, &database_path)
         .unwrap();
     assert_eq!(
-        program
-            .sqlite_execute_database_sql(&database, "CREATE TABLE records (value INTEGER)", &[],),
+        program.fw().sqlite_execute_database_sql(
+            &database,
+            "CREATE TABLE records (value INTEGER)",
+            &[],
+        ),
         Some(())
     );
 
     assert!(program
+        .fw()
         .sqlite_raw_query_result(&database, "PrAgMa DaTaBaSe_LiSt", &[])
         .is_none());
     assert!(program
+        .fw()
         .sqlite_raw_query_result(&database, "SELECT file FROM pragma_database_list", &[])
         .is_none());
     assert!(program
+        .fw()
         .sqlite_raw_query_result(&database, "PRAGMA temp_store_directory", &[])
         .is_none());
 
@@ -180,11 +205,14 @@ fn sqlite_authorizer_blocks_host_path_pragmas_and_preserves_schema_pragmas() {
         sqlite_test_path_literal(directory.path())
     );
     assert_eq!(
-        program.sqlite_execute_database_sql(&database, &directory_pragma, &[]),
+        program
+            .fw()
+            .sqlite_execute_database_sql(&database, &directory_pragma, &[]),
         None
     );
 
     let table_info = program
+        .fw()
         .sqlite_raw_query_result(&database, "PRAGMA table_info(records)", &[])
         .unwrap();
     assert_eq!(table_info.rows.len(), 1);
@@ -202,15 +230,19 @@ fn sqlite_exec_sql_ignores_statements_after_the_first_android_statement() {
     let program = DexProgram::new(Vec::new());
     let database = DexValue::Reference(std::rc::Rc::from("database"));
     program
+        .fw()
         .register_sqlite_database_path(&database, &directory.path().join("main.db"))
         .unwrap();
     assert_eq!(
-        program
-            .sqlite_execute_database_sql(&database, "CREATE TABLE records (value INTEGER)", &[],),
+        program.fw().sqlite_execute_database_sql(
+            &database,
+            "CREATE TABLE records (value INTEGER)",
+            &[],
+        ),
         Some(())
     );
     assert_eq!(
-        program.sqlite_execute_database_sql(
+        program.fw().sqlite_execute_database_sql(
             &database,
             "INSERT INTO records VALUES (1); INSERT INTO records VALUES (2)",
             &[],
@@ -219,6 +251,7 @@ fn sqlite_exec_sql_ignores_statements_after_the_first_android_statement() {
     );
 
     let result = program
+        .fw()
         .sqlite_raw_query_result(&database, "SELECT value FROM records", &[])
         .unwrap();
     assert_eq!(result.rows, vec![vec![DexValue::Long(1)]]);

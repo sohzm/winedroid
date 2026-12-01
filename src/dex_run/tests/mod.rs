@@ -38,15 +38,22 @@ mod sqlite_security;
 mod static_bootstrap;
 mod third_party_runtime;
 
+#[cfg(all(feature = "jit", not(target_family = "wasm")))]
 #[test]
-fn installed_runtime_dir_only_applies_to_installed_source_apk() {
+fn aot_cache_dir_derives_from_explicit_runtime_dir_without_filename_guessing() {
     assert_eq!(
-        super::installed_runtime_dir(Path::new("/tmp/winedroid/apps/com.example/source.apk")),
-        Some(PathBuf::from("/tmp/winedroid/apps/com.example/runtime"))
+        super::aot_cache_dir(
+            Some(Path::new("/tmp/winedroid/apps/com.example/runtime")),
+            None,
+        ),
+        Some(PathBuf::from("/tmp/winedroid/apps/com.example/oat"))
     );
     assert_eq!(
-        super::installed_runtime_dir(Path::new("/tmp/winedroid/apps/com.example/base.apk")),
-        None
+        super::aot_cache_dir(
+            None,
+            Some(Path::new("/tmp/winedroid/apps/com.example/data")),
+        ),
+        Some(PathBuf::from("/tmp/winedroid/apps/com.example/oat"))
     );
-    assert_eq!(super::installed_runtime_dir(Path::new("source.apk")), None);
+    assert_eq!(super::aot_cache_dir(None, None), None);
 }

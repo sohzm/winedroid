@@ -226,7 +226,7 @@ fn set_scale_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
     let changed = call.read_field(&args[0], &field) != Some(args[1].clone());
     call.write_field(&args[0], &field, args[1].clone());
     if changed {
-        call.program().fw_request_layout_traversal();
+        call.view_mut().request_layout_traversal();
     }
     Ok(Some(DexExecutionResult::Void))
 }
@@ -236,8 +236,8 @@ fn set_visibility(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_view_visibility(invocation)
+        .vm()
+        .write_view_visibility(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -246,8 +246,8 @@ fn set_image_resource(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_image_view_resource(invocation)
+        .vm()
+        .write_image_view_resource(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -256,8 +256,8 @@ fn set_image_drawable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_image_view_drawable(invocation)
+        .vm()
+        .write_image_view_drawable(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -266,8 +266,8 @@ fn get_drawable(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_image_view_drawable(invocation)
+        .vm()
+        .read_image_view_drawable(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -276,8 +276,8 @@ fn set_image_tint_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_image_view_tint_list(invocation)
+        .vm()
+        .write_image_view_tint_list(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -286,8 +286,8 @@ fn get_image_tint_list(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_image_view_tint_list(invocation)
+        .vm()
+        .read_image_view_tint_list(invocation)
         .map(DexExecutionResult::Value))
 }
 
@@ -296,8 +296,8 @@ fn set_image_tint_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_write_image_view_tint_mode(invocation)
+        .vm()
+        .write_image_view_tint_mode(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 
@@ -306,7 +306,7 @@ fn get_image_tint_mode(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
         return Ok(None);
     };
     Ok(call
-        .program()
-        .fw_read_image_view_tint_mode(invocation)
+        .vm()
+        .read_image_view_tint_mode(invocation)
         .map(DexExecutionResult::Value))
 }
