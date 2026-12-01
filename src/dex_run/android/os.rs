@@ -1107,14 +1107,14 @@ impl DexProgram {
         Some(())
     }
 
+    // cite: libcore Reference.java#get
+    // A cleared or never-initialized reference reads as null.
     pub(crate) fn weak_reference_get(
         &self,
         invocation: Option<&DexInvocation>,
     ) -> Option<DexValue> {
         let Some(invocation) = invocation else {
-            return Some(DexValue::Reference(std::rc::Rc::from(
-                "Landroidx/lifecycle/LifecycleOwner;",
-            )));
+            return Some(DexValue::Null);
         };
 
         if invocation.arguments.len() != 1 {
@@ -1129,9 +1129,7 @@ impl DexProgram {
                 .weak_reference_values
                 .get_value(&invocation.arguments[0])
                 .cloned()
-                .unwrap_or(DexValue::Reference(std::rc::Rc::from(
-                    "Landroidx/lifecycle/LifecycleOwner;",
-                ))),
+                .unwrap_or(DexValue::Null),
         )
     }
 

@@ -2174,15 +2174,11 @@ fn builtin_weak_reference_get_returns_lifecycle_owner_reference() {
 
     assert_eq!(
         program.invoke_builtin_method(&weak_reference_get, None),
-        Some(DexExecutionResult::Value(DexValue::Reference(
-            std::rc::Rc::from("Landroidx/lifecycle/LifecycleOwner;")
-        )))
+        Some(DexExecutionResult::Value(DexValue::Null))
     );
     assert_eq!(
         program.invoke_builtin_method(&reference_get, None),
-        Some(DexExecutionResult::Value(DexValue::Reference(
-            std::rc::Rc::from("Landroidx/lifecycle/LifecycleOwner;")
-        )))
+        Some(DexExecutionResult::Value(DexValue::Null))
     );
     assert_eq!(
         program.invoke_builtin_method(&constructor, Some(&constructor_invocation)),

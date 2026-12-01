@@ -444,6 +444,40 @@ impl DexActivityRuntime {
     }
 }
 
+#[derive(Clone)]
+pub(crate) struct DexCallFrame {
+    pub class_descriptor: Rc<str>,
+    pub method_name: Rc<str>,
+}
+
+thread_local! {
+    static DEX_CALL_FRAMES: RefCell<Vec<DexCallFrame>> = const { RefCell::new(Vec::new()) };
+}
+
+pub(crate) struct DexCallFrameGuard;
+
+impl Drop for DexCallFrameGuard {
+    fn drop(&mut self) {
+        DEX_CALL_FRAMES.with(|frames| {
+            frames.borrow_mut().pop();
+        });
+    }
+}
+
+fn push_dex_call_frame(class_descriptor: &str, method_name: &str) -> DexCallFrameGuard {
+    DEX_CALL_FRAMES.with(|frames| {
+        frames.borrow_mut().push(DexCallFrame {
+            class_descriptor: Rc::from(class_descriptor),
+            method_name: Rc::from(method_name),
+        });
+    });
+    DexCallFrameGuard
+}
+
+pub(crate) fn dex_call_frames_snapshot() -> Vec<DexCallFrame> {
+    DEX_CALL_FRAMES.with(|frames| frames.borrow().clone())
+}
+
 pub(crate) struct DexProgram {
     strict_missing: bool,
     dex_files: Vec<DexFile>,
@@ -2665,6 +2699,8 @@ impl DexProgram {
             return self.missing_code_method(&resolved.method);
         }
 
+        let _call_frame_guard =
+            push_dex_call_frame(&resolved.class_descriptor, &resolved.method.name);
         let code = self.code_item(resolved)?;
 
         if let Some(apk_path) = apk_path {
@@ -2786,6 +2822,8 @@ impl DexProgram {
             return self.missing_code_method(&resolved.method);
         }
 
+        let _call_frame_guard =
+            push_dex_call_frame(&resolved.class_descriptor, &resolved.method.name);
         let code = self.code_item(resolved)?;
         #[cfg(all(feature = "jit", not(target_family = "wasm")))]
         if jit_dispatch_enabled() {
@@ -5633,7 +5671,13 @@ fn invoke_uncached_code_from_frame(
 
     match invocation.kind() {
         DexInvokeKind::Static | DexInvokeKind::Direct => {
-            let Some(resolved) = handler.program.resolve_exact_method(&method)? else {
+            let resolved = match handler.program.resolve_exact_method(&method)? {
+                Some(resolved) => Some(resolved),
+                None => handler
+                    .program
+                    .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, &method)?,
+            };
+            let Some(resolved) = resolved else {
                 return Ok(None);
             };
             invoke_resolved_code_from_frame(handler, invocation, method_key, None, resolved)

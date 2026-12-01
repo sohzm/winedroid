@@ -631,10 +631,12 @@ fn get_content_resolver(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecu
     ))))
 }
 
-fn get_application_info(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
-        Rc::from("Landroid/content/pm/ApplicationInfo;.bootstrap"),
-    ))))
+fn get_application_info(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    // cite: frameworks-base Context.java#getApplicationInfo
+    Ok(call
+        .program()
+        .context_application_info()
+        .map(DexExecutionResult::Value))
 }
 
 fn get_system_service(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

@@ -3811,7 +3811,7 @@ fn fast_reference_get(
         .weak_reference_values
         .get_id(id)
         .cloned()
-        .unwrap_or_else(|| DexValue::Reference(Rc::from("Landroidx/lifecycle/LifecycleOwner;")));
+        .unwrap_or(DexValue::Null);
     raw_value(value)
 }
 

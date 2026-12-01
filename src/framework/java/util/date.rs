@@ -130,6 +130,105 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
             },
         ],
     },
+    // cite: libcore TimeZone.java#TimeZone
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/TimeZone;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Ljava/io/Serializable;", "Ljava/lang/Cloneable;"],
+        modifiers: ACC_PUBLIC | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            // cite: libcore TimeZone.java#getTimeZone, getDefault
+            MethodSpec {
+                name: "getTimeZone",
+                proto: "(Ljava/lang/String;)Ljava/util/TimeZone;",
+                handler: time_zone_get_time_zone,
+            },
+            MethodSpec {
+                name: "getDefault",
+                proto: "()Ljava/util/TimeZone;",
+                handler: time_zone_get_default,
+            },
+            // cite: libcore TimeZone.java#getID, setID
+            MethodSpec {
+                name: "getID",
+                proto: "()Ljava/lang/String;",
+                handler: time_zone_get_id,
+            },
+            MethodSpec {
+                name: "setID",
+                proto: "(Ljava/lang/String;)V",
+                handler: time_zone_noop,
+            },
+            // cite: libcore TimeZone.java#getOffset, getRawOffset, setRawOffset, getDSTSavings
+            MethodSpec {
+                name: "getOffset",
+                proto: "(J)I",
+                handler: time_zone_zero,
+            },
+            MethodSpec {
+                name: "getOffset",
+                proto: "(IIIIII)I",
+                handler: time_zone_zero,
+            },
+            MethodSpec {
+                name: "getRawOffset",
+                proto: "()I",
+                handler: time_zone_zero,
+            },
+            MethodSpec {
+                name: "setRawOffset",
+                proto: "(I)V",
+                handler: time_zone_noop,
+            },
+            MethodSpec {
+                name: "getDSTSavings",
+                proto: "()I",
+                handler: time_zone_zero,
+            },
+            // cite: libcore TimeZone.java#useDaylightTime, inDaylightTime
+            MethodSpec {
+                name: "useDaylightTime",
+                proto: "()Z",
+                handler: time_zone_zero,
+            },
+            MethodSpec {
+                name: "inDaylightTime",
+                proto: "(Ljava/util/Date;)Z",
+                handler: time_zone_zero,
+            },
+            // cite: libcore TimeZone.java#getDisplayName
+            MethodSpec {
+                name: "getDisplayName",
+                proto: "()Ljava/lang/String;",
+                handler: time_zone_get_id,
+            },
+            MethodSpec {
+                name: "getDisplayName",
+                proto: "(ZI)Ljava/lang/String;",
+                handler: time_zone_get_id,
+            },
+            MethodSpec {
+                name: "getDisplayName",
+                proto: "(ZILjava/util/Locale;)Ljava/lang/String;",
+                handler: time_zone_get_id,
+            },
+            // cite: libcore TimeZone.java#hasSameRules, clone
+            MethodSpec {
+                name: "hasSameRules",
+                proto: "(Ljava/util/TimeZone;)Z",
+                handler: time_zone_one,
+            },
+            MethodSpec {
+                name: "clone",
+                proto: "()Ljava/lang/Object;",
+                handler: time_zone_clone,
+            },
+        ],
+    },
 ];
 
 fn date_init_now(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -164,6 +263,60 @@ fn date_get_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         return Ok(None);
     };
     Ok(Some(DexExecutionResult::Value(DexValue::Long(millis))))
+}
+
+fn time_zone_reference(id: &str) -> DexValue {
+    DexValue::Reference(Rc::from(format!("Ljava/util/TimeZone;:{id}")))
+}
+
+fn time_zone_id(value: &DexValue) -> String {
+    match value {
+        DexValue::Reference(reference) => reference
+            .strip_prefix("Ljava/util/TimeZone;:")
+            .unwrap_or("GMT")
+            .to_owned(),
+        _ => "GMT".to_owned(),
+    }
+}
+
+fn time_zone_get_time_zone(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(DexValue::String(id)) = call.arg(0) else {
+        return Ok(Some(DexExecutionResult::Value(DexValue::Null)));
+    };
+    Ok(Some(DexExecutionResult::Value(time_zone_reference(id))))
+}
+
+fn time_zone_get_default(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(time_zone_reference("GMT"))))
+}
+
+fn time_zone_get_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let id = time_zone_id(receiver);
+    Ok(Some(DexExecutionResult::Value(DexValue::String(Rc::from(
+        id,
+    )))))
+}
+
+fn time_zone_clone(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Value(receiver.clone())))
+}
+
+fn time_zone_noop(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Void))
+}
+
+fn time_zone_zero(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(0)))
+}
+
+fn time_zone_one(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(1)))
 }
 
 fn calendar_get_instance(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

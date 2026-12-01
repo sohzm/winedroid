@@ -427,11 +427,14 @@ impl DexRunInvocationHandler<'_> {
         }
 
         // cite: art class.cc#FindMethod
-        // Static methods may be declared on a superclass (Kotlin facade
-        // classes rely on this); constructors are never inherited.
+        // cite: jvms 5.4.3.3#Method Resolution
+        // Method resolution searches the class and its superclasses. R8 relies
+        // on this for constructors too: an empty marker subclass may be
+        // instantiated with `new Shell; invoke-direct Shell.<init>()` where the
+        // constructor actually lives on the superclass.
         let resolved = match self.program.resolve_exact_method(&method)? {
             Some(resolved) => Some(resolved),
-            None if direct_kind && method.name != "<init>" => self
+            None if direct_kind => self
                 .program
                 .resolve_exact_method_in_class_hierarchy(&method.class_descriptor, &method)?,
             None => None,

@@ -298,7 +298,7 @@ fn builtin_layout_inflater_from_returns_bootstrap_reference() {
         DexValue::Null,
         DexValue::Int(0),
     ]);
-    let no_attach_invocation = test_invocation(vec![
+    let two_arg_root_invocation = test_invocation(vec![
         DexValue::Reference(std::rc::Rc::from("Landroid/view/LayoutInflater;.bootstrap")),
         DexValue::Int(2131624226),
         DexValue::Reference(std::rc::Rc::from("Landroid/view/ViewGroup;.parent")),
@@ -348,10 +348,13 @@ fn builtin_layout_inflater_from_returns_bootstrap_reference() {
             std::rc::Rc::from("Landroid/view/View;:layout/2131624225")
         )))
     );
+    // cite: frameworks-base LayoutInflater.java#inflate
+    // inflate(int, ViewGroup) defaults attachToRoot to `root != null` and
+    // returns the caller's root after attaching the inflated view to it.
     assert_eq!(
-        program.invoke_builtin_method(&inflate_without_attach, Some(&no_attach_invocation)),
+        program.invoke_builtin_method(&inflate_without_attach, Some(&two_arg_root_invocation)),
         Some(DexExecutionResult::Value(DexValue::Reference(
-            std::rc::Rc::from("Landroid/view/View;:layout/2131624226")
+            std::rc::Rc::from("Landroid/view/ViewGroup;.parent")
         )))
     );
     assert_eq!(

@@ -234,14 +234,9 @@ fn thread_get_id(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
 }
 
 fn thread_get_stack_trace(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    let Some(invocation) = call.invocation() else {
-        return Ok(None);
-    };
-    let _ = invocation;
-    let array = call
-        .program()
-        .allocate_array("[Ljava/lang/StackTraceElement;".to_owned(), 0);
-    Ok(array.map(DexExecutionResult::Value))
+    Ok(Some(DexExecutionResult::Value(
+        call.program().thread_stack_trace(),
+    )))
 }
 
 fn thread_empty_map(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

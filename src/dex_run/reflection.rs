@@ -691,6 +691,222 @@ impl DexProgram {
         ))))
     }
 
+    // cite: libcore Class.java#getDeclaredMethods
+    // cite: libcore Thread.java#getStackTrace
+    pub(crate) fn thread_stack_trace(&self) -> DexValue {
+        let frames = dex_call_frames_snapshot();
+        let elements = frames
+            .iter()
+            .rev()
+            .map(|frame| {
+                let object = self.allocate_object("Ljava/lang/StackTraceElement;".to_owned());
+                self.write_stored_instance_field(
+                    &object,
+                    &stack_trace_element_field("className", "Ljava/lang/String;"),
+                    DexValue::String(Rc::from(binary_class_name(&frame.class_descriptor))),
+                );
+                self.write_stored_instance_field(
+                    &object,
+                    &stack_trace_element_field("methodName", "Ljava/lang/String;"),
+                    DexValue::String(frame.method_name.clone()),
+                );
+                self.write_stored_instance_field(
+                    &object,
+                    &stack_trace_element_field("fileName", "Ljava/lang/String;"),
+                    DexValue::Null,
+                );
+                self.write_stored_instance_field(
+                    &object,
+                    &stack_trace_element_field("lineNumber", "I"),
+                    DexValue::Int(0),
+                );
+                object
+            })
+            .collect();
+        self.allocate_filled_array("[Ljava/lang/StackTraceElement;".to_owned(), elements)
+    }
+
+    pub(crate) fn class_get_declared_methods(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexValue> {
+        let descriptor = class_reference_descriptor(invocation)?;
+        Some(self.allocate_filled_array(
+            "[Ljava/lang/reflect/Method;".to_owned(),
+            self.declared_method_values(descriptor),
+        ))
+    }
+
+    // cite: libcore Class.java#getMethods
+    pub(crate) fn class_get_methods(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let descriptor = class_reference_descriptor(invocation)?;
+        let mut methods = Vec::new();
+        let mut current = Some(descriptor.to_owned());
+        let mut visited = 0;
+        while let Some(class_descriptor) = current {
+            methods.extend(self.declared_method_values(&class_descriptor));
+            visited += 1;
+            if visited > 64 {
+                break;
+            }
+            current = self.superclass_descriptor(&class_descriptor);
+        }
+        Some(self.allocate_filled_array("[Ljava/lang/reflect/Method;".to_owned(), methods))
+    }
+
+    fn declared_method_values(&self, descriptor: &str) -> Vec<DexValue> {
+        let Some(loaded_class) = self.load_class(descriptor) else {
+            return Vec::new();
+        };
+
+        let mut values = Vec::new();
+        for encoded_method in loaded_class
+            .class_def
+            .direct_methods
+            .iter()
+            .chain(loaded_class.class_def.virtual_methods.iter())
+        {
+            let Ok(method) =
+                self.method_id(loaded_class.dex_file_index, encoded_method.method_index)
+            else {
+                continue;
+            };
+            // cite: libcore Class.java#getDeclaredMethods
+            // Constructors are not methods; getDeclaredMethods excludes both
+            // instance initializers and static initializers.
+            if method.name == "<init>" || method.name == "<clinit>" {
+                continue;
+            }
+
+            let parameter_types = method
+                .proto
+                .parameters
+                .iter()
+                .map(|parameter| {
+                    DexValue::Reference(Rc::from(format!("Ljava/lang/Class;:{parameter}")))
+                })
+                .collect();
+            let parameter_types =
+                self.allocate_filled_array("[Ljava/lang/Class;".to_owned(), parameter_types);
+
+            let object = self.allocate_object("Ljava/lang/reflect/Method;".to_owned());
+            self.write_stored_instance_field(
+                &object,
+                &method_instance_field("name", "Ljava/lang/String;"),
+                DexValue::String(Rc::from(method.name.clone())),
+            );
+            self.write_stored_instance_field(
+                &object,
+                &method_instance_field("declaringClass", "Ljava/lang/Class;"),
+                DexValue::Reference(Rc::from(format!("Ljava/lang/Class;:{descriptor}"))),
+            );
+            self.write_stored_instance_field(
+                &object,
+                &method_instance_field("parameterTypes", "[Ljava/lang/Class;"),
+                parameter_types,
+            );
+            self.write_stored_instance_field(
+                &object,
+                &method_instance_field("returnType", "Ljava/lang/Class;"),
+                DexValue::Reference(Rc::from(format!(
+                    "Ljava/lang/Class;:{}",
+                    method.proto.return_type
+                ))),
+            );
+            self.write_stored_instance_field(
+                &object,
+                &method_instance_field("modifiers", "I"),
+                DexValue::Int(encoded_method.access_flags as i32),
+            );
+            values.push(object);
+        }
+        values
+    }
+
+    fn reflect_method_object_field(
+        &self,
+        value: &DexValue,
+        name: &str,
+        type_descriptor: &str,
+    ) -> Option<DexValue> {
+        self.read_stored_instance_field(value, &method_instance_field(name, type_descriptor))
+    }
+
+    // cite: libcore Method.java#getName
+    pub(crate) fn reflect_method_get_name(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let value = invocation.arguments.first()?;
+        if let Some(DexValue::String(name)) =
+            self.reflect_method_object_field(value, "name", "Ljava/lang/String;")
+        {
+            return Some(DexValue::String(name));
+        }
+        let (_class_descriptor, method_name) = reflect_method_reference(value)?;
+        Some(DexValue::String(Rc::from(method_name)))
+    }
+
+    // cite: libcore Executable.java#getParameterTypes
+    pub(crate) fn reflect_method_get_parameter_types(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexValue> {
+        let value = invocation.arguments.first()?;
+        if let Some(parameters) =
+            self.reflect_method_object_field(value, "parameterTypes", "[Ljava/lang/Class;")
+        {
+            return Some(parameters);
+        }
+        Some(self.allocate_filled_array("[Ljava/lang/Class;".to_owned(), Vec::new()))
+    }
+
+    // cite: libcore Executable.java#getParameterCount
+    pub(crate) fn reflect_method_get_parameter_count(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<i32> {
+        let parameters = self.reflect_method_get_parameter_types(invocation)?;
+        self.array_length(&parameters)
+    }
+
+    // cite: libcore Method.java#getModifiers
+    pub(crate) fn reflect_method_get_modifiers(&self, invocation: &DexInvocation) -> Option<i32> {
+        let value = invocation.arguments.first()?;
+        if let Some(DexValue::Int(modifiers)) =
+            self.reflect_method_object_field(value, "modifiers", "I")
+        {
+            return Some(modifiers);
+        }
+        Some(0)
+    }
+
+    pub(crate) fn reflect_method_is_synthetic(&self, invocation: &DexInvocation) -> Option<i32> {
+        let modifiers = self.reflect_method_get_modifiers(invocation)?;
+        Some(i32::from(
+            (modifiers as u32 & (JAVA_ACC_SYNTHETIC | JAVA_ACC_BRIDGE)) != 0,
+        ))
+    }
+
+    pub(crate) fn reflect_method_is_bridge(&self, invocation: &DexInvocation) -> Option<i32> {
+        let modifiers = self.reflect_method_get_modifiers(invocation)?;
+        Some(i32::from((modifiers as u32 & JAVA_ACC_BRIDGE) != 0))
+    }
+
+    // cite: libcore Method.java#getDeclaringClass
+    pub(crate) fn reflect_method_get_declaring_class(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexValue> {
+        let value = invocation.arguments.first()?;
+        if let Some(declaring_class) =
+            self.reflect_method_object_field(value, "declaringClass", "Ljava/lang/Class;")
+        {
+            return Some(declaring_class);
+        }
+        let (class_descriptor, _method_name) = reflect_method_reference(value)?;
+        Some(DexValue::Reference(Rc::from(format!(
+            "Ljava/lang/Class;:{class_descriptor}"
+        ))))
+    }
+
     pub(super) fn class_interface_descriptors(&self, descriptor: &str) -> Vec<String> {
         if let Some(cached) = self
             .caches
@@ -983,6 +1199,14 @@ impl DexProgram {
     ) -> Option<DexValue> {
         if invocation.arguments.len() != 1 {
             return None;
+        }
+
+        if let Some(return_type) = self.reflect_method_object_field(
+            &invocation.arguments[0],
+            "returnType",
+            "Ljava/lang/Class;",
+        ) {
+            return Some(return_type);
         }
 
         let (class_descriptor, method_name) = reflect_method_reference(&invocation.arguments[0])?;
@@ -1564,15 +1788,15 @@ pub(super) fn reflect_constructor_reference(value: &DexValue) -> Option<(&str, &
     constructor_reference.split_once(':')
 }
 
-// cite: libcore Method.java#getDeclaringClass
-pub(crate) fn method_get_declaring_class(invocation: &DexInvocation) -> Option<DexValue> {
-    if invocation.arguments.len() != 1 {
-        return None;
+const JAVA_ACC_BRIDGE: u32 = 0x0040;
+const JAVA_ACC_SYNTHETIC: u32 = 0x1000;
+
+fn method_instance_field(name: &str, type_descriptor: &str) -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Ljava/lang/reflect/Method;".to_owned(),
+        type_descriptor: type_descriptor.to_owned(),
+        name: name.to_owned(),
     }
-    let (class_descriptor, _method_name) = reflect_method_reference(&invocation.arguments[0])?;
-    Some(DexValue::Reference(std::rc::Rc::from(format!(
-        "Ljava/lang/Class;:{class_descriptor}"
-    ))))
 }
 
 pub(crate) fn class_get_field(invocation: &DexInvocation) -> Option<DexValue> {
@@ -2435,4 +2659,20 @@ pub(crate) fn object_hash_code(invocation: &DexInvocation) -> Option<i32> {
     }
 
     Some(stable_hash_i32(&map_identity_key(&invocation.arguments[0])))
+}
+
+fn binary_class_name(class_descriptor: &str) -> String {
+    class_descriptor
+        .strip_prefix('L')
+        .and_then(|name| name.strip_suffix(';'))
+        .unwrap_or(class_descriptor)
+        .replace('/', ".")
+}
+
+fn stack_trace_element_field(name: &str, type_descriptor: &str) -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Ljava/lang/StackTraceElement;".to_owned(),
+        type_descriptor: type_descriptor.to_owned(),
+        name: name.to_owned(),
+    }
 }

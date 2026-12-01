@@ -4,7 +4,7 @@ use crate::error::Result;
 use crate::framework::java::lang::throwable::THROWABLE_INIT_METHODS;
 use crate::framework::{
     FrameworkCall, FrameworkClassSpec, FrameworkFieldContext, MethodSpec, StaticFieldSpec,
-    StaticFieldValue, ACC_FINAL, ACC_PUBLIC,
+    StaticFieldValue, ACC_ABSTRACT, ACC_FINAL, ACC_PUBLIC,
 };
 
 // cite: libcore Objects.java#Objects
@@ -13,6 +13,9 @@ use crate::framework::{
 // cite: libcore Currency.java#Currency
 // cite: libcore NoSuchElementException.java#NoSuchElementException
 // cite: libcore ConcurrentModificationException.java#ConcurrentModificationException
+// cite: libcore Dictionary.java#Dictionary
+// cite: libcore Hashtable.java#Hashtable
+// cite: libcore Properties.java#Properties
 pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
     FrameworkClassSpec {
         descriptor: "Ljava/util/Objects;",
@@ -157,6 +160,43 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         static_fields: &[],
         instance_fields: &[],
         methods: THROWABLE_INIT_METHODS,
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/Dictionary;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/Hashtable;",
+        superclass: Some("Ljava/util/Dictionary;"),
+        interfaces: &[
+            "Ljava/util/Map;",
+            "Ljava/lang/Cloneable;",
+            "Ljava/io/Serializable;",
+        ],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/util/Properties;",
+        superclass: Some("Ljava/util/Hashtable;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
     },
 ];
 

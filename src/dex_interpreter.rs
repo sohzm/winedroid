@@ -2622,6 +2622,27 @@ fn continue_code(
                     len
                 } else {
                     let array = frame.read_value(array_register)?;
+                    if matches!(array, DexValue::Null | DexValue::Int(0)) {
+                        // cite: art common_throws.cc#ThrowNullPointerException
+                        let finished = dispatch_generated_exception(
+                            code,
+                            pc,
+                            DexGeneratedException {
+                                class_descriptor: "Ljava/lang/NullPointerException;".to_owned(),
+                                detail_message: Some(
+                                    "Attempt to get length of null array".to_owned(),
+                                ),
+                            },
+                            &mut pending_result,
+                            &mut pending_exception,
+                            &mut pc,
+                            invocation_handler,
+                        )?;
+                        if let Some(finished) = finished {
+                            return Ok(finished);
+                        }
+                        continue;
+                    }
                     invocation_handler.array_length(DexArrayLength {
                         destination_register,
                         array_register,
@@ -2863,23 +2884,62 @@ fn continue_code(
                         }
                     }
                 }
+                let mut dispatched_exception = false;
                 if !handled {
                     let array = frame.read_value(array_register)?;
-                    let value = invocation_handler.read_array(DexArrayRead {
-                        destination_register,
-                        array_register,
-                        index_register,
-                        array,
-                        index,
-                    })?;
-                    crate::method_metrics::record_array_op_elapsed(method_metric_start);
-                    frame.set_register(destination_register, value)?;
-                    if opcode == 0x45 {
-                        let value = frame.read_long(destination_register)?;
-                        frame.set_long(destination_register + 1, value)?;
+                    let length = frame
+                        .read_object_id(array_register)
+                        .and_then(|id| invocation_handler.array_length_by_id(id));
+                    // cite: art interpreter_switch_impl-inl.h#AGET_OBJECT
+                    // cite: art common_throws.cc#ThrowNullPointerException, ThrowArrayIndexOutOfBoundsException
+                    let exception = if matches!(array, DexValue::Null | DexValue::Int(0)) {
+                        Some(DexGeneratedException {
+                            class_descriptor: "Ljava/lang/NullPointerException;".to_owned(),
+                            detail_message: Some("Attempt to read from null array".to_owned()),
+                        })
+                    } else if length.is_some_and(|length| index < 0 || index >= length) {
+                        let length = length.expect("length is checked");
+                        Some(DexGeneratedException {
+                            class_descriptor: "Ljava/lang/ArrayIndexOutOfBoundsException;"
+                                .to_owned(),
+                            detail_message: Some(format!("length={length}; index={index}")),
+                        })
+                    } else {
+                        None
+                    };
+                    if let Some(exception) = exception {
+                        let finished = dispatch_generated_exception(
+                            code,
+                            pc,
+                            exception,
+                            &mut pending_result,
+                            &mut pending_exception,
+                            &mut pc,
+                            invocation_handler,
+                        )?;
+                        if let Some(finished) = finished {
+                            return Ok(finished);
+                        }
+                        dispatched_exception = true;
+                    } else {
+                        let value = invocation_handler.read_array(DexArrayRead {
+                            destination_register,
+                            array_register,
+                            index_register,
+                            array,
+                            index,
+                        })?;
+                        crate::method_metrics::record_array_op_elapsed(method_metric_start);
+                        frame.set_register(destination_register, value)?;
+                        if opcode == 0x45 {
+                            let value = frame.read_long(destination_register)?;
+                            frame.set_long(destination_register + 1, value)?;
+                        }
                     }
                 }
-                pc += 2;
+                if !dispatched_exception {
+                    pc += 2;
+                }
             }
             0x4b..=0x51 => {
                 let method_metric_start = crate::method_metrics::start_timing();
@@ -2911,20 +2971,59 @@ fn continue_code(
                         handled = invocation_handler.write_array_by_id(array_id, index, value);
                     }
                 }
+                let mut dispatched_exception = false;
                 if !handled {
                     let value = frame.read_value(value_register)?;
                     let array = frame.read_value(array_register)?;
-                    invocation_handler.write_array(DexArrayWrite {
-                        value_register,
-                        array_register,
-                        index_register,
-                        value,
-                        array,
-                        index,
-                    })?;
+                    let length = frame
+                        .read_object_id(array_register)
+                        .and_then(|id| invocation_handler.array_length_by_id(id));
+                    // cite: art interpreter_switch_impl-inl.h#APUT_OBJECT
+                    // cite: art common_throws.cc#ThrowNullPointerException, ThrowArrayIndexOutOfBoundsException
+                    let exception = if matches!(array, DexValue::Null | DexValue::Int(0)) {
+                        Some(DexGeneratedException {
+                            class_descriptor: "Ljava/lang/NullPointerException;".to_owned(),
+                            detail_message: Some("Attempt to write to null array".to_owned()),
+                        })
+                    } else if length.is_some_and(|length| index < 0 || index >= length) {
+                        let length = length.expect("length is checked");
+                        Some(DexGeneratedException {
+                            class_descriptor: "Ljava/lang/ArrayIndexOutOfBoundsException;"
+                                .to_owned(),
+                            detail_message: Some(format!("length={length}; index={index}")),
+                        })
+                    } else {
+                        None
+                    };
+                    if let Some(exception) = exception {
+                        let finished = dispatch_generated_exception(
+                            code,
+                            pc,
+                            exception,
+                            &mut pending_result,
+                            &mut pending_exception,
+                            &mut pc,
+                            invocation_handler,
+                        )?;
+                        if let Some(finished) = finished {
+                            return Ok(finished);
+                        }
+                        dispatched_exception = true;
+                    } else {
+                        invocation_handler.write_array(DexArrayWrite {
+                            value_register,
+                            array_register,
+                            index_register,
+                            value,
+                            array,
+                            index,
+                        })?;
+                    }
                 }
                 crate::method_metrics::record_array_op_elapsed(method_metric_start);
-                pc += 2;
+                if !dispatched_exception {
+                    pc += 2;
+                }
             }
             0x52..=0x58 => {
                 let method_metric_start = crate::method_metrics::start_timing();

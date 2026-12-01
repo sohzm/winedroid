@@ -2652,19 +2652,98 @@ impl DexProgram {
         let Some(DexValue::String(package_name)) = invocation.arguments.get(1) else {
             return None;
         };
+        self.build_application_info(package_name)
+    }
+
+    // cite: frameworks-base PackageParser.java#signatures, PackageSignatures
+    // cite: frameworks-base Signature.java#Signature(byte[])
+    fn package_info_signatures(&self) -> Option<DexValue> {
+        let signatures = self.allocate_array("[Landroid/content/pm/Signature;".to_owned(), 1)?;
+        let signature = self.allocate_object("Landroid/content/pm/Signature;".to_owned());
+        let bytes = self.allocate_array("[B".to_owned(), 0)?;
+        self.write_stored_instance_field(
+            &signature,
+            &DexFieldId {
+                class_descriptor: "Landroid/content/pm/Signature;".to_owned(),
+                type_descriptor: "[B".to_owned(),
+                name: "bytes".to_owned(),
+            },
+            bytes,
+        );
+        self.write_array_value(&signatures, 0, signature);
+        Some(signatures)
+    }
+
+    // cite: frameworks-base Signature.java#toByteArray
+    pub(crate) fn signature_bytes(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let receiver = invocation.arguments.first()?;
+        let stored = self.read_stored_instance_field(
+            receiver,
+            &DexFieldId {
+                class_descriptor: "Landroid/content/pm/Signature;".to_owned(),
+                type_descriptor: "[B".to_owned(),
+                name: "bytes".to_owned(),
+            },
+        );
+        match stored {
+            Some(value @ DexValue::Object(_)) => Some(value),
+            _ => self.allocate_array("[B".to_owned(), 0),
+        }
+    }
+
+    // cite: frameworks-base Signature.java#toCharsString
+    pub(crate) fn signature_chars(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        let receiver = invocation.arguments.first()?;
+        let bytes = self.read_stored_instance_field(
+            receiver,
+            &DexFieldId {
+                class_descriptor: "Landroid/content/pm/Signature;".to_owned(),
+                type_descriptor: "[B".to_owned(),
+                name: "bytes".to_owned(),
+            },
+        );
+        let mut encoded = String::new();
+        if let Some(bytes) = bytes {
+            let length = self.array_length(&bytes).unwrap_or(0);
+            for index in 0..length {
+                if let Some(DexValue::Int(value)) = self.read_array_value(&bytes, index) {
+                    use std::fmt::Write;
+                    let _ = write!(encoded, "{:02x}", value as u8);
+                }
+            }
+        }
+        Some(DexValue::String(std::rc::Rc::from(encoded)))
+    }
+
+    // cite: frameworks-base Context.java#getApplicationInfo
+    pub(crate) fn context_application_info(&self) -> Option<DexValue> {
+        self.build_application_info(self.package_name.as_deref()?)
+    }
+
+    fn build_application_info(&self, package_name: &str) -> Option<DexValue> {
         let info = self.allocate_object("Landroid/content/pm/ApplicationInfo;".to_owned());
         let apk_path = self.apk_path.as_ref()?.display().to_string();
+        let native_abi = if cfg!(target_arch = "aarch64") {
+            "arm64-v8a"
+        } else {
+            "x86_64"
+        };
         let native_library_dir = self
             .apk_path
             .as_ref()
             .and_then(|path| path.parent())
-            .map(|parent| parent.join("lib/x86_64").display().to_string())
+            .map(|parent| {
+                parent
+                    .join(format!("lib/{native_abi}"))
+                    .display()
+                    .to_string()
+            })
             .unwrap_or_default();
         for (name, type_descriptor, value) in [
             (
                 "packageName",
                 "Ljava/lang/String;",
-                DexValue::String(std::rc::Rc::from(package_name.as_ref())),
+                DexValue::String(std::rc::Rc::from(package_name)),
             ),
             (
                 "sourceDir",
@@ -2865,6 +2944,7 @@ impl DexProgram {
         };
         let info = self.allocate_object("Landroid/content/pm/PackageInfo;".to_owned());
         let application_info = self.package_manager_application_info(invocation)?;
+        let signatures = self.package_info_signatures()?;
         let package_info_class = "Landroid/content/pm/PackageInfo;".to_owned();
         for (name, type_descriptor, value) in [
             (
@@ -2884,6 +2964,11 @@ impl DexProgram {
                 "applicationInfo",
                 "Landroid/content/pm/ApplicationInfo;",
                 application_info,
+            ),
+            (
+                "signatures",
+                "[Landroid/content/pm/Signature;",
+                signatures.clone(),
             ),
         ] {
             self.write_stored_instance_field(

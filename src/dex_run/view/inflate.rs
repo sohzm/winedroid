@@ -209,7 +209,6 @@ impl DexProgram {
             return Some(value);
         }
 
-        // cite: androidx AppCompatDelegateImpl.java#findViewById
         // cite: frameworks-base View.java#findViewById, findViewTraversal
         Some(DexValue::Null)
     }
@@ -248,8 +247,48 @@ impl DexProgram {
         }
         let attached_parent =
             self.record_attached_content_layout(layout_id, invocation, expected_argument_count);
+        if let Some(parent) = attached_parent {
+            return Ok(parent);
+        }
 
-        Ok(attached_parent.unwrap_or(root))
+        // cite: frameworks-base LayoutInflater.java#inflate
+        // With attachToRoot set, the inflated root is added to the caller's
+        // root and the caller's root is returned. Custom views rely on this:
+        // they call inflate(layout, this) and then findViewById on themselves.
+        if let Some(parent) = self.inflate_attached_root(invocation, expected_argument_count, &root)
+        {
+            self.append_view_child(&parent, &root);
+            return Ok(parent);
+        }
+
+        Ok(root)
+    }
+
+    fn inflate_attached_root(
+        &self,
+        invocation: &DexInvocation,
+        expected_argument_count: usize,
+        root: &DexValue,
+    ) -> Option<DexValue> {
+        let attach_to_root = match expected_argument_count {
+            3 => true,
+            4 => matches!(
+                invocation.arguments.get(3),
+                Some(DexValue::Int(value)) if *value != 0
+            ),
+            _ => false,
+        };
+        if !attach_to_root {
+            return None;
+        }
+        let parent = invocation.arguments.get(2)?;
+        if matches!(parent, DexValue::Null | DexValue::Int(0)) {
+            return None;
+        }
+        if self.view_id_from_value(parent) == Some(ANDROID_CONTENT_VIEW_ID) {
+            return None;
+        }
+        (map_identity_key(parent) != map_identity_key(root)).then(|| parent.clone())
     }
 
     pub(in crate::dex_run) fn record_attached_content_layout(

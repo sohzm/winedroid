@@ -178,10 +178,8 @@ fn init_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(call
-        .program()
-        .initialize_file_from_path(invocation)
-        .map(|()| DexExecutionResult::Void))
+    let result = call.program().initialize_file_from_path(invocation);
+    Ok(result.map(|()| DexExecutionResult::Void))
 }
 
 fn get_parent_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

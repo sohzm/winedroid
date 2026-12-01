@@ -3218,7 +3218,7 @@ fn builtin_resources_get_system_returns_bootstrap_resources() {
 }
 
 #[test]
-fn builtin_context_get_application_info_returns_bootstrap_info() {
+fn builtin_context_get_application_info_requires_packaged_apk() {
     let program = DexProgram::new(Vec::new());
     let method = DexMethodId {
         class_descriptor: "Landroid/content/Context;".to_owned(),
@@ -3230,12 +3230,7 @@ fn builtin_context_get_application_info_returns_bootstrap_info() {
         },
     };
 
-    assert_eq!(
-        program.invoke_builtin_method(&method, None),
-        Some(DexExecutionResult::Value(DexValue::Reference(
-            std::rc::Rc::from("Landroid/content/pm/ApplicationInfo;.bootstrap")
-        )))
-    );
+    assert_eq!(program.invoke_builtin_method(&method, None), None);
 }
 
 // cite: frameworks-base Resources.java#getDimension, getDimensionPixelSize, getBoolean, getColor, NotFoundException

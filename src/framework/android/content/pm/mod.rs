@@ -111,6 +111,35 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         methods: &[],
     },
     FrameworkClassSpec {
+        descriptor: "Landroid/content/pm/Signature;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Landroid/os/Parcelable;"],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[InstanceFieldSpec {
+            name: "bytes",
+            type_descriptor: "[B",
+            default: default_null,
+            writable: true,
+        }],
+        methods: &[
+            // cite: frameworks-base Signature.java#toByteArray
+            MethodSpec {
+                name: "toByteArray",
+                proto: "()[B",
+                handler: signature_to_byte_array,
+            },
+            // cite: frameworks-base Signature.java#toCharsString
+            MethodSpec {
+                name: "toCharsString",
+                proto: "()Ljava/lang/String;",
+                handler: signature_to_chars,
+            },
+        ],
+    },
+    FrameworkClassSpec {
         descriptor: "Landroid/content/pm/ActivityInfo;",
         superclass: Some("Landroid/content/pm/ComponentInfo;"),
         interfaces: &["Landroid/os/Parcelable;"],
@@ -170,6 +199,26 @@ fn get_package_info(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     Ok(call
         .program()
         .package_manager_package_info(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn signature_to_byte_array(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .signature_bytes(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn signature_to_chars(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .signature_chars(invocation)
         .map(DexExecutionResult::Value))
 }
 

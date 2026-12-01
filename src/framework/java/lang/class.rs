@@ -126,6 +126,11 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()[Ljava/lang/reflect/Method;",
                 handler: get_declared_methods,
             },
+            MethodSpec {
+                name: "getMethods",
+                proto: "()[Ljava/lang/reflect/Method;",
+                handler: get_methods,
+            },
             // cite: libcore Class.java#getInterfaces, getGenericInterfaces, getSuperclass, getGenericSuperclass, getComponentType
             MethodSpec {
                 name: "getInterfaces",
@@ -374,10 +379,23 @@ fn get_declared_fields(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecuti
 }
 
 fn get_declared_methods(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    Ok(Some(DexExecutionResult::Value(call.alloc_filled_array(
-        "[Ljava/lang/reflect/Method;",
-        Vec::new(),
-    ))))
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .class_get_declared_methods(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn get_methods(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .class_get_methods(invocation)
+        .map(DexExecutionResult::Value))
 }
 
 fn get_interfaces(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

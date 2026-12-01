@@ -160,6 +160,55 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/lang/Class;",
                 handler: method_get_declaring_class,
             },
+            // cite: libcore Method.java#getName
+            MethodSpec {
+                name: "getName",
+                proto: "()Ljava/lang/String;",
+                handler: method_get_name,
+            },
+            // cite: libcore Executable.java#getParameterTypes, getParameterCount
+            MethodSpec {
+                name: "getParameterTypes",
+                proto: "()[Ljava/lang/Class;",
+                handler: method_get_parameter_types,
+            },
+            MethodSpec {
+                name: "getParameterCount",
+                proto: "()I",
+                handler: method_get_parameter_count,
+            },
+            // cite: libcore Method.java#getModifiers, isSynthetic, isBridge, isVarArgs
+            MethodSpec {
+                name: "getModifiers",
+                proto: "()I",
+                handler: method_get_modifiers,
+            },
+            MethodSpec {
+                name: "isSynthetic",
+                proto: "()Z",
+                handler: method_is_synthetic,
+            },
+            MethodSpec {
+                name: "isBridge",
+                proto: "()Z",
+                handler: method_is_bridge,
+            },
+            MethodSpec {
+                name: "isVarArgs",
+                proto: "()Z",
+                handler: return_zero,
+            },
+            // cite: libcore AnnotatedElement.java#getAnnotation, isAnnotationPresent
+            MethodSpec {
+                name: "getAnnotation",
+                proto: "(Ljava/lang/Class;)Ljava/lang/annotation/Annotation;",
+                handler: return_null,
+            },
+            MethodSpec {
+                name: "isAnnotationPresent",
+                proto: "(Ljava/lang/Class;)Z",
+                handler: return_zero,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -354,10 +403,70 @@ fn method_get_declaring_class(call: &mut FrameworkCall<'_>) -> Result<Option<Dex
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
-    Ok(
-        crate::dex_run::reflection::method_get_declaring_class(invocation)
-            .map(DexExecutionResult::Value),
-    )
+    Ok(call
+        .program()
+        .reflect_method_get_declaring_class(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn method_get_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .reflect_method_get_name(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn method_get_parameter_types(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .reflect_method_get_parameter_types(invocation)
+        .map(DexExecutionResult::Value))
+}
+
+fn method_get_parameter_count(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .reflect_method_get_parameter_count(invocation)
+        .map(DexExecutionResult::Int))
+}
+
+fn method_get_modifiers(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .reflect_method_get_modifiers(invocation)
+        .map(DexExecutionResult::Int))
+}
+
+fn method_is_synthetic(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .reflect_method_is_synthetic(invocation)
+        .map(DexExecutionResult::Int))
+}
+
+fn method_is_bridge(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .program()
+        .reflect_method_is_bridge(invocation)
+        .map(DexExecutionResult::Int))
 }
 
 fn method_get_return_type(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
