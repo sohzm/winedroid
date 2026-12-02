@@ -193,22 +193,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Z",
                 handler: method_is_bridge,
             },
-            MethodSpec {
-                name: "isVarArgs",
-                proto: "()Z",
-                handler: return_zero,
-            },
             // cite: libcore AnnotatedElement.java#getAnnotation, isAnnotationPresent
-            MethodSpec {
-                name: "getAnnotation",
-                proto: "(Ljava/lang/Class;)Ljava/lang/annotation/Annotation;",
-                handler: return_null,
-            },
-            MethodSpec {
-                name: "isAnnotationPresent",
-                proto: "(Ljava/lang/Class;)Z",
-                handler: return_zero,
-            },
         ],
     },
     FrameworkClassSpec {

@@ -658,9 +658,6 @@ fn decode_utf8_string(data: &[u8]) -> Result<String> {
     ))
 }
 
-/// Decodes a UTF-8 resource string pool entry. Android accepts CESU-8
-/// surrogate pairs (and four-byte sequences) here, so decode through UTF-16
-/// instead of rejecting the entry.
 pub(crate) fn decode_string_pool_utf8(bytes: &[u8]) -> String {
     let mut units: Vec<u16> = Vec::with_capacity(bytes.len());
     let mut index = 0usize;

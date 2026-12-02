@@ -1,8 +1,6 @@
 use std::os::raw::c_void;
 use std::sync::{Mutex, OnceLock};
 
-/// Host-side implementation of Android's `AChoreographer`: the Flutter engine
-/// posts a frame callback here and the DEX main loop delivers the vsync tick.
 pub(crate) type FrameCallback = unsafe extern "C" fn(i64, *mut c_void);
 
 struct PendingCallback {
@@ -38,7 +36,6 @@ pub(crate) fn has_pending() -> bool {
         .is_empty()
 }
 
-/// Delivers one vsync tick to every callback queued since the previous tick.
 pub(crate) fn pump(frame_time_nanos: i64) -> usize {
     let callbacks: Vec<PendingCallback> = {
         let mut pending = pending()

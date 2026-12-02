@@ -150,10 +150,8 @@ fn noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>
     Ok(Some(DexExecutionResult::Void))
 }
 
-// cite: androidx LifecycleOwner.kt#getLifecycle
+// cite: androidx LifecycleOwner.kt#lifecycle
 fn owner_get_lifecycle(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    // Real LifecycleOwner instances in the app dex implement getLifecycle
-    // themselves; only bootstrap references need the synthetic lifecycle.
     if call
         .arg(0)
         .is_some_and(|receiver| matches!(receiver, DexValue::Object(_)))

@@ -93,8 +93,6 @@ impl<'a> FrameworkCall<'a> {
         self.vm
     }
 
-    /// Compatibility accessor for handlers that still spell the virtual
-    /// machine as `program`.
     #[inline]
     pub(crate) fn program(&self) -> &'a (dyn FrameworkVm + 'a) {
         self.vm

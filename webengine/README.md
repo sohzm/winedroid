@@ -13,7 +13,7 @@ Build (needs `pkg-config`, `gtk+-3.0`, `webkit2gtk-4.1`, and `Xvfb` on the
 host):
 
 ```sh
-make -C webengine/webkitgtk
+sh webengine/webkitgtk/build.sh
 cp webengine/webkitgtk/winedroid-webengine target/release/
 ```
 

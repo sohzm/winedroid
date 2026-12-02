@@ -5,7 +5,6 @@ pub(crate) mod call;
 pub(crate) mod constants;
 pub(crate) mod helpers;
 pub(crate) mod java;
-pub(crate) mod javax;
 pub(crate) mod model;
 pub(crate) mod org;
 pub(crate) mod pre_dispatch;
@@ -109,7 +108,6 @@ impl FrameworkRegistry {
                 android::ALL_CLASS_GROUPS,
                 androidx::ALL_CLASS_GROUPS,
                 java::ALL_CLASS_GROUPS,
-                javax::ALL_CLASS_GROUPS,
                 org::ALL_CLASS_GROUPS,
                 sun::ALL_CLASS_GROUPS,
             ])
@@ -233,9 +231,6 @@ impl FrameworkRegistry {
         self.methods.get(&(class_descriptor, name, proto)).copied()
     }
 
-    /// Resolves a method the way virtual dispatch would, walking the
-    /// receiver's framework superclass and interface chain and reporting which
-    /// type declared the handler.
     pub(crate) fn method_in_class_hierarchy(
         &self,
         class_descriptor: &str,
@@ -256,7 +251,6 @@ impl FrameworkRegistry {
                 return Some((declaring, handler));
             }
             if let Some(spec) = self.class(descriptor) {
-                // Superclasses take precedence over interfaces.
                 for interface in spec.interfaces.iter().rev() {
                     pending.push(interface);
                 }

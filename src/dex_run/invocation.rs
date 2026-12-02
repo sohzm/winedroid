@@ -284,12 +284,7 @@ impl DexRunInvocationHandler<'_> {
             }
         }
 
-        // cite: art class.cc#FindMethod
-        // cite: jvms 5.4.3.3#Method Resolution
-        // Method resolution searches the class and its superclasses. R8 relies
-        // on this for constructors too: an empty marker subclass may be
-        // instantiated with `new Shell; invoke-direct Shell.<init>()` where the
-        // constructor actually lives on the superclass.
+        // cite: art class_linker.cc#FindClassMethod
         let resolved = match self.program.resolve_exact_method(method)? {
             Some(resolved) => Some(resolved),
             None if direct_kind => self

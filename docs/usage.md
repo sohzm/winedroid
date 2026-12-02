@@ -45,7 +45,7 @@ WebView pages come from a separate helper process. Build it and place it next
 to the winedroid binary (see [webengine/README.md](../webengine/README.md)):
 
 ```sh
-make -C webengine/webkitgtk
+sh webengine/webkitgtk/build.sh
 cp webengine/webkitgtk/winedroid-webengine target/release/
 ```
 

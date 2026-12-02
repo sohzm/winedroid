@@ -27,7 +27,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()I",
                 handler: buffer_position,
             },
-            // cite: libcore Buffer.java#position(int)
+            // cite: libcore Buffer.java#position
             MethodSpec {
                 name: "position",
                 proto: "(I)Ljava/nio/Buffer;",
@@ -39,7 +39,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()I",
                 handler: buffer_limit,
             },
-            // cite: libcore Buffer.java#limit(int)
+            // cite: libcore Buffer.java#limit
             MethodSpec {
                 name: "limit",
                 proto: "(I)Ljava/nio/Buffer;",
@@ -111,13 +111,13 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "([B)Ljava/nio/ByteBuffer;",
                 handler: wrap,
             },
-            // cite: libcore ByteBuffer.java#position(int)
+            // cite: libcore ByteBuffer.java#position
             MethodSpec {
                 name: "position",
                 proto: "(I)Ljava/nio/Buffer;",
                 handler: buffer_set_position,
             },
-            // cite: libcore ByteBuffer.java#limit(int)
+            // cite: libcore ByteBuffer.java#limit
             MethodSpec {
                 name: "limit",
                 proto: "(I)Ljava/nio/Buffer;",
@@ -129,31 +129,31 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/nio/Buffer;",
                 handler: buffer_rewind,
             },
-            // cite: libcore ByteBuffer.java#order()
+            // cite: libcore ByteBuffer.java#order
             MethodSpec {
                 name: "order",
                 proto: "()Ljava/nio/ByteOrder;",
                 handler: buffer_order,
             },
-            // cite: libcore ByteBuffer.java#order(ByteOrder)
+            // cite: libcore ByteBuffer.java#order
             MethodSpec {
                 name: "order",
                 proto: "(Ljava/nio/ByteOrder;)Ljava/nio/ByteBuffer;",
                 handler: buffer_set_order,
             },
-            // cite: libcore ByteBuffer.java#put(byte)
+            // cite: libcore ByteBuffer.java#put
             MethodSpec {
                 name: "put",
                 proto: "(B)Ljava/nio/ByteBuffer;",
                 handler: put_byte,
             },
-            // cite: libcore ByteBuffer.java#put(byte[])
+            // cite: libcore ByteBuffer.java#put
             MethodSpec {
                 name: "put",
                 proto: "([B)Ljava/nio/ByteBuffer;",
                 handler: put_bytes,
             },
-            // cite: libcore ByteBuffer.java#put(byte[], int, int)
+            // cite: libcore ByteBuffer.java#put
             MethodSpec {
                 name: "put",
                 proto: "([BII)Ljava/nio/ByteBuffer;",
@@ -189,13 +189,13 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(D)Ljava/nio/ByteBuffer;",
                 handler: put_double,
             },
-            // cite: libcore ByteBuffer.java#get()
+            // cite: libcore ByteBuffer.java#get
             MethodSpec {
                 name: "get",
                 proto: "()B",
                 handler: get_byte,
             },
-            // cite: libcore ByteBuffer.java#get(byte[])
+            // cite: libcore ByteBuffer.java#get
             MethodSpec {
                 name: "get",
                 proto: "([B)Ljava/nio/ByteBuffer;",

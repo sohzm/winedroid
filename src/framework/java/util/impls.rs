@@ -6158,7 +6158,7 @@ impl dyn FrameworkVm + '_ {
         Some(())
     }
 
-    // cite: libcore AbstractCollection.java#AbstractCollection(Collection)
+    // cite: libcore AbstractCollection.java#AbstractCollection
     pub(crate) fn queue_init_from_collection(&self, invocation: &DexInvocation) -> Option<()> {
         let receiver = invocation.arguments.first()?;
         let source = invocation.arguments.get(1).cloned();

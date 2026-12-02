@@ -3,11 +3,6 @@ use std::ffi::{CStr, CString};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock};
 
-/// Host stand-in for Android's system font configuration. Skia's Android font
-/// manager reads `/system/etc/fonts.xml`, which does not exist on the host, so
-/// native text rendering finds no typefaces. Generate an equivalent
-/// configuration that points at the host's fonts and redirect the parser's
-/// open to it.
 const SYSTEM_FONT_CONFIG: &str = "/system/etc/fonts.xml";
 
 fn font_config() -> Option<&'static CStr> {
@@ -115,9 +110,6 @@ fn font_redirects() -> &'static Mutex<HashMap<String, &'static CStr>> {
     REDIRECTS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-/// The font parser resolves entries against its base path, which the engine
-/// sets to `/fonts`; the config lists host-absolute paths, so strip that base
-/// again before opening.
 fn redirect_font_base(path: &CStr) -> Option<&'static CStr> {
     let rest = path.to_bytes().strip_prefix(b"/fonts/")?;
     let target = rest.strip_prefix(b"/").unwrap_or(rest);
@@ -133,7 +125,6 @@ fn redirect_font_base(path: &CStr) -> Option<&'static CStr> {
     Some(owned)
 }
 
-/// Maps Android system paths the font parser probes onto host files.
 pub(crate) fn redirect_system_path(path: &CStr) -> Option<&'static CStr> {
     if let Some(redirected) = redirect_font_base(path) {
         return Some(redirected);

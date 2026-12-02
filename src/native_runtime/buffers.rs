@@ -2,9 +2,6 @@ use std::collections::HashMap;
 use std::os::raw::c_void;
 use std::sync::{Mutex, OnceLock};
 
-/// Host memory behind a `java.nio.ByteBuffer`, so native code can address it
-/// through `GetDirectBufferAddress` while the DEX side keeps its own position
-/// and limit.
 struct DirectMemory {
     bytes: Box<[u8]>,
 }

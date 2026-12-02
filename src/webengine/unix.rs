@@ -208,7 +208,7 @@ pub(crate) fn send_command(command: &WebEngineCommand) -> bool {
         if slot.is_none() {
             crate::missing::record(
                 "webview web engine helper (winedroid-webengine)",
-                "the WebView web engine helper is unavailable; page content cannot load\nbuild webengine/webkitgtk/Makefile and place winedroid-webengine next to the winedroid binary or set WINEDROID_WEBENGINE",
+                "the WebView web engine helper is unavailable; page content cannot load\nbuild webengine/webkitgtk/build.sh and place winedroid-webengine next to the winedroid binary or set WINEDROID_WEBENGINE",
             );
         }
     }

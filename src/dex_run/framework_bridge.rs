@@ -41,8 +41,6 @@ impl DexProgram {
         let proto = method.proto.descriptor();
         let registry = FrameworkRegistry::global();
         // cite: art interpreter_common.h#DoInvoke, FindMethodToCall
-        // Java dispatch is virtual: a framework object reached through a
-        // superclass-typed reference still runs its own override.
         let mut dispatched_method = None;
         let mut handler = None;
         if let Some(invocation) = invocation {

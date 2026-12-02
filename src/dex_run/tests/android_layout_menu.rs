@@ -349,8 +349,6 @@ fn builtin_layout_inflater_from_returns_bootstrap_reference() {
         )))
     );
     // cite: frameworks-base LayoutInflater.java#inflate
-    // inflate(int, ViewGroup) defaults attachToRoot to `root != null` and
-    // returns the caller's root after attaching the inflated view to it.
     assert_eq!(
         program.invoke_builtin_method(&inflate_without_attach, Some(&two_arg_root_invocation)),
         Some(DexExecutionResult::Value(DexValue::Reference(

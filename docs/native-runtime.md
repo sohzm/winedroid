@@ -144,11 +144,11 @@ without X11/Wayland.
 Current first-run results for well-known Chinese apps (arm64 guest under
 qemu-aarch64):
 
-- Douban 7.108 (`com.douban.frodo`): full launcher path. `FrodoApplication`
-  and `SplashActivity.onCreate` complete, fragments attach, ButterKnife
-  view binding resolves, and the headless session runs and exits cleanly on
-  both x86_64 and arm64. Rendering is still blank because the splash view is
-  custom-drawn content the software renderer does not model.
+- Douban 7.108 (`com.douban.frodo`): `FrodoApplication.onCreate` reaches
+  `PackageManager.getPackageInfo`, which is not implemented. Best-effort
+  execution records the missing primitive and continues; strict mode stops
+  there. Earlier runs that continued past it did so through synthetic
+  framework stubs that have since been removed.
 - WeChat 8.0.79 (`com.tencent.mm`): `LauncherUI.onCreate` still throws an
   obfuscated guest exception after an `AssertionError` constructor miss.
 - Xiaohongshu 9.56.3 (`com.xingin.xhs`): `XhsApplication.onCreate` ends in a
@@ -168,15 +168,13 @@ Runtime semantics this journey forced into the interpreter:
 - Null array reads/writes throw NullPointerException with ART-style messages
   instead of becoming missing primitives.
 - `Class.getDeclaredMethods`/`getMethods` return real `Method` objects with
-  name, declaring class, parameter types, return type and modifiers; annotation
-  queries answer null/false. `Method.invoke` is still a null-returning stub, so
-  EventBus-style dispatch through stored `Method` objects does not call the
-  subscriber yet.
+  name, declaring class, parameter types, return type and modifiers. Methods
+  that are not modeled (`getAnnotation`, `isAnnotationPresent`, `isVarArgs`,
+  `Method.invoke`) surface as missing primitives. `Method.invoke` is inherited
+  as a null-returning stub from the base tree, so EventBus-style dispatch
+  through stored `Method` objects does not call the subscriber yet.
 - `Thread.getStackTrace` is backed by a shadow call stack, so Kotlin's
   `createParameterIsNullExceptionMessage` and similar diagnostics work.
-- `PackageInfo.signatures` carries a `Signature` whose `toByteArray` returns
-  the stored certificate bytes (currently empty until APK signing-block parsing
-  is added).
 - `LayoutInflater.inflate(resource, root, attachToRoot)` attaches the inflated
   root to the caller's `root` and returns `root` when `attachToRoot` is set, as
   `LayoutInflater` does; custom views rely on `inflate(layout, this)` followed
@@ -186,10 +184,6 @@ Runtime semantics this journey forced into the interpreter:
   machines see the same objects the app created.
 - `Reference.get` returns null for a cleared/never-initialized reference rather
   than a synthetic placeholder; SoftReference has real constructors.
-- Minimal `java.util.TimeZone`, `java.util.logging.Logger`/`Level`,
-  `java.security.Security`/`Provider`, `javax.net.SocketFactory`, and
-  `javax.net.ssl` (`TrustManagerFactory`, `X509TrustManager`, `SSLContext`,
-  `SSLSocketFactory`) let okhttp initialize without null factories.
 
 ## Not yet
 
@@ -198,8 +192,10 @@ Runtime semantics this journey forced into the interpreter:
   `asyncWaitForVsync` path can now be serviced.
 - Remaining JNI surface used by less common paths: field access
   (`Get*Field`/`Set*Field`), `NewObject`, and real exception propagation.
-- APK signature-block parsing, so `PackageInfo.signatures` exposes the real
-  certificate instead of empty bytes.
+- The okhttp startup surface: `PackageManager.getPackageInfo`,
+  `java.util.TimeZone`, `java.util.logging`, `java.security`, and
+  `javax.net`/`javax.net.ssl`. These now surface as missing primitives
+  instead of synthetic providers.
 - Rendering of custom-drawn views (Douban's splash, WeChat's UI) beyond the
   modeled widget set.
 - 32-bit guest ABIs and cross-ISA execution (32-bit x86/ARM libraries).

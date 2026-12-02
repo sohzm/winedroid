@@ -18,13 +18,13 @@ const STRING_METHODS: &[MethodSpec] = &[
         proto: "([C)V",
         handler: string_init_char_array,
     },
-    // cite: libcore String.java#String(byte[], Charset)
+    // cite: libcore String.java#String
     MethodSpec {
         name: "<init>",
         proto: "([BLjava/nio/charset/Charset;)V",
         handler: string_init_charset_bytes,
     },
-    // cite: libcore String.java#getBytes(Charset)
+    // cite: libcore String.java#getBytes
     MethodSpec {
         name: "getBytes",
         proto: "(Ljava/nio/charset/Charset;)[B",

@@ -320,6 +320,27 @@ def test_unknown_file_type(work: Path, reference: Path) -> None:
     )
 
 
+def test_c_comments_and_literals(work: Path, reference: Path) -> None:
+    write(
+        work / "src" / "valid.c",
+        """// cite: frameworks-base Framework.java#method
+static const char *url = "https://example.com//path";
+static char slash = '/';
+int value(void) { return 1; }
+""",
+    )
+    violations, citations = checker.scan_paths([work / "src"], reference)
+    require(not violations, f"valid C input failed: {reasons(violations)}")
+    require(len(citations) == 1, "valid C citation was not counted")
+
+    write(work / "bad" / "src" / "bad.c", "// prose\nint value;\n")
+    violations, _ = checker.scan_paths([work / "bad" / "src"], reference)
+    require(
+        "only citation line comments are allowed" in reasons(violations),
+        "C prose comment passed",
+    )
+
+
 def test_failure_guidance() -> None:
     violation = checker.Violation(Path("src/example.rs"), 3, 1, "bad comment", "// bad")
     output = io.StringIO()
@@ -350,6 +371,7 @@ def main() -> None:
         test_css_block_comments_and_strings(root / "css", reference)
         test_repository_file_selection_and_data_exemptions(root / "repository", reference)
         test_unknown_file_type(root / "unknown", reference)
+        test_c_comments_and_literals(root / "c", reference)
     test_failure_guidance()
     print("comment citation checker self-test passed")
 

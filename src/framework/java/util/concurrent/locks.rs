@@ -173,7 +173,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Z",
                 handler: return_one,
             },
-            // cite: libcore ReentrantReadWriteLock.java#WriteLock.newCondition
+            // cite: libcore ReentrantReadWriteLock.java#newCondition
             MethodSpec {
                 name: "newCondition",
                 proto: "()Ljava/util/concurrent/locks/Condition;",
@@ -344,7 +344,7 @@ fn unpark(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
 }
 
 fn new_condition(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    // cite: libcore ConditionObject.java#newCondition
+    // cite: libcore AbstractQueuedSynchronizer.java#ConditionObject
     Ok(Some(DexExecutionResult::Value(DexValue::Reference(
         std::rc::Rc::from("Ljava/util/concurrent/locks/Condition;:lock"),
     ))))

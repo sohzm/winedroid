@@ -4003,7 +4003,7 @@ impl DexProgram {
         Ok(matches.remove(0))
     }
 
-    // cite: art class_linker.cc#FindVirtualMethod
+    // cite: art class_linker.cc#FindClassMethod
     fn resolve_named_method_in_hierarchy(
         &self,
         class_descriptor: &str,

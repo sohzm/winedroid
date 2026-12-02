@@ -23,6 +23,7 @@ ALLOWED_REPOSITORIES = (
 )
 
 C_LIKE_LANGUAGES = {
+    ".c": "c",
     ".java": "java",
     ".rs": "rust",
 }

@@ -765,8 +765,6 @@ impl dyn FrameworkVm + '_ {
                 continue;
             };
             // cite: libcore Class.java#getDeclaredMethods
-            // Constructors are not methods; getDeclaredMethods excludes both
-            // instance initializers and static initializers.
             if method.name == "<init>" || method.name == "<clinit>" {
                 continue;
             }

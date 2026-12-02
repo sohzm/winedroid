@@ -1683,7 +1683,8 @@ fn queue_offer_bool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
 }
 
 fn queue_add_last_void(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    // cite: libcore Deque.java#addLast, BlockingQueue.java#put
+    // cite: libcore Deque.java#addLast
+    // cite: libcore BlockingQueue.java#put
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
@@ -1716,7 +1717,8 @@ fn queue_offer_first_bool(call: &mut FrameworkCall<'_>) -> Result<Option<DexExec
 }
 
 fn queue_poll_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    // cite: libcore Queue.java#poll, remove, Deque.java#pollFirst, pop
+    // cite: libcore Queue.java#poll, remove
+    // cite: libcore Deque.java#pollFirst, pop
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
@@ -1727,7 +1729,8 @@ fn queue_poll_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
 }
 
 fn queue_peek_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    // cite: libcore Queue.java#peek, element, Deque.java#peekFirst, getFirst
+    // cite: libcore Queue.java#peek, element
+    // cite: libcore Deque.java#peekFirst, getFirst
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };
@@ -1787,7 +1790,7 @@ fn queue_remaining_capacity(_call: &mut FrameworkCall<'_>) -> Result<Option<DexE
 }
 
 fn queue_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
-    // cite: libcore AbstractCollection.java#AbstractCollection(Collection)
+    // cite: libcore AbstractCollection.java#AbstractCollection
     let Some(invocation) = call.invocation() else {
         return Ok(None);
     };

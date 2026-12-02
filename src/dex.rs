@@ -1398,8 +1398,6 @@ fn decode_mutf8_string(data: &[u8], expected_utf16_size: u32) -> Result<String> 
         )));
     }
 
-    // Java strings are UTF-16 code unit sequences and may contain lone
-    // surrogates; the host string type cannot, so keep the rest lossily.
     Ok(String::from_utf16_lossy(&code_units))
 }
 

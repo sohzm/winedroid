@@ -433,9 +433,6 @@ unsafe extern "C" fn delete_global_ref(
 ) {
 }
 
-// The host keeps every reference alive for the life of the process, so a weak
-// reference can alias the object it was created from; the engine only checks
-// it for null before taking a local reference.
 unsafe extern "C" fn new_weak_global_ref(
     _environment: *mut FakeJniEnvironment,
     object: *mut c_void,
@@ -551,7 +548,6 @@ unsafe extern "C" fn get_static_method_id(
     method_identifier(class, name, signature)
 }
 
-// cite: jni.h JNINativeInterface_#CallStaticVoidMethod, CallVoidMethod
 struct RawJavaCall {
     class_descriptor: String,
     name: String,
@@ -686,8 +682,6 @@ struct VaListTag {
     reg_save_area: *mut c_void,
 }
 
-/// AAPCS64 `va_list`: offsets run from the end of the register save areas
-/// towards zero; once exhausted, arguments come from the stack.
 #[cfg(target_arch = "aarch64")]
 #[repr(C)]
 struct VaListTag {
@@ -698,8 +692,6 @@ struct VaListTag {
     vr_offs: i32,
 }
 
-/// Reads the integer-class arguments of the target ABI's `va_list`. Every JNI
-/// value except float and double occupies one general-purpose slot.
 struct VaListReader {
     tag: *mut VaListTag,
 }

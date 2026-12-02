@@ -8,7 +8,6 @@ const ACC_STATIC: u32 = 0x0008;
 const ACC_NATIVE: u32 = 0x0100;
 
 impl DexProgram {
-    // cite: jni.h JNINativeInterface_#CallStaticVoidMethod
     pub(crate) fn execute_jni_callback(
         &self,
         class_descriptor: &str,
@@ -220,7 +219,6 @@ impl DexProgram {
     }
 }
 
-// cite: flutter/shell/platform/android/platform_view_android_jni_impl.cc#SetViewportMetrics
 fn viewport_metrics_arguments(
     proto: &crate::dex::DexProto,
     arguments: &[DexValue],

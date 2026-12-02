@@ -223,9 +223,6 @@ impl dyn FrameworkVm + '_ {
         }
 
         // cite: frameworks-base LayoutInflater.java#inflate
-        // With attachToRoot set, the inflated root is added to the caller's
-        // root and the caller's root is returned. Custom views rely on this:
-        // they call inflate(layout, this) and then findViewById on themselves.
         if let Some(parent) = self.inflate_attached_root(invocation, expected_argument_count, &root)
         {
             self.append_view_child(&parent, &root);

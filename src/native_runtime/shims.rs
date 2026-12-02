@@ -5,8 +5,6 @@ use std::sync::OnceLock;
 const EGL_LIBRARY: &str = "libEGL.so.1";
 const GLES_LIBRARY: &str = "libGLESv2.so.2";
 
-/// Handle returned for `libandroid.so`: the host implements the NDK surface
-/// (looper, native window, choreographer) itself.
 const ANDROID_LIBRARY_HANDLE: usize = 0xA11D;
 
 struct HostLibraries {
@@ -57,8 +55,6 @@ pub(crate) fn resolve(name: &str) -> Option<usize> {
     if let Some(address) = host_dlsym(name) {
         return Some(address);
     }
-    // Software-rendering engines still reference GL entry points; when the host
-    // has no EGL/GLES to resolve them, bind a stub that reports failure.
     if is_graphics_entry_point(name) {
         return Some(graphics_stub as *const () as usize);
     }
@@ -270,8 +266,6 @@ unsafe extern "C" fn __android_log_print(
     0
 }
 
-/// Renders the integer/pointer format directives Android and Skia use in
-/// log format strings. Floats never appear in these messages.
 fn format_log_message(format: &str, arguments: &[u64]) -> String {
     let mut message = String::new();
     let mut chars = format.chars().peekable();
@@ -576,9 +570,6 @@ unsafe extern "C" fn dlopen(filename: *const c_char, flags: c_int) -> *mut c_voi
         }
         if name == "libEGL.so" {
             let egl = host_libraries().egl;
-            // Impeller's proc table is only built when both libEGL and
-            // libandroid open. Software rendering never calls EGL, so when the
-            // host has no EGL the host NDK namespace stands in for it.
             return if egl.is_null() {
                 ANDROID_LIBRARY_HANDLE as *mut c_void
             } else {
@@ -848,18 +839,11 @@ unsafe extern "C" fn ALooper_pollOnce(
     ALOOPER_POLL_TIMEOUT
 }
 
-/// Runs one pending main-thread looper callback, the way Java's `Looper.loop`
-/// would on Android. The Flutter engine posts its platform-thread tasks on the
-/// fml message loop that wraps this looper, so a host that owns the thread has
-/// to keep polling it for native-to-Java callbacks to arrive.
 pub(crate) fn pump_current_looper(timeout_millis: c_int) -> usize {
     let looper = CURRENT_LOOPER.with(|current| current.get());
     if looper.is_null() {
         return 0;
     }
-    // A real `Looper.loop`: keep dispatching callbacks until the looper runs
-    // dry. The first poll may block briefly so the kernel can deliver a timer
-    // expiry that was armed just before this pass.
     let mut dispatched = 0;
     let mut timeout = timeout_millis;
     while dispatched < 64 {

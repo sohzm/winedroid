@@ -5,7 +5,6 @@ pub(crate) mod lang;
 pub(crate) mod math;
 pub(crate) mod net;
 pub(crate) mod nio;
-pub(crate) mod security;
 pub(crate) mod text;
 pub(crate) mod time;
 pub(crate) mod util;
@@ -30,7 +29,6 @@ pub(crate) const ALL_CLASS_GROUPS: &[&'static [FrameworkClassSpec]] = &[
     nio::CLASSES,
     nio::buffers::CLASSES,
     nio::charset::CLASSES,
-    security::CLASSES,
     text::break_iterator::CLASSES,
     text::date_format::CLASSES,
     text::number_format::CLASSES,
@@ -42,7 +40,6 @@ pub(crate) const ALL_CLASS_GROUPS: &[&'static [FrameworkClassSpec]] = &[
     util::concurrent::locks::CLASSES,
     util::concurrent::time_unit::CLASSES,
     util::date::CLASSES,
-    util::logging::CLASSES,
     util::map::CLASSES,
     util::misc::CLASSES,
     util::regex::CLASSES,

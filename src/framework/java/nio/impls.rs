@@ -49,7 +49,7 @@ impl dyn FrameworkVm + '_ {
         }
     }
 
-    // cite: libcore String.java#String(byte[], Charset)
+    // cite: libcore String.java#String
     pub(crate) fn initialize_string_from_encoded_bytes(
         &self,
         invocation: &DexInvocation,
@@ -74,7 +74,7 @@ impl dyn FrameworkVm + '_ {
         Some(())
     }
 
-    // cite: libcore String.java#getBytes(Charset)
+    // cite: libcore String.java#getBytes
     pub(crate) fn string_encoded_bytes(&self, invocation: &DexInvocation) -> Option<DexValue> {
         let text = self.string_text(invocation.arguments.first()?)?;
         let charset = match invocation.arguments.get(1) {
@@ -154,7 +154,7 @@ impl dyn FrameworkVm + '_ {
         self.buffer_int(invocation.arguments.first()?, "position")
     }
 
-    // cite: libcore Buffer.java#position(int)
+    // cite: libcore Buffer.java#position
     pub(crate) fn byte_buffer_set_position(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
@@ -175,7 +175,7 @@ impl dyn FrameworkVm + '_ {
         self.buffer_int(invocation.arguments.first()?, "limit")
     }
 
-    // cite: libcore Buffer.java#limit(int)
+    // cite: libcore Buffer.java#limit
     pub(crate) fn byte_buffer_set_limit(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
@@ -250,7 +250,7 @@ impl dyn FrameworkVm + '_ {
         ))))
     }
 
-    // cite: libcore ByteBuffer.java#order(ByteOrder)
+    // cite: libcore ByteBuffer.java#order
     pub(crate) fn byte_buffer_set_order(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
@@ -282,7 +282,7 @@ impl dyn FrameworkVm + '_ {
         Some(buffer.clone())
     }
 
-    // cite: libcore ByteBuffer.java#put(byte)
+    // cite: libcore ByteBuffer.java#put
     pub(crate) fn byte_buffer_put_byte(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
@@ -293,7 +293,7 @@ impl dyn FrameworkVm + '_ {
         self.put_buffer_bytes(&invocation.arguments[0], &[value as u8])
     }
 
-    // cite: libcore ByteBuffer.java#put(byte[])
+    // cite: libcore ByteBuffer.java#put
     pub(crate) fn byte_buffer_put_bytes(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
@@ -302,7 +302,7 @@ impl dyn FrameworkVm + '_ {
         self.put_buffer_bytes(&invocation.arguments[0], &bytes)
     }
 
-    // cite: libcore ByteBuffer.java#put(byte[], int, int)
+    // cite: libcore ByteBuffer.java#put
     pub(crate) fn byte_buffer_put_bytes_range(
         &self,
         invocation: &DexInvocation,
@@ -458,7 +458,7 @@ impl dyn FrameworkVm + '_ {
         Some(self.get_buffer_scalar(invocation.arguments.first()?, 2)? as u16 as i32)
     }
 
-    // cite: libcore ByteBuffer.java#get(byte[])
+    // cite: libcore ByteBuffer.java#get
     pub(crate) fn byte_buffer_get_bytes(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 2 {
             return None;
