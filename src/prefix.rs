@@ -13,7 +13,8 @@ pub struct WinedroidPrefix {
 
 impl WinedroidPrefix {
     pub fn default() -> Result<Self> {
-        Self::resolve(env::var_os("WINEDROID_PREFIX"), env::var_os("HOME"))
+        let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"));
+        Self::resolve(env::var_os("WINEDROID_PREFIX"), home)
     }
 
     fn resolve(prefix_env: Option<OsString>, home_env: Option<OsString>) -> Result<Self> {

@@ -14,8 +14,15 @@ mod apk;
 mod audio;
 mod automation;
 mod binary_xml;
+#[cfg(not(windows))]
 mod capability_fs;
-#[cfg(not(target_os = "emscripten"))]
+#[cfg(windows)]
+#[path = "capability_fs_windows.rs"]
+mod capability_fs;
+#[cfg(all(not(target_os = "emscripten"), not(windows)))]
+mod capability_sqlite;
+#[cfg(windows)]
+#[path = "capability_sqlite_windows.rs"]
 mod capability_sqlite;
 mod cli;
 mod config;

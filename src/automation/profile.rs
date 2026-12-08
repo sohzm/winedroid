@@ -1,3 +1,4 @@
+#[cfg(unix)]
 use std::mem::MaybeUninit;
 #[cfg(target_os = "macos")]
 use std::sync::OnceLock;
@@ -60,6 +61,7 @@ pub(crate) fn format_opcode_step_entries(entries: &[OpcodeStepHistogramEntry]) -
         .join(";")
 }
 
+#[cfg(unix)]
 fn capture_getrusage_usage() -> Option<AutomationUsageSnapshot> {
     let mut usage = MaybeUninit::<libc::rusage>::zeroed();
     let result = unsafe { libc::getrusage(libc::RUSAGE_SELF, usage.as_mut_ptr()) };
@@ -75,15 +77,21 @@ fn capture_getrusage_usage() -> Option<AutomationUsageSnapshot> {
     })
 }
 
+#[cfg(unix)]
 fn timeval_to_micros(value: libc::timeval) -> u64 {
     let seconds = u64::try_from(value.tv_sec).unwrap_or(0);
     let micros = u64::try_from(value.tv_usec).unwrap_or(0);
     seconds.saturating_mul(1_000_000).saturating_add(micros)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(all(unix, not(target_os = "macos")))]
 pub(crate) fn capture_automation_usage() -> Option<AutomationUsageSnapshot> {
     capture_getrusage_usage()
+}
+
+#[cfg(not(unix))]
+pub(crate) fn capture_automation_usage() -> Option<AutomationUsageSnapshot> {
+    None
 }
 
 #[cfg(target_os = "macos")]
