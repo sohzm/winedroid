@@ -82,6 +82,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Z",
                 handler: move_to_next,
             },
+            // cite: frameworks-base Cursor.java#setNotificationUri
+            MethodSpec {
+                name: "setNotificationUri",
+                proto: "(Landroid/content/ContentResolver;Landroid/net/Uri;)V",
+                handler: cursor_noop_void,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -238,4 +244,8 @@ fn move_to_next(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         .vm()
         .fw_sqlite_cursor_move_to_next(invocation)
         .map(DexExecutionResult::Int))
+}
+
+fn cursor_noop_void(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Void))
 }
