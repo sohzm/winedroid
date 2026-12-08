@@ -4097,7 +4097,7 @@ pub(crate) fn bootstrap_system_property(key: &str) -> Option<String> {
     }
 }
 
-// cite: libcore Pattern.java#RemoveQEQuoting
+// cite: libcore Pattern.java#RemoveQEQuoting, compile
 pub(crate) fn translate_java_regex_quoting(pattern: &str) -> String {
     let mut result = String::with_capacity(pattern.len());
     let mut chars = pattern.chars().peekable();
@@ -4120,6 +4120,31 @@ pub(crate) fn translate_java_regex_quoting(pattern: &str) -> String {
                 }
                 result.push_str(&regex::escape(&literal));
             }
+            Some(kind @ ('p' | 'P')) if chars.peek() == Some(&'{') => {
+                chars.next();
+                let mut prop = String::new();
+                let mut closed = false;
+                for ch in chars.by_ref() {
+                    if ch == '}' {
+                        closed = true;
+                        break;
+                    }
+                    prop.push(ch);
+                }
+                if closed {
+                    if let Some(mapped) = translate_java_unicode_property(kind, &prop) {
+                        result.push_str(mapped);
+                        continue;
+                    }
+                }
+                result.push('\\');
+                result.push(kind);
+                result.push('{');
+                result.push_str(&prop);
+                if closed {
+                    result.push('}');
+                }
+            }
             Some(escaped) => {
                 result.push('\\');
                 result.push(escaped);
@@ -4129,4 +4154,24 @@ pub(crate) fn translate_java_regex_quoting(pattern: &str) -> String {
     }
 
     result
+}
+
+fn translate_java_unicode_property(kind: char, prop: &str) -> Option<&'static str> {
+    match (kind, prop) {
+        ('p', "javaSpaceChar") => Some(r"\p{Z}"),
+        ('P', "javaSpaceChar") => Some(r"\P{Z}"),
+        ('p', "javaWhitespace") => Some(r"\s"),
+        ('P', "javaWhitespace") => Some(r"\S"),
+        ('p', "javaLowerCase") => Some(r"\p{Ll}"),
+        ('P', "javaLowerCase") => Some(r"\P{Ll}"),
+        ('p', "javaUpperCase") => Some(r"\p{Lu}"),
+        ('P', "javaUpperCase") => Some(r"\P{Lu}"),
+        ('p', "javaLetter") => Some(r"\p{L}"),
+        ('P', "javaLetter") => Some(r"\P{L}"),
+        ('p', "javaDigit") => Some(r"\p{Nd}"),
+        ('P', "javaDigit") => Some(r"\P{Nd}"),
+        ('p', "javaLetterOrDigit") => Some(r"[\p{L}\p{Nd}]"),
+        ('P', "javaLetterOrDigit") => Some(r"[^\p{L}\p{Nd}]"),
+        _ => None,
+    }
 }
