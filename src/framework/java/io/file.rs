@@ -31,7 +31,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[FrameworkClassSpec {
             proto: "(Ljava/lang/String;)V",
             handler: init_path,
         },
-        // cite: libcore File.java#getParentFile, getName, getAbsoluteFile, getAbsolutePath, getCanonicalFile, getPath
+        // cite: libcore File.java#getParent, getParentFile, getName, getAbsoluteFile, getAbsolutePath, getCanonicalFile, getPath
+        MethodSpec {
+            name: "getParent",
+            proto: "()Ljava/lang/String;",
+            handler: get_parent,
+        },
         MethodSpec {
             name: "getParentFile",
             proto: "()Ljava/io/File;",
@@ -160,6 +165,16 @@ fn init_path(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         .vm()
         .initialize_file_from_path(invocation)
         .map(|()| DexExecutionResult::Void))
+}
+
+fn get_parent(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .vm()
+        .file_get_parent(invocation)
+        .map(DexExecutionResult::Value))
 }
 
 fn get_parent_file(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

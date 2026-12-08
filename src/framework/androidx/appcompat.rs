@@ -190,6 +190,16 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(I)V",
                 handler: set_content_view,
             },
+            MethodSpec {
+                name: "setContentView",
+                proto: "(Landroid/view/View;)V",
+                handler: set_content_view_view,
+            },
+            MethodSpec {
+                name: "setContentView",
+                proto: "(Landroid/view/View;Landroid/view/ViewGroup$LayoutParams;)V",
+                handler: set_content_view_view,
+            },
             // cite: androidx AppCompatDelegateImpl.java#findViewById
             MethodSpec {
                 name: "findViewById",
@@ -246,6 +256,16 @@ fn set_content_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
     Ok(call
         .vm()
         .record_content_layout_at_depth(invocation, call.depth())?
+        .map(|()| DexExecutionResult::Void))
+}
+
+fn set_content_view_view(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call
+        .vm()
+        .activity_set_content_view(invocation)
         .map(|()| DexExecutionResult::Void))
 }
 

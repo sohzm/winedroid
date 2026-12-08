@@ -194,7 +194,15 @@ fn build_internal(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
         return Ok(None);
     }
     let key = call.value_identity_key(&args[0]);
+    let target_descriptor = match &args[0] {
+        DexValue::Object(obj) => obj
+            .class_descriptor
+            .strip_suffix("$Builder;")
+            .map(|prefix| format!("{prefix};"))
+            .unwrap_or_else(|| "Landroidx/work/WorkRequest;".to_owned()),
+        _ => "Landroidx/work/WorkRequest;".to_owned(),
+    };
     Ok(Some(DexExecutionResult::Value(DexValue::Reference(
-        Rc::from(format!("Landroidx/work/WorkRequest;:built:{key}")),
+        Rc::from(format!("{target_descriptor}:built:{key}")),
     ))))
 }

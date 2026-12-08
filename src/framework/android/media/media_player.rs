@@ -156,6 +156,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Z)V",
                 handler: media_player_set_looping,
             },
+            // cite: frameworks-base MediaPlayer.java#setNextMediaPlayer
+            MethodSpec {
+                name: "setNextMediaPlayer",
+                proto: "(Landroid/media/MediaPlayer;)V",
+                handler: media_player_set_next,
+            },
             // cite: frameworks-base MediaPlayer.java#isLooping
             MethodSpec {
                 name: "isLooping",
@@ -225,6 +231,10 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         ],
     },
 ];
+
+fn media_player_set_next(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Void))
+}
 
 // cite: frameworks-base MediaPlayer.java#OnCompletionListener
 pub(crate) fn pump_media_player_completions(vm: &dyn FrameworkVm, depth: usize) -> Result<usize> {

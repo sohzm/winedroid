@@ -50,6 +50,19 @@ impl dyn FrameworkVm + '_ {
         .then_some(())
     }
 
+    pub(crate) fn file_get_parent(&self, invocation: &DexInvocation) -> Option<DexValue> {
+        if invocation.arguments.len() != 1 {
+            return None;
+        }
+
+        let path = file_path_from_value(self, &invocation.arguments[0])?;
+        // cite: libcore File.java#getParent
+        Some(match file_parent_path(&path) {
+            Some(parent) => DexValue::String(std::rc::Rc::from(parent)),
+            None => DexValue::Null,
+        })
+    }
+
     pub(crate) fn file_get_parent_file(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 1 {
             return None;
