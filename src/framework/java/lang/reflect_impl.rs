@@ -892,6 +892,36 @@ impl dyn FrameworkVm + '_ {
         Some(DexExecutionResult::Throw(exception))
     }
 
+    // cite: libcore Class.java#asSubclass
+    pub(crate) fn class_as_subclass(
+        &self,
+        invocation: &DexInvocation,
+    ) -> Option<DexExecutionResult> {
+        if invocation.arguments.len() != 2 {
+            return None;
+        }
+
+        let candidate = class_reference_descriptor_from_value(&invocation.arguments[0])?;
+        if matches!(&invocation.arguments[1], DexValue::Null | DexValue::Int(0)) {
+            let exception = self.allocate_generated_exception(DexGeneratedException {
+                class_descriptor: "Ljava/lang/NullPointerException;".to_owned(),
+                detail_message: None,
+            });
+            return Some(DexExecutionResult::Throw(exception));
+        }
+
+        let target = class_reference_descriptor_from_value(&invocation.arguments[1])?;
+        if self.descriptor_matches_type(candidate, target) {
+            return Some(DexExecutionResult::Value(invocation.arguments[0].clone()));
+        }
+
+        let exception = self.allocate_generated_exception(DexGeneratedException {
+            class_descriptor: "Ljava/lang/ClassCastException;".to_owned(),
+            detail_message: class_display_name(candidate).map(|name| format!("class {name}")),
+        });
+        Some(DexExecutionResult::Throw(exception))
+    }
+
     pub(crate) fn reflect_method_invoke(&self, invocation: &DexInvocation) -> Option<DexValue> {
         if invocation.arguments.len() != 3 {
             return None;
@@ -1391,10 +1421,44 @@ fn primitive_descriptor_to_java_name(descriptor: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn class_get_simple_name(invocation: &DexInvocation) -> Option<String> {
-    let name = class_get_name(invocation)?;
-    let simple_start = name.rfind(['.', '$']).map(|index| index + 1).unwrap_or(0);
+    let descriptor = class_reference_descriptor(invocation)?;
+    let mut inner = descriptor;
+    let mut dims = 0usize;
+    while let Some(rest) = inner.strip_prefix('[') {
+        dims += 1;
+        inner = rest;
+    }
+    let base = if let Some(prim) = primitive_descriptor_to_java_name(inner) {
+        prim.to_owned()
+    } else if let Some(name) = descriptor_to_java_name(inner) {
+        let simple_start = name.rfind(['.', '$']).map(|index| index + 1).unwrap_or(0);
+        name[simple_start..].to_owned()
+    } else {
+        return None;
+    };
+    if dims == 0 {
+        Some(base)
+    } else {
+        Some(format!("{base}{}", "[]".repeat(dims)))
+    }
+}
 
-    Some(name[simple_start..].to_owned())
+pub(crate) fn class_get_declaring_class(invocation: &DexInvocation) -> Option<DexValue> {
+    let descriptor = class_reference_descriptor(invocation)?;
+    let inner = descriptor
+        .strip_prefix('L')
+        .and_then(|s| s.strip_suffix(';'));
+    if let Some(inner) = inner {
+        if let Some(dollar) = inner.rfind('$') {
+            let outer = &inner[..dollar];
+            if !outer.is_empty() {
+                return Some(DexValue::Reference(Rc::from(format!(
+                    "Ljava/lang/Class;:L{outer};"
+                ))));
+            }
+        }
+    }
+    Some(DexValue::Null)
 }
 
 pub(crate) fn class_is_array(invocation: &DexInvocation) -> Option<i32> {

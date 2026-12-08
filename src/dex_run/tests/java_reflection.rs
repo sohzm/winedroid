@@ -2378,3 +2378,53 @@ fn enum_descriptor_matches_serializable_and_comparable() {
     assert!(program.descriptor_matches_type("Ljava/lang/Enum;", "Ljava/io/Serializable;"));
     assert!(program.descriptor_matches_type("Ljava/lang/Enum;", "Ljava/lang/Comparable;"));
 }
+
+// cite: libcore Class.java#asSubclass
+#[test]
+fn libcore_class_as_subclass_returns_receiver_or_throws_expected_exceptions() {
+    let program = DexProgram::new(Vec::new());
+    let as_subclass = DexMethodId {
+        class_descriptor: "Ljava/lang/Class;".to_owned(),
+        name: "asSubclass".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "LL".to_owned(),
+            return_type: "Ljava/lang/Class;".to_owned(),
+            parameters: vec!["Ljava/lang/Class;".to_owned()],
+        },
+    };
+    let string_class =
+        DexValue::Reference(std::rc::Rc::from("Ljava/lang/Class;:Ljava/lang/String;"));
+    let object_class =
+        DexValue::Reference(std::rc::Rc::from("Ljava/lang/Class;:Ljava/lang/Object;"));
+
+    assert_eq!(
+        program.invoke_builtin_method(
+            &as_subclass,
+            Some(&test_invocation(vec![
+                string_class.clone(),
+                object_class.clone()
+            ])),
+        ),
+        Some(DexExecutionResult::Value(string_class.clone()))
+    );
+
+    let mismatch = program.invoke_builtin_method(
+        &as_subclass,
+        Some(&test_invocation(vec![object_class, string_class.clone()])),
+    );
+    let Some(DexExecutionResult::Throw(cce)) = mismatch else {
+        panic!(
+            "Object.class.asSubclass(String.class) should throw ClassCastException: {mismatch:?}"
+        );
+    };
+    assert!(program.value_matches_type(&cce, "Ljava/lang/ClassCastException;"));
+
+    let null_target = program.invoke_builtin_method(
+        &as_subclass,
+        Some(&test_invocation(vec![string_class, DexValue::Null])),
+    );
+    let Some(DexExecutionResult::Throw(npe)) = null_target else {
+        panic!("Class.asSubclass(null) should throw NullPointerException: {null_target:?}");
+    };
+    assert!(program.value_matches_type(&npe, "Ljava/lang/NullPointerException;"));
+}

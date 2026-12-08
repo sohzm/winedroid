@@ -146,7 +146,7 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/lang/Class;",
                 handler: get_component_type,
             },
-            // cite: libcore Class.java#isAssignableFrom, cast, getModifiers, getAnnotation, isAnonymousClass, isLocalClass, isMemberClass, isArray, isPrimitive, isInterface, isInstance
+            // cite: libcore Class.java#isAssignableFrom, cast, asSubclass, getModifiers, getAnnotation, isAnonymousClass, isLocalClass, isMemberClass, isArray, isPrimitive, isInterface, isInstance
             MethodSpec {
                 name: "isAssignableFrom",
                 proto: "(Ljava/lang/Class;)Z",
@@ -156,6 +156,11 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 name: "cast",
                 proto: "(Ljava/lang/Object;)Ljava/lang/Object;",
                 handler: cast,
+            },
+            MethodSpec {
+                name: "asSubclass",
+                proto: "(Ljava/lang/Class;)Ljava/lang/Class;",
+                handler: as_subclass,
             },
             MethodSpec {
                 name: "getModifiers",
@@ -202,6 +207,22 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Ljava/lang/Object;)Z",
                 handler: is_instance,
             },
+            // cite: libcore Class.java#getDeclaringClass, getEnclosingMethod, getEnclosingConstructor
+            MethodSpec {
+                name: "getDeclaringClass",
+                proto: "()Ljava/lang/Class;",
+                handler: get_declaring_class,
+            },
+            MethodSpec {
+                name: "getEnclosingMethod",
+                proto: "()Ljava/lang/reflect/Method;",
+                handler: return_null,
+            },
+            MethodSpec {
+                name: "getEnclosingConstructor",
+                proto: "()Ljava/lang/reflect/Constructor;",
+                handler: return_null,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -214,11 +235,21 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         static_fields: &[],
         instance_fields: &[],
         methods: &[
-            // cite: libcore ClassLoader.java#loadClass
+            // cite: libcore ClassLoader.java#loadClass, getResource, getSystemClassLoader
             MethodSpec {
                 name: "loadClass",
                 proto: "(Ljava/lang/String;)Ljava/lang/Class;",
                 handler: load_class,
+            },
+            MethodSpec {
+                name: "getResource",
+                proto: "(Ljava/lang/String;)Ljava/net/URL;",
+                handler: return_null,
+            },
+            MethodSpec {
+                name: "getSystemClassLoader",
+                proto: "()Ljava/lang/ClassLoader;",
+                handler: get_system_class_loader,
             },
         ],
     },
@@ -241,6 +272,23 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
 
 fn return_zero(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Int(0)))
+}
+
+fn return_null(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Null)))
+}
+
+fn get_system_class_loader(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        Rc::from("Ljava/lang/ClassLoader;:system"),
+    ))))
+}
+
+fn get_declaring_class(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(reflection::class_get_declaring_class(invocation).map(DexExecutionResult::Value))
 }
 
 fn for_name(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -434,6 +482,13 @@ fn cast(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
         return Ok(None);
     };
     Ok(call.vm().class_cast(invocation))
+}
+
+fn as_subclass(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(call.vm().class_as_subclass(invocation))
 }
 
 fn get_modifiers(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
