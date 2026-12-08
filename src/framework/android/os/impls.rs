@@ -1161,6 +1161,8 @@ impl dyn FrameworkVm + '_ {
                     || executor.as_ref() == "Ljava/util/concurrent/ExecutorService;.cached"
                     || executor.as_ref() == "Ljava/util/concurrent/ScheduledExecutorService;.single"
                     || executor.starts_with("Ljava/util/concurrent/ExecutorService;.fixed/")
+                    || executor
+                        .starts_with("Ljava/util/concurrent/ScheduledExecutorService;.scheduled/")
             }
             DexValue::Object(object) => {
                 let mut current = Some(object.class_descriptor.as_ref().to_owned());
@@ -1254,6 +1256,11 @@ impl dyn FrameworkVm + '_ {
             &future_task_cancelled_field(),
             DexValue::Int(1),
         );
+        if let Some(DexValue::String(exec_key)) =
+            self.read_stored_instance_field(receiver, &scheduled_future_executor_key_field())
+        {
+            self.remove_handler_runnables(&exec_key, Some(receiver));
+        }
 
         Some(1)
     }
@@ -1699,6 +1706,26 @@ pub(crate) fn future_task_exception_field() -> DexFieldId {
         class_descriptor: "Ljava/util/concurrent/FutureTask;".to_owned(),
         type_descriptor: "Ljava/lang/Throwable;".to_owned(),
         name: "outcomeException".to_owned(),
+    }
+}
+
+// cite: libcore ScheduledThreadPoolExecutor.java#ScheduledFutureTask
+pub(crate) fn scheduled_future_period_field() -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Ljava/util/concurrent/ScheduledThreadPoolExecutor$ScheduledFutureTask;"
+            .to_owned(),
+        type_descriptor: "J".to_owned(),
+        name: "periodMillis".to_owned(),
+    }
+}
+
+// cite: libcore ScheduledThreadPoolExecutor.java#ScheduledFutureTask
+pub(crate) fn scheduled_future_executor_key_field() -> DexFieldId {
+    DexFieldId {
+        class_descriptor: "Ljava/util/concurrent/ScheduledThreadPoolExecutor$ScheduledFutureTask;"
+            .to_owned(),
+        type_descriptor: "Ljava/lang/String;".to_owned(),
+        name: "executorKey".to_owned(),
     }
 }
 

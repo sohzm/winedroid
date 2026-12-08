@@ -46,6 +46,17 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Landroid/os/IInterface;Ljava/lang/String;)V",
                 handler: noop_void,
             },
+            // cite: frameworks-base Binder.java#getCallingUid, getCallingPid
+            MethodSpec {
+                name: "getCallingUid",
+                proto: "()I",
+                handler: binder_get_calling_uid,
+            },
+            MethodSpec {
+                name: "getCallingPid",
+                proto: "()I",
+                handler: binder_get_calling_uid,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -243,4 +254,9 @@ fn wake_lock_set_ref_counted(call: &mut FrameworkCall<'_>) -> Result<Option<DexE
         DexValue::Int(i32::from(val != 0)),
     );
     Ok(Some(DexExecutionResult::Void))
+}
+
+// cite: frameworks-base Binder.java#getCallingUid
+fn binder_get_calling_uid(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Int(10000)))
 }

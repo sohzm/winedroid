@@ -43,6 +43,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(I)I",
                 handler: return_zero,
             },
+            // cite: frameworks-base Process.java#myUserHandle
+            MethodSpec {
+                name: "myUserHandle",
+                proto: "()Landroid/os/UserHandle;",
+                handler: my_user_handle,
+            },
             // cite: frameworks-base Process.java#setThreadPriority
             MethodSpec {
                 name: "setThreadPriority",
@@ -150,6 +156,27 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Landroid/os/StrictMode$ThreadPolicy$Builder;",
                 handler: return_self,
             },
+            // cite: frameworks-base StrictMode.java#ThreadPolicy
+            MethodSpec {
+                name: "detectNetwork",
+                proto: "()Landroid/os/StrictMode$ThreadPolicy$Builder;",
+                handler: return_self,
+            },
+            MethodSpec {
+                name: "detectResourceMismatches",
+                proto: "()Landroid/os/StrictMode$ThreadPolicy$Builder;",
+                handler: return_self,
+            },
+            MethodSpec {
+                name: "detectUnbufferedIo",
+                proto: "()Landroid/os/StrictMode$ThreadPolicy$Builder;",
+                handler: return_self,
+            },
+            MethodSpec {
+                name: "penaltyLog",
+                proto: "()Landroid/os/StrictMode$ThreadPolicy$Builder;",
+                handler: return_self,
+            },
             MethodSpec {
                 name: "build",
                 proto: "()Landroid/os/StrictMode$ThreadPolicy;",
@@ -214,10 +241,57 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         enum_constants: &[],
         static_fields: &[],
         instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "isUserUnlocked",
+                proto: "()Z",
+                handler: return_one,
+            },
+            // cite: frameworks-base UserManager.java#getUserProfiles
+            MethodSpec {
+                name: "getUserProfiles",
+                proto: "()Ljava/util/List;",
+                handler: user_manager_get_user_profiles,
+            },
+            // cite: frameworks-base UserManager.java#getSerialNumberForUser
+            MethodSpec {
+                name: "getSerialNumberForUser",
+                proto: "(Landroid/os/UserHandle;)J",
+                handler: return_zero_long,
+            },
+            // cite: frameworks-base UserManager.java#isQuietModeEnabled, isUserUnlocked
+            MethodSpec {
+                name: "isQuietModeEnabled",
+                proto: "(Landroid/os/UserHandle;)Z",
+                handler: return_zero,
+            },
+            MethodSpec {
+                name: "isUserUnlocked",
+                proto: "(Landroid/os/UserHandle;)Z",
+                handler: return_one,
+            },
+            // cite: frameworks-base UserManager.java#getApplicationRestrictions
+            MethodSpec {
+                name: "getApplicationRestrictions",
+                proto: "(Ljava/lang/String;)Landroid/os/Bundle;",
+                handler: user_manager_empty_bundle,
+            },
+        ],
+    },
+    // cite: frameworks-base UserHandle.java#UserHandle, equals
+    FrameworkClassSpec {
+        descriptor: "Landroid/os/UserHandle;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Landroid/os/Parcelable;"],
+        modifiers: ACC_PUBLIC | ACC_FINAL,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
         methods: &[MethodSpec {
-            name: "isUserUnlocked",
-            proto: "()Z",
-            handler: return_one,
+            name: "equals",
+            proto: "(Ljava/lang/Object;)Z",
+            handler: user_handle_equals,
         }],
     },
 ];
@@ -256,4 +330,43 @@ fn get_thread_policy(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutio
 
 fn return_self(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(call.arg(0).cloned().map(DexExecutionResult::Value))
+}
+
+// cite: frameworks-base UserManager.java#getUserProfiles
+fn user_manager_get_user_profiles(
+    call: &mut FrameworkCall<'_>,
+) -> Result<Option<DexExecutionResult>> {
+    let list = call.alloc_object("Ljava/util/ArrayList;");
+    let list_key = call.value_identity_key(&list);
+    let user = DexValue::Reference(Rc::from("Landroid/os/UserHandle;:0"));
+    call.collections_mut()
+        .list_entries
+        .insert(list_key, vec![user]);
+    Ok(Some(DexExecutionResult::Value(list)))
+}
+
+fn return_zero_long(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Long(0))))
+}
+
+// cite: frameworks-base Process.java#myUserHandle
+fn my_user_handle(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        Rc::from("Landroid/os/UserHandle;:0"),
+    ))))
+}
+
+// cite: frameworks-base UserHandle.java#equals
+fn user_handle_equals(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let eq = call.value_identity_key(lhs) == call.value_identity_key(rhs);
+    Ok(Some(DexExecutionResult::Int(i32::from(eq))))
+}
+
+// cite: frameworks-base UserManager.java#getApplicationRestrictions
+fn user_manager_empty_bundle(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let bundle = call.alloc_object("Landroid/os/Bundle;");
+    Ok(Some(DexExecutionResult::Value(bundle)))
 }

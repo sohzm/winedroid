@@ -2,7 +2,10 @@ use std::rc::Rc;
 
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::error::Result;
-use crate::framework::{FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_FINAL, ACC_PUBLIC};
+use crate::framework::{
+    FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_FINAL, ACC_INTERFACE,
+    ACC_PUBLIC,
+};
 
 // cite: frameworks-base Handler.java#Handler
 // cite: frameworks-base Looper.java#Looper
@@ -61,11 +64,28 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(Ljava/lang/Runnable;)Z",
                 handler: post_at_front,
             },
+            // cite: frameworks-base Handler.java#postAtTime
+            MethodSpec {
+                name: "postAtTime",
+                proto: "(Ljava/lang/Runnable;Ljava/lang/Object;J)Z",
+                handler: post_at_time,
+            },
+            MethodSpec {
+                name: "postAtTime",
+                proto: "(Ljava/lang/Runnable;J)Z",
+                handler: post_at_time,
+            },
             // cite: frameworks-base Handler.java#removeCallbacks
             MethodSpec {
                 name: "removeCallbacks",
                 proto: "(Ljava/lang/Runnable;)V",
                 handler: remove_callbacks,
+            },
+            // cite: frameworks-base Handler.java#removeCallbacksAndMessages
+            MethodSpec {
+                name: "removeCallbacksAndMessages",
+                proto: "(Ljava/lang/Object;)V",
+                handler: noop_void,
             },
             // cite: frameworks-base Handler.java#obtainMessage, sendMessage, sendEmptyMessage, removeMessages
             MethodSpec {
@@ -127,7 +147,48 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Ljava/lang/Thread;",
                 handler: get_thread,
             },
+            // cite: frameworks-base Looper.java#myQueue
+            MethodSpec {
+                name: "myQueue",
+                proto: "()Landroid/os/MessageQueue;",
+                handler: my_queue,
+            },
         ],
+    },
+    // cite: frameworks-base MessageQueue.java#MessageQueue, addIdleHandler, removeIdleHandler
+    FrameworkClassSpec {
+        descriptor: "Landroid/os/MessageQueue;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_FINAL,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "addIdleHandler",
+                proto: "(Landroid/os/MessageQueue$IdleHandler;)V",
+                handler: message_queue_add_idle_handler,
+            },
+            MethodSpec {
+                name: "removeIdleHandler",
+                proto: "(Landroid/os/MessageQueue$IdleHandler;)V",
+                handler: noop_void,
+            },
+        ],
+    },
+    // cite: frameworks-base MessageQueue.java#IdleHandler
+    FrameworkClassSpec {
+        descriptor: "Landroid/os/MessageQueue$IdleHandler;",
+        superclass: None,
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
     },
     FrameworkClassSpec {
         descriptor: "Landroid/os/SystemClock;",
@@ -208,6 +269,18 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()Z",
                 handler: return_one,
             },
+            // cite: frameworks-base HandlerThread.java#getThreadId
+            // cite: libcore Thread.java#setPriority
+            MethodSpec {
+                name: "getThreadId",
+                proto: "()I",
+                handler: return_one,
+            },
+            MethodSpec {
+                name: "setPriority",
+                proto: "(I)V",
+                handler: noop_void,
+            },
         ],
     },
     // cite: frameworks-base ConditionVariable.java#ConditionVariable, open, close, block
@@ -268,6 +341,39 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
             proto: "(Landroid/os/Handler;)V",
             handler: noop_void,
         }],
+    },
+    // cite: frameworks-base Message.java#Message, obtain, sendToTarget
+    FrameworkClassSpec {
+        descriptor: "Landroid/os/Message;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &["Landroid/os/Parcelable;"],
+        modifiers: ACC_PUBLIC | ACC_FINAL,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "<init>",
+                proto: "()V",
+                handler: noop_void,
+            },
+            MethodSpec {
+                name: "obtain",
+                proto: "(Landroid/os/Handler;ILjava/lang/Object;)Landroid/os/Message;",
+                handler: message_obtain_handler_what_obj,
+            },
+            MethodSpec {
+                name: "obtain",
+                proto: "(Landroid/os/Handler;I)Landroid/os/Message;",
+                handler: message_obtain_handler_what,
+            },
+            MethodSpec {
+                name: "sendToTarget",
+                proto: "()V",
+                handler: noop_void,
+            },
+        ],
     },
 ];
 
@@ -348,6 +454,24 @@ fn post_at_front(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
         .vm()
         .post_handler_runnable_at_front(invocation)
         .map(|()| DexExecutionResult::Int(1)))
+}
+
+// cite: frameworks-base Handler.java#postAtTime
+fn post_at_time(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(args) = call.args() else {
+        return Ok(None);
+    };
+    if args.len() < 3 {
+        return Ok(None);
+    }
+    let handler_key = call.value_identity_key(&args[0]);
+    let runnable = match &args[1] {
+        DexValue::Object(_) | DexValue::Reference(_) => args[1].clone(),
+        _ => return Ok(Some(DexExecutionResult::Int(0))),
+    };
+    call.vm()
+        .vm_post_handler_runnable(handler_key, runnable, 0, false);
+    Ok(Some(DexExecutionResult::Int(1)))
 }
 
 fn remove_callbacks(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
@@ -504,4 +628,120 @@ fn uptime_millis(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResu
     Ok(Some(DexExecutionResult::Value(DexValue::Long(
         call.vm().main_thread_uptime_millis(),
     ))))
+}
+
+// cite: frameworks-base Looper.java#myQueue
+fn my_queue(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Reference(
+        std::rc::Rc::from("Landroid/os/MessageQueue;:main"),
+    ))))
+}
+
+// cite: frameworks-base MessageQueue.java#addIdleHandler
+fn message_queue_add_idle_handler(
+    call: &mut FrameworkCall<'_>,
+) -> Result<Option<DexExecutionResult>> {
+    let Some([_queue, idle_handler]) = call.args() else {
+        return Ok(None);
+    };
+    let idle_handler = idle_handler.clone();
+    if let Some(class_descriptor) = crate::framework::helpers::value_class_descriptor(&idle_handler)
+    {
+        let method = crate::dex::DexMethodId {
+            class_descriptor: class_descriptor.to_owned(),
+            name: "queueIdle".to_owned(),
+            proto: crate::dex::DexProto {
+                shorty: "Z".to_owned(),
+                return_type: "Z".to_owned(),
+                parameters: Vec::new(),
+            },
+        };
+        if let Ok(Some(resolved)) = call
+            .vm()
+            .resolve_exact_method_in_class_hierarchy(class_descriptor, &method)
+        {
+            for _ in 0..16 {
+                match call.vm().execute_method(
+                    None,
+                    &resolved,
+                    Some(std::slice::from_ref(&idle_handler)),
+                    call.depth() + 1,
+                )? {
+                    DexExecutionResult::Int(1) | DexExecutionResult::Value(DexValue::Int(1)) => {}
+                    DexExecutionResult::Throw(thrown) => {
+                        return Ok(Some(DexExecutionResult::Throw(thrown)));
+                    }
+                    _ => break,
+                }
+            }
+        }
+    }
+    Ok(Some(DexExecutionResult::Void))
+}
+
+// cite: frameworks-base Message.java#obtain
+fn message_obtain_handler_what_obj(
+    call: &mut FrameworkCall<'_>,
+) -> Result<Option<DexExecutionResult>> {
+    let Some([target, DexValue::Int(what), obj]) = call.args() else {
+        return Ok(None);
+    };
+    let (target, what, obj) = (target.clone(), *what, obj.clone());
+    let message = call.alloc_object("Landroid/os/Message;");
+    call.write_field(
+        &message,
+        &crate::dex::DexFieldId {
+            class_descriptor: "Landroid/os/Message;".to_owned(),
+            name: "what".to_owned(),
+            type_descriptor: "I".to_owned(),
+        },
+        DexValue::Int(what),
+    );
+    call.write_field(
+        &message,
+        &crate::dex::DexFieldId {
+            class_descriptor: "Landroid/os/Message;".to_owned(),
+            name: "obj".to_owned(),
+            type_descriptor: "Ljava/lang/Object;".to_owned(),
+        },
+        obj,
+    );
+    call.write_field(
+        &message,
+        &crate::dex::DexFieldId {
+            class_descriptor: "Landroid/os/Message;".to_owned(),
+            name: "target".to_owned(),
+            type_descriptor: "Landroid/os/Handler;".to_owned(),
+        },
+        target,
+    );
+    Ok(Some(DexExecutionResult::Value(message)))
+}
+
+// cite: frameworks-base Message.java#obtain
+fn message_obtain_handler_what(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([target, DexValue::Int(what)]) = call.args() else {
+        return Ok(None);
+    };
+    let (target, what) = (target.clone(), *what);
+    let message = call.alloc_object("Landroid/os/Message;");
+    call.write_field(
+        &message,
+        &crate::dex::DexFieldId {
+            class_descriptor: "Landroid/os/Message;".to_owned(),
+            name: "what".to_owned(),
+            type_descriptor: "I".to_owned(),
+        },
+        DexValue::Int(what),
+    );
+    call.write_field(
+        &message,
+        &crate::dex::DexFieldId {
+            class_descriptor: "Landroid/os/Message;".to_owned(),
+            name: "target".to_owned(),
+            type_descriptor: "Landroid/os/Handler;".to_owned(),
+        },
+        target,
+    );
+    Ok(Some(DexExecutionResult::Value(message)))
 }
