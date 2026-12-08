@@ -99,6 +99,7 @@ pub(crate) const ALL_CLASS_GROUPS: &[&'static [FrameworkClassSpec]] = &[
     text::spannable_string::CLASSES,
     text::text_paint::CLASSES,
     text::html::CLASSES,
+    text::input_filter::CLASSES,
     text::text_utils::CLASSES,
     text::text_watcher::CLASSES,
     text::text_direction::CLASSES,

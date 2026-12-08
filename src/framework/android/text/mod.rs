@@ -1,5 +1,6 @@
 pub(crate) mod boring_layout;
 pub(crate) mod html;
+pub(crate) mod input_filter;
 pub(crate) mod layout;
 pub(crate) mod method;
 pub(crate) mod spannable_string;
