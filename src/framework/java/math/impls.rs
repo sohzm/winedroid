@@ -800,6 +800,46 @@ pub(crate) fn big_decimal_int_value_exact(value: &str) -> Option<i32> {
     Some(result)
 }
 
+pub(crate) fn big_integer_long_value_exact(value: &str) -> Option<i64> {
+    let parsed = parse_plain_big_decimal(value)?;
+    let integer_digit_count = parsed.digits.len().saturating_sub(parsed.scale);
+    let integer_digits = if integer_digit_count == 0 {
+        &[0][..]
+    } else {
+        &parsed.digits[..integer_digit_count]
+    };
+
+    let mut result = 0i64;
+    for digit in integer_digits {
+        result = result.wrapping_mul(10).wrapping_add(i64::from(*digit));
+    }
+    if parsed.negative {
+        result = result.wrapping_neg();
+    }
+
+    Some(result)
+}
+
+pub(crate) fn divide_and_remainder_big_integer_strings_exact(
+    left: &str,
+    right: &str,
+) -> Option<(String, String)> {
+    let left = parse_plain_big_decimal(left)?;
+    let right = parse_plain_big_decimal(right)?;
+    if left.scale != 0 || right.scale != 0 || is_zero_decimal_digits(&right.digits) {
+        return None;
+    }
+
+    let (quotient_digits, remainder_digits) = divide_decimal_digits(&left.digits, &right.digits)?;
+    let quotient_negative =
+        (left.negative ^ right.negative) && !is_zero_decimal_digits(&quotient_digits);
+    let remainder_negative = left.negative && !is_zero_decimal_digits(&remainder_digits);
+    let quotient = format_plain_big_decimal(quotient_negative, &quotient_digits, 0)?;
+    let remainder = format_plain_big_decimal(remainder_negative, &remainder_digits, 0)?;
+
+    Some((quotient, remainder))
+}
+
 pub(crate) fn exact_f64_decimal_string(value: f64) -> Option<String> {
     let bits = value.to_bits();
     let negative = bits >> 63 != 0;

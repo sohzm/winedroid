@@ -142,7 +142,23 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
         modifiers: ACC_PUBLIC,
         new_instance: None,
         enum_constants: &[],
-        static_fields: &[],
+        static_fields: &[
+            StaticFieldSpec {
+                name: "ZERO",
+                type_descriptor: "Ljava/math/BigInteger;",
+                value: StaticFieldValue::Dynamic(big_integer_zero),
+            },
+            StaticFieldSpec {
+                name: "ONE",
+                type_descriptor: "Ljava/math/BigInteger;",
+                value: StaticFieldValue::Dynamic(big_integer_one),
+            },
+            StaticFieldSpec {
+                name: "TEN",
+                type_descriptor: "Ljava/math/BigInteger;",
+                value: StaticFieldValue::Dynamic(big_integer_ten),
+            },
+        ],
         instance_fields: &[],
         methods: &[
             // cite: libcore BigInteger.java#BigInteger
@@ -156,7 +172,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "(I[B)V",
                 handler: bi_init_signum_bytes,
             },
-            // cite: libcore BigInteger.java#toString, valueOf, multiply, toByteArray
+            MethodSpec {
+                name: "<init>",
+                proto: "([B)V",
+                handler: bi_init_bytes,
+            },
+            // cite: libcore BigInteger.java#toString, valueOf, add, subtract, multiply, divide, remainder, mod, pow, abs, negate, signum, min, max, compareTo, equals, hashCode, intValue, longValue, floatValue, doubleValue, toByteArray
             MethodSpec {
                 name: "toString",
                 proto: "()Ljava/lang/String;",
@@ -173,9 +194,104 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 handler: bi_value_of_long,
             },
             MethodSpec {
+                name: "intValue",
+                proto: "()I",
+                handler: bi_int_value,
+            },
+            MethodSpec {
+                name: "longValue",
+                proto: "()J",
+                handler: bi_long_value,
+            },
+            MethodSpec {
+                name: "floatValue",
+                proto: "()F",
+                handler: bi_float_value,
+            },
+            MethodSpec {
+                name: "doubleValue",
+                proto: "()D",
+                handler: bi_double_value,
+            },
+            MethodSpec {
+                name: "signum",
+                proto: "()I",
+                handler: bi_signum,
+            },
+            MethodSpec {
+                name: "abs",
+                proto: "()Ljava/math/BigInteger;",
+                handler: bi_abs,
+            },
+            MethodSpec {
+                name: "negate",
+                proto: "()Ljava/math/BigInteger;",
+                handler: bi_negate,
+            },
+            MethodSpec {
+                name: "add",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_add,
+            },
+            MethodSpec {
+                name: "subtract",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_subtract,
+            },
+            MethodSpec {
                 name: "multiply",
                 proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
                 handler: bi_multiply,
+            },
+            MethodSpec {
+                name: "divide",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_divide,
+            },
+            MethodSpec {
+                name: "remainder",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_remainder,
+            },
+            MethodSpec {
+                name: "mod",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_mod,
+            },
+            MethodSpec {
+                name: "pow",
+                proto: "(I)Ljava/math/BigInteger;",
+                handler: bi_pow,
+            },
+            MethodSpec {
+                name: "min",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_min,
+            },
+            MethodSpec {
+                name: "max",
+                proto: "(Ljava/math/BigInteger;)Ljava/math/BigInteger;",
+                handler: bi_max,
+            },
+            MethodSpec {
+                name: "compareTo",
+                proto: "(Ljava/math/BigInteger;)I",
+                handler: bi_compare_to,
+            },
+            MethodSpec {
+                name: "compareTo",
+                proto: "(Ljava/lang/Object;)I",
+                handler: bi_compare_to,
+            },
+            MethodSpec {
+                name: "equals",
+                proto: "(Ljava/lang/Object;)Z",
+                handler: bi_equals,
+            },
+            MethodSpec {
+                name: "hashCode",
+                proto: "()I",
+                handler: bi_hash_code,
             },
         ],
     },
@@ -531,6 +647,54 @@ fn bi_init_signum_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecut
     Ok(Some(DexExecutionResult::Void))
 }
 
+// cite: libcore BigInteger.java#BigInteger
+fn bi_init_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([receiver, bytes_arr]) = call.args() else {
+        return Ok(None);
+    };
+    let receiver = receiver.clone();
+    let raw_vals = call.vm().array_to_vec(bytes_arr).unwrap_or_default();
+    if raw_vals.is_empty() {
+        let ex = call.alloc_object("Ljava/lang/NumberFormatException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let mut bytes: Vec<u8> = raw_vals
+        .into_iter()
+        .map(|v| match v {
+            DexValue::Int(b) => b as u8,
+            _ => 0,
+        })
+        .collect();
+    let negative = (bytes[0] & 0x80) != 0;
+    if negative {
+        let mut carry = 1u16;
+        for byte in bytes.iter_mut().rev() {
+            let v = u16::from(!*byte) + carry;
+            *byte = (v & 0xff) as u8;
+            carry = v >> 8;
+        }
+    }
+    let mut digits = vec![0u8];
+    for byte in bytes {
+        decimal_mul_u32(&mut digits, 256);
+        decimal_add_u8(&mut digits, byte);
+    }
+    while digits.len() > 1 && digits.last() == Some(&0) {
+        digits.pop();
+    }
+    let is_zero = digits.len() == 1 && digits[0] == 0;
+    let mut text = String::new();
+    if negative && !is_zero {
+        text.push('-');
+    }
+    for &d in digits.iter().rev() {
+        text.push((b'0' + d) as char);
+    }
+    let key = call.value_identity_key(&receiver);
+    call.text_mut().big_integer_values.insert(key, text);
+    Ok(Some(DexExecutionResult::Void))
+}
+
 // cite: libcore BigInteger.java#toByteArray
 fn bi_to_byte_array(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(receiver) = call.arg(0) else {
@@ -615,6 +779,319 @@ fn bi_multiply(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult
         .vm()
         .big_integer_multiply(invocation)
         .map(DexExecutionResult::Value))
+}
+
+fn big_integer_zero(_ctx: &FrameworkFieldContext<'_>) -> Option<DexValue> {
+    Some(DexValue::Reference(Rc::from("Ljava/math/BigInteger;:0")))
+}
+
+fn big_integer_one(_ctx: &FrameworkFieldContext<'_>) -> Option<DexValue> {
+    Some(DexValue::Reference(Rc::from("Ljava/math/BigInteger;:1")))
+}
+
+fn big_integer_ten(_ctx: &FrameworkFieldContext<'_>) -> Option<DexValue> {
+    Some(DexValue::Reference(Rc::from("Ljava/math/BigInteger;:10")))
+}
+
+fn bi_alloc_text(call: &mut FrameworkCall<'_>, value: String) -> DexValue {
+    let obj = call
+        .vm()
+        .allocate_object("Ljava/math/BigInteger;".to_owned());
+    let key = call.value_identity_key(&obj);
+    call.text_mut().big_integer_values.insert(key, value);
+    obj
+}
+
+fn bi_read_text(call: &FrameworkCall<'_>, val: &DexValue) -> Option<String> {
+    call.vm().big_integer_value(val)
+}
+
+// cite: libcore BigInteger.java#intValue
+fn bi_int_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let Some(value) = impls::big_decimal_int_value_exact(&text) else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Int(value)))
+}
+
+// cite: libcore BigInteger.java#longValue
+fn bi_long_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let Some(value) = impls::big_integer_long_value_exact(&text) else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Value(DexValue::Long(value))))
+}
+
+// cite: libcore BigInteger.java#floatValue
+fn bi_float_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let value = text.parse::<f32>().unwrap_or(f32::INFINITY);
+    Ok(Some(DexExecutionResult::Value(DexValue::Float(value))))
+}
+
+// cite: libcore BigInteger.java#doubleValue
+fn bi_double_value(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let value = text.parse::<f64>().unwrap_or(f64::INFINITY);
+    Ok(Some(DexExecutionResult::Value(DexValue::Long(
+        value.to_bits() as i64,
+    ))))
+}
+
+// cite: libcore BigInteger.java#signum
+fn bi_signum(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let Some(cmp) = impls::compare_big_decimal_strings_exact(&text, "0") else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Int(cmp)))
+}
+
+// cite: libcore BigInteger.java#abs
+fn bi_abs(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let abs = text.strip_prefix('-').unwrap_or(&text).to_owned();
+    let out = bi_alloc_text(call, abs);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#negate
+fn bi_negate(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let negated = if text == "0" || text == "-0" {
+        "0".to_owned()
+    } else if let Some(rest) = text.strip_prefix('-') {
+        rest.to_owned()
+    } else {
+        format!("-{text}")
+    };
+    let out = bi_alloc_text(call, negated);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#add
+fn bi_add(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    let Some(sum) = impls::add_big_decimal_strings_exact(&a, &b) else {
+        return Ok(None);
+    };
+    let out = bi_alloc_text(call, sum);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#subtract
+fn bi_subtract(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    let Some(diff) = impls::subtract_big_decimal_strings_exact(&a, &b) else {
+        return Ok(None);
+    };
+    let out = bi_alloc_text(call, diff);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#divide
+fn bi_divide(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    if impls::compare_big_decimal_strings_exact(&b, "0") == Some(0) {
+        let ex = call.alloc_object("Ljava/lang/ArithmeticException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let Some((quotient, _)) = impls::divide_and_remainder_big_integer_strings_exact(&a, &b) else {
+        return Ok(None);
+    };
+    let out = bi_alloc_text(call, quotient);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#remainder
+fn bi_remainder(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    if impls::compare_big_decimal_strings_exact(&b, "0") == Some(0) {
+        let ex = call.alloc_object("Ljava/lang/ArithmeticException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let Some((_, remainder)) = impls::divide_and_remainder_big_integer_strings_exact(&a, &b) else {
+        return Ok(None);
+    };
+    let out = bi_alloc_text(call, remainder);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#mod
+fn bi_mod(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    if impls::compare_big_decimal_strings_exact(&b, "0").unwrap_or(0) <= 0 {
+        let ex = call.alloc_object("Ljava/lang/ArithmeticException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let Some((_, rem)) = impls::divide_and_remainder_big_integer_strings_exact(&a, &b) else {
+        return Ok(None);
+    };
+    let result = if impls::compare_big_decimal_strings_exact(&rem, "0").unwrap_or(0) < 0 {
+        impls::add_big_decimal_strings_exact(&rem, &b).unwrap_or(rem)
+    } else {
+        rem
+    };
+    let out = bi_alloc_text(call, result);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#pow
+fn bi_pow(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, DexValue::Int(exp)]) = call.args() else {
+        return Ok(None);
+    };
+    let exp = *exp;
+    if exp < 0 {
+        let ex = call.alloc_object("Ljava/lang/ArithmeticException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let Some(a) = bi_read_text(call, lhs) else {
+        return Ok(None);
+    };
+    let Some(powered) = impls::pow_big_decimal_strings_exact(&a, exp) else {
+        return Ok(None);
+    };
+    let out = bi_alloc_text(call, powered);
+    Ok(Some(DexExecutionResult::Value(out)))
+}
+
+// cite: libcore BigInteger.java#min
+fn bi_min(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    let chosen = if impls::compare_big_decimal_strings_exact(&a, &b).unwrap_or(0) <= 0 {
+        lhs.clone()
+    } else {
+        rhs.clone()
+    };
+    Ok(Some(DexExecutionResult::Value(chosen)))
+}
+
+// cite: libcore BigInteger.java#max
+fn bi_max(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    let chosen = if impls::compare_big_decimal_strings_exact(&a, &b).unwrap_or(0) >= 0 {
+        lhs.clone()
+    } else {
+        rhs.clone()
+    };
+    Ok(Some(DexExecutionResult::Value(chosen)))
+}
+
+// cite: libcore BigInteger.java#compareTo
+fn bi_compare_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (bi_read_text(call, lhs), bi_read_text(call, rhs)) else {
+        return Ok(None);
+    };
+    let Some(cmp) = impls::compare_big_decimal_strings_exact(&a, &b) else {
+        return Ok(None);
+    };
+    Ok(Some(DexExecutionResult::Int(cmp)))
+}
+
+// cite: libcore BigInteger.java#equals
+fn bi_equals(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([lhs, rhs]) = call.args() else {
+        return Ok(None);
+    };
+    let Some(a) = bi_read_text(call, lhs) else {
+        return Ok(None);
+    };
+    let Some(b) = bi_read_text(call, rhs) else {
+        return Ok(Some(DexExecutionResult::Int(0)));
+    };
+    let eq = impls::compare_big_decimal_strings_exact(&a, &b) == Some(0);
+    Ok(Some(DexExecutionResult::Int(i32::from(eq))))
+}
+
+// cite: libcore BigInteger.java#hashCode
+fn bi_hash_code(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0) else {
+        return Ok(None);
+    };
+    let Some(text) = bi_read_text(call, receiver) else {
+        return Ok(None);
+    };
+    let mut hash = 0i32;
+    for byte in text.bytes() {
+        hash = hash.wrapping_mul(31).wrapping_add(i32::from(byte));
+    }
+    Ok(Some(DexExecutionResult::Int(hash)))
 }
 
 fn mc_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
