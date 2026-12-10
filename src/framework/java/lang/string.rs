@@ -10,6 +10,16 @@ use crate::framework::{
 const STRING_METHODS: &[MethodSpec] = &[
     MethodSpec {
         name: "<init>",
+        proto: "()V",
+        handler: string_init_empty,
+    },
+    MethodSpec {
+        name: "<init>",
+        proto: "(Ljava/lang/String;)V",
+        handler: string_init_string,
+    },
+    MethodSpec {
+        name: "<init>",
         proto: "([CII)V",
         handler: string_init_char_array_range,
     },
@@ -94,6 +104,23 @@ const STRING_METHODS: &[MethodSpec] = &[
         name: "trim",
         proto: "()Ljava/lang/String;",
         handler: string_trim,
+    },
+    // cite: libcore String.java#regionMatches
+    MethodSpec {
+        name: "regionMatches",
+        proto: "(ZILjava/lang/String;II)Z",
+        handler: string_region_matches,
+    },
+    MethodSpec {
+        name: "regionMatches",
+        proto: "(ILjava/lang/String;II)Z",
+        handler: string_region_matches_4,
+    },
+    // cite: libcore String.java#codePointAt
+    MethodSpec {
+        name: "codePointAt",
+        proto: "(I)I",
+        handler: string_code_point_at,
     },
     // cite: libcore String.java#join
     MethodSpec {
@@ -242,6 +269,23 @@ const STRING_METHODS: &[MethodSpec] = &[
         name: "replace",
         proto: "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;",
         handler: string_replace_char_sequence,
+    },
+    // cite: libcore String.java#compareTo
+    MethodSpec {
+        name: "compareTo",
+        proto: "(Ljava/lang/String;)I",
+        handler: string_compare_to,
+    },
+    // cite: libcore String.java#replaceAll, replaceFirst
+    MethodSpec {
+        name: "replaceAll",
+        proto: "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        handler: string_replace_all,
+    },
+    MethodSpec {
+        name: "replaceFirst",
+        proto: "(Ljava/lang/String;Ljava/lang/String;)Ljava/lang/String;",
+        handler: string_replace_first,
     },
     // cite: libcore String.java#matches
     MethodSpec {
@@ -567,6 +611,30 @@ fn string_init_char_array_range(
     Ok(Some(DexExecutionResult::Void))
 }
 
+// cite: libcore String.java#String
+fn string_init_empty(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0).cloned() else {
+        return Ok(None);
+    };
+    let key = call.value_identity_key(&receiver);
+    call.text_mut().string_values.insert(key, String::new());
+    Ok(Some(DexExecutionResult::Void))
+}
+
+// cite: libcore String.java#String
+fn string_init_string(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0).cloned() else {
+        return Ok(None);
+    };
+    let text = call
+        .arg(1)
+        .and_then(|arg| call.vm().string_text(arg))
+        .unwrap_or_default();
+    let key = call.value_identity_key(&receiver);
+    call.text_mut().string_values.insert(key, text);
+    Ok(Some(DexExecutionResult::Void))
+}
+
 fn string_init_char_array(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     let Some(invocation) = call.invocation() else {
         return Ok(None);
@@ -777,6 +845,67 @@ fn string_replace_char_sequence(
         return Ok(None);
     };
     let replaced = text.replace(&target, &repl);
+    Ok(Some(DexExecutionResult::Value(DexValue::String(
+        std::rc::Rc::from(replaced),
+    ))))
+}
+
+// cite: libcore String.java#compareTo
+fn string_compare_to(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([receiver, other]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(a), Some(b)) = (
+        call.vm().string_text(receiver),
+        call.vm().string_text(other),
+    ) else {
+        return Ok(None);
+    };
+    let cmp = match a.cmp(&b) {
+        std::cmp::Ordering::Less => -1,
+        std::cmp::Ordering::Equal => 0,
+        std::cmp::Ordering::Greater => 1,
+    };
+    Ok(Some(DexExecutionResult::Int(cmp)))
+}
+
+// cite: libcore String.java#replaceAll
+fn string_replace_all(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([receiver, regex_arg, repl_arg]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(text), Some(pattern), Some(repl)) = (
+        call.vm().string_text(receiver),
+        call.vm().string_text(regex_arg),
+        call.vm().string_text(repl_arg),
+    ) else {
+        return Ok(None);
+    };
+    let replaced = match regex::Regex::new(&pattern) {
+        Ok(re) => re.replace_all(&text, repl.as_str()).into_owned(),
+        Err(_) => text,
+    };
+    Ok(Some(DexExecutionResult::Value(DexValue::String(
+        std::rc::Rc::from(replaced),
+    ))))
+}
+
+// cite: libcore String.java#replaceFirst
+fn string_replace_first(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([receiver, regex_arg, repl_arg]) = call.args() else {
+        return Ok(None);
+    };
+    let (Some(text), Some(pattern), Some(repl)) = (
+        call.vm().string_text(receiver),
+        call.vm().string_text(regex_arg),
+        call.vm().string_text(repl_arg),
+    ) else {
+        return Ok(None);
+    };
+    let replaced = match regex::Regex::new(&pattern) {
+        Ok(re) => re.replace(&text, repl.as_str()).into_owned(),
+        Err(_) => text,
+    };
     Ok(Some(DexExecutionResult::Value(DexValue::String(
         std::rc::Rc::from(replaced),
     ))))
@@ -1265,4 +1394,108 @@ fn sb_length(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>>
         .vm()
         .string_builder_length(invocation)
         .map(DexExecutionResult::Int))
+}
+
+// cite: libcore String.java#codePointAt
+fn string_code_point_at(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([receiver, DexValue::Int(index)]) = call.args() else {
+        return Ok(None);
+    };
+    let Some(text) = call.vm().string_text(receiver) else {
+        return Ok(Some(DexExecutionResult::Int(0)));
+    };
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let idx = *index as usize;
+    if *index < 0 || idx >= units.len() {
+        let ex = call.alloc_object("Ljava/lang/StringIndexOutOfBoundsException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let first = units[idx];
+    if (0xD800..=0xDBFF).contains(&first) && idx + 1 < units.len() {
+        let second = units[idx + 1];
+        if (0xDC00..=0xDFFF).contains(&second) {
+            let cp = 0x10000 + (((first as i32 - 0xD800) << 10) | (second as i32 - 0xDC00));
+            return Ok(Some(DexExecutionResult::Int(cp)));
+        }
+    }
+    Ok(Some(DexExecutionResult::Int(first as i32)))
+}
+
+fn string_region_matches(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(
+        [receiver, DexValue::Int(ignore_case), DexValue::Int(toffset), other, DexValue::Int(ooffset), DexValue::Int(len)],
+    ) = call.args()
+    else {
+        return Ok(None);
+    };
+    let Some(s1) = call.vm().string_text(receiver) else {
+        return Ok(None);
+    };
+    let Some(s2) = call.vm().string_text(other) else {
+        return Ok(Some(DexExecutionResult::Int(0)));
+    };
+    Ok(Some(DexExecutionResult::Int(i32::from(
+        utf16_region_matches(&s1, *ignore_case != 0, *toffset, &s2, *ooffset, *len),
+    ))))
+}
+
+fn string_region_matches_4(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some([receiver, DexValue::Int(toffset), other, DexValue::Int(ooffset), DexValue::Int(len)]) =
+        call.args()
+    else {
+        return Ok(None);
+    };
+    let Some(s1) = call.vm().string_text(receiver) else {
+        return Ok(None);
+    };
+    let Some(s2) = call.vm().string_text(other) else {
+        return Ok(Some(DexExecutionResult::Int(0)));
+    };
+    Ok(Some(DexExecutionResult::Int(i32::from(
+        utf16_region_matches(&s1, false, *toffset, &s2, *ooffset, *len),
+    ))))
+}
+
+fn utf16_region_matches(
+    s1: &str,
+    ignore_case: bool,
+    toffset: i32,
+    s2: &str,
+    ooffset: i32,
+    len: i32,
+) -> bool {
+    if toffset < 0 || ooffset < 0 {
+        return false;
+    }
+    if len <= 0 {
+        return true;
+    }
+    let u1: Vec<u16> = s1.encode_utf16().collect();
+    let u2: Vec<u16> = s2.encode_utf16().collect();
+    let t = toffset as usize;
+    let o = ooffset as usize;
+    let n = len as usize;
+    if t.saturating_add(n) > u1.len() || o.saturating_add(n) > u2.len() {
+        return false;
+    }
+    for i in 0..n {
+        let a = u1[t + i];
+        let b = u2[o + i];
+        if a == b {
+            continue;
+        }
+        if ignore_case {
+            let ca = char::from_u32(u32::from(a))
+                .and_then(|c| c.to_lowercase().next())
+                .unwrap_or('\0');
+            let cb = char::from_u32(u32::from(b))
+                .and_then(|c| c.to_lowercase().next())
+                .unwrap_or('\0');
+            if ca == cb {
+                continue;
+            }
+        }
+        return false;
+    }
+    true
 }

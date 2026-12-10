@@ -26,6 +26,11 @@ const MATH_METHODS: &[MethodSpec] = &[
         handler: math_min_float,
     },
     MethodSpec {
+        name: "min",
+        proto: "(DD)D",
+        handler: math_min_double,
+    },
+    MethodSpec {
         name: "max",
         proto: "(II)I",
         handler: math_max_int,
@@ -243,6 +248,12 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
                 proto: "()V",
                 handler: system_gc,
             },
+            // cite: libcore System.java#getSecurityManager
+            MethodSpec {
+                name: "getSecurityManager",
+                proto: "()Ljava/lang/SecurityManager;",
+                handler: system_get_security_manager,
+            },
         ],
     },
     FrameworkClassSpec {
@@ -329,6 +340,12 @@ fn system_arraycopy(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionR
 
 fn system_gc(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
     Ok(Some(DexExecutionResult::Void))
+}
+
+fn system_get_security_manager(
+    _call: &mut FrameworkCall<'_>,
+) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Value(DexValue::Null)))
 }
 
 // cite: libcore System.java#loadLibrary
@@ -419,6 +436,14 @@ fn math_max_float(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionRes
     };
     Ok(java_primitives::math_max_float(invocation)
         .map(|value| DexExecutionResult::Value(DexValue::Float(value))))
+}
+
+fn math_min_double(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(invocation) = call.invocation() else {
+        return Ok(None);
+    };
+    Ok(java_primitives::math_min_double(invocation)
+        .map(|value| DexExecutionResult::Value(DexValue::Long(value))))
 }
 
 fn math_max_double(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {

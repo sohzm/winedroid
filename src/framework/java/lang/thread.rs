@@ -324,13 +324,14 @@ fn thread_sleep(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResul
         [DexValue::Long(ms)] => *ms,
         _ => return Ok(None),
     };
+    let current = call.vm().current_guest_thread();
+    if !is_main_guest_thread(&current) {
+        let park_nanos = millis.max(1).saturating_mul(1_000_000);
+        return Ok(Some(DexExecutionResult::Parked(
+            DexParkedExecution::with_park_timeout(park_nanos),
+        )));
+    }
     if millis > 0 {
-        let current = call.vm().current_guest_thread();
-        if !is_main_guest_thread(&current) {
-            return Ok(Some(DexExecutionResult::Parked(
-                DexParkedExecution::with_park_timeout(millis.saturating_mul(1_000_000)),
-            )));
-        }
         std::thread::sleep(Duration::from_millis(millis as u64));
     }
     Ok(Some(DexExecutionResult::Void))

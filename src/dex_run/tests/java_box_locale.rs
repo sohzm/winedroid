@@ -907,3 +907,36 @@ fn builtin_locale_get_display_language_returns_bootstrap_language() {
         )))
     );
 }
+
+// cite: libcore Byte.java#valueOf, byteValue
+#[test]
+fn libcore_byte_value_of_round_trips_byte_value() {
+    let program = DexProgram::new(Vec::new());
+    let value_of = DexMethodId {
+        class_descriptor: "Ljava/lang/Byte;".to_owned(),
+        name: "valueOf".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "LB".to_owned(),
+            return_type: "Ljava/lang/Byte;".to_owned(),
+            parameters: vec!["B".to_owned()],
+        },
+    };
+    let byte_value = DexMethodId {
+        class_descriptor: "Ljava/lang/Byte;".to_owned(),
+        name: "byteValue".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "B".to_owned(),
+            return_type: "B".to_owned(),
+            parameters: Vec::new(),
+        },
+    };
+    let Some(DexExecutionResult::Value(boxed)) =
+        program.invoke_builtin_method(&value_of, Some(&test_invocation(vec![DexValue::Int(-1)])))
+    else {
+        panic!("Byte.valueOf should return boxed Byte");
+    };
+    assert_eq!(
+        program.invoke_builtin_method(&byte_value, Some(&test_invocation(vec![boxed]))),
+        Some(DexExecutionResult::Int(-1))
+    );
+}

@@ -40,6 +40,22 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
             },
         ],
     },
+    // cite: libcore InheritableThreadLocal.java#InheritableThreadLocal
+    FrameworkClassSpec {
+        descriptor: "Ljava/lang/InheritableThreadLocal;",
+        superclass: Some("Ljava/lang/ThreadLocal;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC,
+        new_instance: Some(FrameworkNewInstanceKind::PublicZeroArgumentConstructor),
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[MethodSpec {
+            name: "<init>",
+            proto: "()V",
+            handler: void_noop,
+        }],
+    },
     FrameworkClassSpec {
         descriptor: "Ljava/lang/Iterable;",
         superclass: None,
