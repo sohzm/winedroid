@@ -4,7 +4,9 @@ use crate::dex::DexFieldId;
 use crate::dex_interpreter::{DexExecutionResult, DexValue};
 use crate::error::Result;
 use crate::framework::java::lang::throwable::THROWABLE_INIT_METHODS;
-use crate::framework::{FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_PUBLIC};
+use crate::framework::{
+    FrameworkCall, FrameworkClassSpec, MethodSpec, ACC_ABSTRACT, ACC_INTERFACE, ACC_PUBLIC,
+};
 
 // cite: libcore MessageDigest.java#MessageDigest, getInstance, update, digest, reset, getDigestLength, getAlgorithm
 // cite: libcore NoSuchAlgorithmException.java#NoSuchAlgorithmException
@@ -88,7 +90,146 @@ pub(crate) const CLASSES: &[FrameworkClassSpec] = &[
             },
         ],
     },
+    // cite: libcore SecureRandom.java#SecureRandom, nextBytes, setSeed, generateSeed, getInstance
+    FrameworkClassSpec {
+        descriptor: "Ljava/security/SecureRandom;",
+        superclass: Some("Ljava/util/Random;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "<init>",
+                proto: "()V",
+                handler: secure_random_init,
+            },
+            MethodSpec {
+                name: "<init>",
+                proto: "([B)V",
+                handler: secure_random_init,
+            },
+            MethodSpec {
+                name: "getInstance",
+                proto: "(Ljava/lang/String;)Ljava/security/SecureRandom;",
+                handler: secure_random_get_instance,
+            },
+            MethodSpec {
+                name: "setSeed",
+                proto: "([B)V",
+                handler: secure_random_set_seed,
+            },
+            MethodSpec {
+                name: "setSeed",
+                proto: "(J)V",
+                handler: secure_random_set_seed,
+            },
+            MethodSpec {
+                name: "nextBytes",
+                proto: "([B)V",
+                handler: secure_random_next_bytes,
+            },
+            MethodSpec {
+                name: "generateSeed",
+                proto: "(I)[B",
+                handler: secure_random_generate_seed,
+            },
+        ],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/security/PrivilegedAction;",
+        superclass: None,
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/security/PrivilegedExceptionAction;",
+        superclass: None,
+        interfaces: &[],
+        modifiers: ACC_PUBLIC | ACC_INTERFACE | ACC_ABSTRACT,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[],
+    },
+    FrameworkClassSpec {
+        descriptor: "Ljava/security/PrivilegedActionException;",
+        superclass: Some("Ljava/lang/Exception;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: THROWABLE_INIT_METHODS,
+    },
+    // cite: libcore AccessController.java#doPrivileged
+    FrameworkClassSpec {
+        descriptor: "Ljava/security/AccessController;",
+        superclass: Some("Ljava/lang/Object;"),
+        interfaces: &[],
+        modifiers: ACC_PUBLIC,
+        new_instance: None,
+        enum_constants: &[],
+        static_fields: &[],
+        instance_fields: &[],
+        methods: &[
+            MethodSpec {
+                name: "doPrivileged",
+                proto: "(Ljava/security/PrivilegedAction;)Ljava/lang/Object;",
+                handler: access_controller_do_privileged,
+            },
+            MethodSpec {
+                name: "doPrivileged",
+                proto: "(Ljava/security/PrivilegedExceptionAction;)Ljava/lang/Object;",
+                handler: access_controller_do_privileged,
+            },
+        ],
+    },
 ];
+
+// cite: libcore AccessController.java#doPrivileged
+fn access_controller_do_privileged(
+    call: &mut FrameworkCall<'_>,
+) -> Result<Option<DexExecutionResult>> {
+    let Some(action) = call.arg(0).cloned() else {
+        return Ok(None);
+    };
+    if matches!(action, DexValue::Null | DexValue::Int(0)) {
+        let ex = call.alloc_object("Ljava/lang/NullPointerException;");
+        return Ok(Some(DexExecutionResult::Throw(ex)));
+    }
+    let Some(class_descriptor) = call.value_class_descriptor(&action).map(str::to_owned) else {
+        return Ok(None);
+    };
+    let run_method = crate::dex::DexMethodId {
+        class_descriptor: class_descriptor.clone(),
+        name: "run".to_owned(),
+        proto: crate::dex::DexProto {
+            shorty: "L".to_owned(),
+            return_type: "Ljava/lang/Object;".to_owned(),
+            parameters: Vec::new(),
+        },
+    };
+    let Some(resolved) = call
+        .vm()
+        .resolve_exact_method_in_class_hierarchy(&class_descriptor, &run_method)?
+    else {
+        return Ok(None);
+    };
+    let result = call
+        .vm()
+        .execute_method(None, &resolved, Some(&[action]), call.depth() + 1)?;
+    Ok(Some(result))
+}
 
 fn alg_field() -> DexFieldId {
     DexFieldId {
@@ -113,6 +254,80 @@ fn normalize_algorithm(name: &str) -> Option<&'static str> {
         "SHA256" | "SHA-256" => Some("SHA-256"),
         _ => None,
     }
+}
+
+fn secure_random_next_u32(call: &mut FrameworkCall<'_>, key: String) -> u32 {
+    let now = call.vm().current_wall_clock_millis() as u64;
+    let mut collections = call.collections_mut();
+    let seed = collections
+        .random_seeds
+        .entry(key)
+        .or_insert_with(|| (now ^ 0x5DEECE66Du64) as i64);
+    let next = (*seed as u64)
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
+    *seed = next as i64;
+    (next >> 32) as u32
+}
+
+// cite: libcore SecureRandom.java#SecureRandom
+fn secure_random_init(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    if let Some(invocation) = call.invocation() {
+        let _ = call.vm().initialize_random(invocation)?;
+    }
+    Ok(Some(DexExecutionResult::Void))
+}
+
+// cite: libcore SecureRandom.java#getInstance
+fn secure_random_get_instance(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let instance = call
+        .vm()
+        .allocate_object("Ljava/security/SecureRandom;".to_owned());
+    Ok(Some(DexExecutionResult::Value(instance)))
+}
+
+// cite: libcore SecureRandom.java#setSeed
+fn secure_random_set_seed(_call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    Ok(Some(DexExecutionResult::Void))
+}
+
+// cite: libcore SecureRandom.java#nextBytes
+fn secure_random_next_bytes(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0).cloned() else {
+        return Ok(None);
+    };
+    let Some(array) = call.arg(1).cloned() else {
+        return Ok(None);
+    };
+    let key = call.value_identity_key(&receiver);
+    let len = call.vm().array_len(&array).unwrap_or(0);
+    for i in 0..len {
+        let byte = (secure_random_next_u32(call, key.clone()) & 0xFF) as i8 as i32;
+        call.vm().array_set(&array, i, DexValue::Int(byte));
+    }
+    Ok(Some(DexExecutionResult::Void))
+}
+
+// cite: libcore SecureRandom.java#generateSeed
+fn secure_random_generate_seed(call: &mut FrameworkCall<'_>) -> Result<Option<DexExecutionResult>> {
+    let Some(receiver) = call.arg(0).cloned() else {
+        return Ok(None);
+    };
+    let Some(DexValue::Int(num_bytes)) = call.arg(1) else {
+        return Ok(None);
+    };
+    let len = (*num_bytes).max(0) as usize;
+    let key = call.value_identity_key(&receiver);
+    let mut elements = Vec::with_capacity(len);
+    for _ in 0..len {
+        let byte = (secure_random_next_u32(call, key.clone()) & 0xFF) as i8 as i32;
+        elements.push(DexValue::Int(byte));
+    }
+    let Some(arr) = call.vm().allocate_array("[B".to_owned(), len as i32) else {
+        return Ok(None);
+    };
+    call.vm().array_replace_values(&arr, elements);
+    Ok(Some(DexExecutionResult::Value(arr)))
 }
 
 fn read_bytes(call: &FrameworkCall<'_>, arr: &DexValue) -> Vec<u8> {
